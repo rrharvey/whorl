@@ -1801,6 +1801,26 @@ Approves or declines the call the active run waits on, when its
 
 `Promise`\<`void`\>
 
+##### fetchFile()
+
+```ts
+fetchFile(uri): Promise<Blob>;
+```
+
+The bytes of a file a message in the conversation names, by the `uri` on
+its content part, to show it. Answers through the host, so the caller's
+identity headers go with it.
+
+###### Parameters
+
+###### uri
+
+`string`
+
+###### Returns
+
+`Promise`\<`Blob`\>
+
 ##### getState()
 
 ```ts
@@ -1819,6 +1839,9 @@ sendMessage(text, options?): Promise<{
 }>;
 ```
 
+Sends the user's text, and any files uploaded with `uploadFile`, and
+starts a run. The text may be empty when the message carries a file.
+
 ###### Parameters
 
 ###### text
@@ -1830,6 +1853,10 @@ sendMessage(text, options?): Promise<{
 ###### branchFrom?
 
 [`NodeId`](events.md#nodeid)
+
+###### files?
+
+readonly [`MessageFile`](client.md#messagefile)[]
 
 ###### Returns
 
@@ -1852,6 +1879,27 @@ subscribe(listener): () => void;
 ###### Returns
 
 () => `void`
+
+##### uploadFile()
+
+```ts
+uploadFile(file): Promise<UploadedFile>;
+```
+
+Uploads one file to the conversation, ready to send with a message. Pass
+what it answers to `sendMessage` in `files`. A type the host does not
+take fails with a `WhorlHttpError` of status 415, and a file over its
+size cap with 413.
+
+###### Parameters
+
+###### file
+
+[`FileUpload`](#fileupload)
+
+###### Returns
+
+`Promise`\<[`UploadedFile`](client.md#uploadedfile)\>
 
 ##### viewPath()
 
@@ -1963,6 +2011,38 @@ readonly roots: readonly NodeId[];
 ```
 
 Nodes with no parent, in the order they were appended.
+
+***
+
+### FileUpload
+
+**`Stable`**
+
+A file to upload: its bytes, its media type, and the name it goes by.
+
+#### Properties
+
+##### data
+
+```ts
+readonly data: Blob | Uint8Array<ArrayBuffer>;
+```
+
+A `File` from an input or a drop, or any `Blob` or bytes.
+
+##### mediaType
+
+```ts
+readonly mediaType: string;
+```
+
+Such as `image/png`. A `File`'s own `type` is the usual value.
+
+##### name?
+
+```ts
+readonly name?: string;
+```
 
 ***
 
@@ -2114,3 +2194,15 @@ node isn't in the tree.
 #### Returns
 
 readonly [`ClientMessageNode`](client.md#clientmessagenode)[]
+
+## References
+
+### MessageFile
+
+Re-exports [MessageFile](client.md#messagefile)
+
+***
+
+### UploadedFile
+
+Re-exports [UploadedFile](client.md#uploadedfile)

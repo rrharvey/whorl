@@ -257,16 +257,17 @@ first delta for an anchor tells the client it joined part way.
 
 <!-- generated: client-routes. Run pnpm docs:generate to update it, never edit it by hand. -->
 
-| Route                                   | Request fields                                       | Success                                                                | Head guard |
-| --------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------- | ---------- |
-| `POST /conversations/{id}/messages`     | `text`, `expectedHeadNodeId`, and optional `agent`   | 202 `runId`, `head`, `seq`                                             | yes        |
-| `POST /conversations/{id}/branches`     | `text`, `expectedHeadNodeId`, `fromNodeId`, `reason` | 200 `head`, `seq`                                                      | yes        |
-| `POST /conversations/{id}/path`         | `toNodeId`, `expectedHeadNodeId`                     | 200 `head`, `seq`                                                      | yes        |
-| `POST /conversations/{id}/deletion`     | `reason`                                             | 200 `seq`                                                              | no         |
-| `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`             | 202 `runId`                                                            | no         |
-| `POST /runs/{runId}/tool-decision`      | `conversationId`, `toolCallId`, `decision`           | 202 `runId`                                                            | no         |
-| `POST /runs/{runId}/cancel`             | none                                                 | 202 `runId`                                                            | no         |
-| `GET /runs/{runId}?conversationId={id}` | none                                                 | 200 `runId`, `finished`, `pausedToolCallId`, and optional `waitingFor` | no         |
+| Route                                   | Request fields                                                             | Success                                                                | Head guard |
+| --------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------- |
+| `POST /conversations/{id}/messages`     | `text`, `expectedHeadNodeId`, and optional `agent`, `files`                | 202 `runId`, `head`, `seq`                                             | yes        |
+| `POST /conversations/{id}/branches`     | `text`, `expectedHeadNodeId`, `fromNodeId`, `reason`, and optional `files` | 200 `head`, `seq`                                                      | yes        |
+| `POST /conversations/{id}/path`         | `toNodeId`, `expectedHeadNodeId`                                           | 200 `head`, `seq`                                                      | yes        |
+| `POST /conversations/{id}/deletion`     | `reason`                                                                   | 200 `seq`                                                              | no         |
+| `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`                                   | 202 `runId`                                                            | no         |
+| `POST /runs/{runId}/tool-decision`      | `conversationId`, `toolCallId`, `decision`                                 | 202 `runId`                                                            | no         |
+| `POST /runs/{runId}/cancel`             | none                                                                       | 202 `runId`                                                            | no         |
+| `GET /runs/{runId}?conversationId={id}` | none                                                                       | 200 `runId`, `finished`, `pausedToolCallId`, and optional `waitingFor` | no         |
+| `POST /conversations/{id}/blobs`        | none                                                                       | 201 `uri`, `mediaType`, `bytes`, `hash`, and optional `name`           | no         |
 
 <!-- end generated -->
 
@@ -293,6 +294,18 @@ A write to a deleted conversation gets `410 {"error":"deleted"}`, and retrying c
 it. Other refusals carry a short `error`: `not-running` from a cancel, `no-such-run` from
 `GET /runs/{runId}`, and `already-running` from a tool result sent to a run that is
 still going.
+
+## Files
+
+A message carries files in two steps, so the message itself stays small JSON. The
+client first sends each file's raw bytes to `POST /conversations/{id}/blobs`, with the
+media type as its `Content-Type` and an optional `?name=`. The host answers 201 with the
+stored file's `uri`, `mediaType`, `bytes` and `hash`. The message then lists those files
+in `files`, each by `uri`, `mediaType` and `name`, and its `text` may be empty. A type
+the host does not take gets `415 {"error":"unsupported-media"}`. `GET
+/conversations/{id}/blobs?uri=` serves a file back to a caller who can see a message
+that names it, and answers 404 to anyone else. [`images-and-files.md`](./images-and-files.md)
+says what the model receives.
 
 ## Deletion
 

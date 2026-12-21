@@ -167,3 +167,109 @@ describe('Composer', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 })
+
+/** Picks files in the hidden input, the way the browser does after the dialog. */
+function pick(container: HTMLElement, files: readonly File[]): void {
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')
+  if (input === null) throw new Error('no file input')
+  Object.defineProperty(input, 'files', { configurable: true, value: files })
+  fireEvent.change(input)
+}
+
+const calls = () => vi.mocked(fetch).mock.calls
+
+describe('Composer files', () => {
+  const stored = {
+    uri: 'blob:sha256:abc',
+    mediaType: 'image/png',
+    bytes: 8,
+    hash: 'sha256:abc',
+    name: 'cat.png',
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('uploads a picked file as the raw body, typed and named', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(answer(201, stored))),
+    )
+    const { container } = open('n2')
+    const file = new File([new Uint8Array([1, 2, 3])], 'cat.png', { type: 'image/png' })
+    pick(container, [file])
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.composer-file')?.textContent).toContain('cat.png')
+    })
+    const [input, init] = calls()[0] ?? []
+    expect(input).toBe('/conversations/c1/blobs?name=cat.png')
+    expect(init?.method).toBe('POST')
+    expect(init?.headers).toEqual({ 'Content-Type': 'image/png' })
+    expect(init?.body).toBe(file)
+  })
+
+  it('sends a message of files alone, naming each stored file', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(answer(201, stored))
+        .mockResolvedValueOnce(answer(202, { ok: true, runId: 'r1' })),
+    )
+    const { container, form } = open('n2')
+    pick(container, [new File([new Uint8Array([1])], 'cat.png', { type: 'image/png' })])
+    await vi.waitFor(() => {
+      expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(
+        false,
+      )
+    })
+    fireEvent.submit(form)
+
+    await vi.waitFor(() => {
+      expect(calls()).toHaveLength(2)
+    })
+    const body = calls()[1]?.[1]?.body
+    if (typeof body !== 'string') throw new Error('expected a JSON string body')
+    expect(JSON.parse(body)).toEqual({
+      principal: 'devtools',
+      text: '',
+      expectedHeadNodeId: 'n2',
+      files: [{ uri: 'blob:sha256:abc', mediaType: 'image/png', name: 'cat.png' }],
+    })
+    await vi.waitFor(() => {
+      expect(container.querySelector('.composer-file')).toBeNull()
+    })
+  })
+
+  it('takes a file back off the message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(answer(201, stored))),
+    )
+    const { container } = open('n2')
+    pick(container, [new File([new Uint8Array([1])], 'cat.png', { type: 'image/png' })])
+    const remove = await vi.waitFor(() => {
+      const button = container.querySelector<HTMLButtonElement>('[aria-label="remove cat.png"]')
+      if (button === null) throw new Error('not yet')
+      return button
+    })
+    fireEvent.click(remove)
+    expect(container.querySelector('.composer-file')).toBeNull()
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+  })
+
+  it('says which kind of file the server refused', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(answer(415, { error: 'unsupported-media', mediaType: 'text/html' })),
+      ),
+    )
+    const { container } = open('n2')
+    pick(container, [new File(['<p>'], 'page.html', { type: 'text/html' })])
+    await vi.waitFor(() => {
+      expect(trouble(container)).toBe("text/html can't be sent to the model")
+    })
+    expect(container.querySelector('.composer-file')).toBeNull()
+  })
+})

@@ -45,6 +45,7 @@ import {
   type HttpHostOptions,
 } from './host.js'
 import { RunBus, type DeltaBus } from './run-bus.js'
+import type { UploadedFile } from '../client/index.js'
 import { IdentityRejectedError, type IdentityResolver } from './identity.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
@@ -2454,5 +2455,203 @@ describeBothHandlers('the protocol version', () => {
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-headers')).toContain(CLIENT_PROTOCOL_HEADER)
     expect(preflight.headers.get('access-control-expose-headers')).toBe(CLIENT_PROTOCOL_HEADER)
+  })
+})
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+
+async function upload(
+  baseUrl: string,
+  convo: string,
+  bytes: Uint8Array,
+  mediaType: string,
+  name?: string,
+  tenant = 't1',
+): Promise<Response> {
+  const query = name === undefined ? '' : `?name=${encodeURIComponent(name)}`
+  return await fetch(`${baseUrl}/conversations/${convo}/blobs${query}`, {
+    method: 'POST',
+    headers: { 'content-type': mediaType, 'x-tenant': tenant },
+    body: bytes,
+  })
+}
+
+function fetchBlob(baseUrl: string, convo: string, uri: string, tenant = 't1') {
+  return fetch(`${baseUrl}/conversations/${convo}/blobs?uri=${encodeURIComponent(uri)}`, {
+    headers: { 'x-tenant': tenant },
+  })
+}
+
+describeBothHandlers('images and files', () => {
+  async function uploaded(baseUrl: string, convo: string): Promise<UploadedFile> {
+    const res = await upload(baseUrl, convo, PNG, 'image/png', 'cat.png')
+    expect(res.status).toBe(201)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return (await res.json()) as UploadedFile
+  }
+
+  it('stores an upload, and a message naming it shows the model the bytes', async () => {
+    const recording = recordingRenderer()
+    const { baseUrl, driver } = await setup({ renderer: recording.renderer })
+    const convo = freshConversationId()
+    const file = await uploaded(baseUrl, convo)
+    expect(file).toStrictEqual({
+      uri: expect.stringMatching(/^blob:sha256:/),
+      mediaType: 'image/png',
+      bytes: PNG.length,
+      hash: expect.stringMatching(/^sha256:/),
+      name: 'cat.png',
+    })
+
+    const res = await postCommand(baseUrl, `/conversations/${convo}/messages`, {
+      text: 'what is this?',
+      expectedHeadNodeId: null,
+      files: [{ uri: file.uri, mediaType: file.mediaType, name: file.name }],
+    })
+    expect(res.status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const sent = (await res.json()) as { runId: string }
+    await waitFor(async () => (await fetchRunState(baseUrl, sent.runId, 't1', convo)).finished)
+
+    const asked = (await conversationEvents(driver, convo)).find(
+      (event) => event.type === MESSAGE_APPENDED,
+    )
+    expect(asked?.payload).toMatchObject({
+      role: 'user',
+      parts: [
+        { kind: 'inline', data: 'what is this?' },
+        {
+          kind: 'ref',
+          uri: file.uri,
+          bytes: PNG.length,
+          hash: file.hash,
+          name: 'cat.png',
+          tags: ['user-content'],
+        },
+      ],
+    })
+    expect(recording.rendered[0]?.blocks.at(-1)?.parts.at(-1)).toStrictEqual({
+      kind: 'media',
+      mediaType: 'image/png',
+      name: 'cat.png',
+      data: Buffer.from(PNG).toString('base64'),
+      bytes: PNG.length,
+    })
+  })
+
+  it('takes a message of files alone, and refuses one with neither text nor files', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+    const file = await uploaded(baseUrl, convo)
+    const empty = await postCommand(baseUrl, `/conversations/${convo}/messages`, {
+      text: '',
+      expectedHeadNodeId: null,
+    })
+    expect(empty.status).toBe(400)
+    const filesOnly = await postCommand(baseUrl, `/conversations/${convo}/messages`, {
+      text: '',
+      expectedHeadNodeId: null,
+      files: [{ uri: file.uri, mediaType: 'image/png' }],
+    })
+    expect(filesOnly.status).toBe(202)
+  })
+
+  it('refuses a type the host does not take, and a file over the size cap', async () => {
+    const { baseUrl } = await setup({ uploads: { maxBytes: 8 } })
+    const convo = freshConversationId()
+    const html = await upload(baseUrl, convo, new TextEncoder().encode('<b>x</b>'), 'text/html')
+    expect(html.status).toBe(415)
+    expect(await html.json()).toStrictEqual({ error: 'unsupported-media', mediaType: 'text/html' })
+    const big = await upload(baseUrl, convo, PNG, 'image/png')
+    expect(big.status).toBe(413)
+  })
+
+  it('takes a whole family of types when the host lists one with /*', async () => {
+    const { baseUrl } = await setup({ uploads: { mediaTypes: ['image/*'] } })
+    const convo = freshConversationId()
+    expect((await upload(baseUrl, convo, PNG, 'image/avif')).status).toBe(201)
+    expect((await upload(baseUrl, convo, PNG, 'application/pdf')).status).toBe(415)
+  })
+
+  it('refuses a file name with a path in it', async () => {
+    const { baseUrl } = await setup()
+    const res = await upload(baseUrl, freshConversationId(), PNG, 'image/png', '../etc/passwd')
+    expect(res.status).toBe(400)
+  })
+
+  it('refuses a message naming a file another conversation holds, or claiming another type', async () => {
+    const { baseUrl } = await setup()
+    const first = freshConversationId()
+    const second = freshConversationId()
+    const file = await uploaded(baseUrl, first)
+    const elsewhere = await postCommand(baseUrl, `/conversations/${second}/messages`, {
+      text: 'look',
+      expectedHeadNodeId: null,
+      files: [{ uri: file.uri, mediaType: 'image/png' }],
+    })
+    expect(elsewhere.status).toBe(400)
+    const retyped = await postCommand(baseUrl, `/conversations/${first}/messages`, {
+      text: 'look',
+      expectedHeadNodeId: null,
+      files: [{ uri: file.uri, mediaType: 'text/html' }],
+    })
+    expect(retyped.status).toBe(400)
+  })
+
+  it('refuses more files than a message may carry', async () => {
+    const { baseUrl } = await setup({ uploads: { maxFiles: 1 } })
+    const convo = freshConversationId()
+    const file = await uploaded(baseUrl, convo)
+    const res = await postCommand(baseUrl, `/conversations/${convo}/messages`, {
+      text: 'look',
+      expectedHeadNodeId: null,
+      files: [file, file].map(({ uri, mediaType }) => ({ uri, mediaType })),
+    })
+    expect(res.status).toBe(400)
+  })
+
+  it('serves a file a message names, with headers that keep scripts from running', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+    const file = await uploaded(baseUrl, convo)
+
+    // Uploaded but named by no message yet: nothing to serve.
+    expect((await fetchBlob(baseUrl, convo, file.uri)).status).toBe(404)
+
+    await postCommand(baseUrl, `/conversations/${convo}/messages`, {
+      text: 'look',
+      expectedHeadNodeId: null,
+      files: [{ uri: file.uri, mediaType: 'image/png' }],
+    })
+    const res = await fetchBlob(baseUrl, convo, file.uri)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('image/png')
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(res.headers.get('content-security-policy')).toContain('sandbox')
+    expect(new Uint8Array(await res.arrayBuffer())).toStrictEqual(PNG)
+
+    // Another tenant's caller cannot reach it under the same conversation id.
+    expect((await fetchBlob(baseUrl, convo, file.uri, 't2')).status).toBe(404)
+  })
+
+  it('carries files on a branch too', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+    const nodes = await messageNodeIds(driver, convo)
+    const head = await currentHead(baseUrl, convo)
+    const file = await uploaded(baseUrl, convo)
+    const res = await postCommand(baseUrl, `/conversations/${convo}/branches`, {
+      expectedHeadNodeId: head,
+      fromNodeId: nodes[0],
+      reason: 'edit',
+      text: 'this instead',
+      files: [{ uri: file.uri, mediaType: 'image/png', name: 'cat.png' }],
+    })
+    expect(res.status).toBe(200)
+    const last = (await conversationEvents(driver, convo)).at(-1)
+    expect(last?.payload).toMatchObject({
+      parts: [{ kind: 'inline' }, { kind: 'ref', uri: file.uri, name: 'cat.png' }],
+    })
   })
 })

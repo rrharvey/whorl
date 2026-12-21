@@ -7,13 +7,18 @@
  * shown as something to try again, not as a failure: by the time you read it,
  * the stream has already caught up and the same words will land.
  *
+ * Files are attached with the clip button. Each one is uploaded as soon as it
+ * is picked, so a file the server refuses says so before the message is sent,
+ * and the message then names the stored files. A message may be files alone.
+ *
  * Data reaches the DOM as text nodes only, never through Solid's `innerHTML`
  * prop — the same rule the rest of this package holds.
  */
 
-import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
-import type { Scope } from '../api.js'
-import { DevtoolsApiError, isNotConfigured, sendMessage } from '../api.js'
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import type { MessageFile, Scope, UploadedFile } from '../api.js'
+import { DevtoolsApiError, isNotConfigured, sendMessage, uploadFile } from '../api.js'
+import { formatBytes } from '../format.js'
 
 /**
  * Who the dev tools are, when they write. Not a person: this server is a
@@ -21,6 +26,13 @@ import { DevtoolsApiError, isNotConfigured, sendMessage } from '../api.js'
  * anyone's real name.
  */
 export const DEVTOOLS_PRINCIPAL = 'devtools'
+
+/** Only the fields a message names a file by, without the size and hash the upload answered. */
+function namingFields(file: UploadedFile): MessageFile {
+  return file.name === undefined
+    ? { uri: file.uri, mediaType: file.mediaType }
+    : { uri: file.uri, mediaType: file.mediaType, name: file.name }
+}
 
 function saying(error: unknown): string {
   if (isNotConfigured(error)) {
@@ -51,6 +63,8 @@ export function Composer(props: {
   const [text, setText] = createSignal('')
   const [sending, setSending] = createSignal(false)
   const [trouble, setTrouble] = createSignal<string | undefined>()
+  const [files, setFiles] = createSignal<readonly UploadedFile[]>([])
+  const [uploading, setUploading] = createSignal(0)
 
   // The box grows with what is typed, up to the max-height in the stylesheet,
   // and only then scrolls. A textarea's own height never matches its text
@@ -81,11 +95,31 @@ export function Composer(props: {
     onCleanup(() => watcher.disconnect())
   })
 
-  const ready = (): boolean => !sending() && !props.deleted && text().trim().length > 0
+  const ready = (): boolean =>
+    !sending() &&
+    !props.deleted &&
+    uploading() === 0 &&
+    (text().trim().length > 0 || files().length > 0)
+
+  // Uploads them all at once, then adds the stored ones in the order picked,
+  // so the message lists them that way.
+  const attach = async (picked: readonly File[]): Promise<void> => {
+    setTrouble(undefined)
+    setUploading((count) => count + picked.length)
+    const outcomes = await Promise.allSettled(picked.map((file) => uploadFile(props.scope, file)))
+    setUploading((count) => count - picked.length)
+    const stored: UploadedFile[] = []
+    for (const outcome of outcomes) {
+      if (outcome.status === 'fulfilled') stored.push(outcome.value)
+      else setTrouble(saying(outcome.reason))
+    }
+    setFiles((current) => [...current, ...stored])
+  }
 
   const send = async (): Promise<void> => {
     if (!ready()) return
     const words = text().trim()
+    const attached = files()
     const replyTo = props.replyTo
     setSending(true)
     setTrouble(undefined)
@@ -94,11 +128,17 @@ export function Composer(props: {
         principal: DEVTOOLS_PRINCIPAL,
         text: words,
         expectedHeadNodeId: props.head ?? null,
+        ...(attached.length === 0
+          ? {}
+          : {
+              files: attached.map(namingFields),
+            }),
         ...(replyTo === undefined ? {} : { fork: { fromNodeId: replyTo.nodeId, reason: 'fork' } }),
       })
       // Cleared only once it has landed, so a refused message is still there
       // to send again.
       setText('')
+      setFiles([])
       if (replyTo !== undefined) props.onClearReply()
     } catch (error) {
       setTrouble(saying(error))
@@ -125,6 +165,42 @@ export function Composer(props: {
           </p>
         )}
       </Show>
+      <Show when={files().length > 0 || uploading() > 0}>
+        <p class="composer-files chips">
+          <For each={files()}>
+            {(file) => (
+              <span class="chip composer-file">
+                {file.name ?? file.mediaType} · {formatBytes(file.bytes)}
+                <button
+                  type="button"
+                  class="ghost-button"
+                  aria-label={`remove ${file.name ?? file.mediaType}`}
+                  onClick={() => setFiles((current) => current.filter((each) => each !== file))}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+          </For>
+          <Show when={uploading() > 0}>
+            <span class="chip">uploading…</span>
+          </Show>
+        </p>
+      </Show>
+      <label class="composer-attach ghost-button" title="Attach images or files">
+        <input
+          type="file"
+          multiple
+          disabled={props.deleted || sending()}
+          onChange={(change) => {
+            const picked = [...(change.currentTarget.files ?? [])]
+            // Cleared so picking the same file again still fires a change.
+            change.currentTarget.value = ''
+            void attach(picked)
+          }}
+        />
+        attach
+      </label>
       <textarea
         ref={(el) => (box = el)}
         class="composer-text"

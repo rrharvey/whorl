@@ -1,6 +1,6 @@
 # Images and files
 
-<!-- covers: packages/whorl/src/run/media.ts packages/whorl/src/agent/conversation.ts packages/anthropic/src/render.ts packages/openai/src/render.ts packages/openai/src/chat-render.ts -->
+<!-- covers: packages/whorl/src/run/media.ts packages/whorl/src/agent/conversation.ts packages/anthropic/src/render.ts packages/openai/src/render.ts packages/openai/src/chat-render.ts packages/whorl/src/http/uploads.ts packages/devtools/ui/src/components/Composer.tsx -->
 
 A user can send the model a photo, a PDF or a text file along with a message, and the
 model reads it the way it reads the message's text. Read this page to send files from
@@ -49,6 +49,49 @@ const reply = await chat.send('What is in this photo?', {
 - **The file stays in the conversation.** Later steps and later turns send it again, so
   the model can still answer about it.
 
+## Sending a file from a browser
+
+A page sends a file in two requests. It uploads the bytes first, and then names the
+stored file in the message. The upload is its own request so the message stays small
+JSON, and a file the host refuses fails before the user's words are sent.
+
+<!-- docs-check setup
+import { createConversationClient } from '@rharvey/whorl/browser'
+declare const picked: File
+-->
+
+```ts
+const client = createConversationClient({ baseUrl: '/whorl', conversationId: 'c1' })
+const stored = await client.uploadFile({
+  data: picked,
+  mediaType: picked.type,
+  name: picked.name,
+})
+await client.sendMessage('What is in this photo?', { files: [stored] })
+```
+
+- **`uploadFile` stores the file in the conversation.** It sits in no message until a
+  `sendMessage` names it, and a file never sent costs nothing on any step.
+- **`fetchFile(uri)` reads a file back** by the `uri` on its content part, to show it.
+  The host serves it only to a caller who can see the message that names it.
+- **The wire format** is in [`client-protocol.md`](./client-protocol.md#files): a raw
+  `POST /conversations/{id}/blobs` and a `files` list on the message.
+
+## What an HTTP host takes
+
+The `uploads` option of `createHttpHost` sets what a client may upload. The defaults keep
+a public host from storing anything a model cannot read.
+
+| Field        | Default                      |
+| ------------ | ---------------------------- |
+| `maxBytes`   | 20 MiB per file              |
+| `mediaTypes` | `DEFAULT_UPLOAD_MEDIA_TYPES` |
+| `maxFiles`   | 20 files per message         |
+
+`DEFAULT_UPLOAD_MEDIA_TYPES` holds the four image types, PDF, plain text, Markdown, CSV
+and JSON. A type outside the list gets `415 {"error":"unsupported-media"}`, and a file
+over the size gets 413. Add a type only when every provider the host uses can take it.
+
 ## What each provider takes
 
 | Provider         | Images                  | Other files                  |
@@ -80,8 +123,12 @@ tokens.
   name. [`content-parts.md`](./content-parts.md) covers the fields.
 - **The context record states no bytes.** A rebuild reads each blob back and checks the
   hash over the whole request, files included.
-- **The dev tools show each file as a part** naming its media type and size. The
-  request body holds the bytes exactly as sent.
+- **The dev tools show each file as a part** naming its media type, size and name. An
+  image is drawn, and any other file is a link that opens it.
+- **The dev tools request view** shows long base64 as a marker with its size when laid
+  out, so a photo does not bury the request. The exact bytes view holds every byte.
+- **The dev tools composer has an attach button.** It uploads each file as soon as it is
+  picked, so a refused type says so before you send.
 
 [Record 0067](./decisions/0067-images-and-files-reach-the-model-as-bytes-from-the-log.md)
 gives the reasons and the options that lost.

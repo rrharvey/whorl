@@ -1,5 +1,5 @@
 /**
- * The HTTP host: eight routes over the conversation commands and
+ * The HTTP host: the routes over the conversation commands and
  * `runTurn`/`resumeTurn`, redacted through `packages/client` on the way out.
  *
  * The host never takes a tenant or a principal from the request body or
@@ -52,6 +52,7 @@ import {
   tenantId,
   toolCallId,
   ulid,
+  type ContentPart,
   type DurableEvent,
   type NodeId,
   type PrincipalId,
@@ -80,6 +81,17 @@ import {
 } from '../run/index.js'
 import { type ToolResult } from '../tools/index.js'
 import { NO_TOOLS } from '../tools/execute.js'
+import { projectContent } from '../client/content.js'
+import { storeFile } from '../run/media.js'
+import {
+  bareMediaType,
+  checkFileName,
+  messageFileParts,
+  readMessageFiles,
+  uploadPolicy,
+  type UploadOptions,
+} from './uploads.js'
+import type { UploadedFile } from '../client/protocol.js'
 import { ConversationPool, type ConversationLease } from './conversation-pool.js'
 import {
   IdentityRejectedError,
@@ -193,7 +205,7 @@ export interface HttpHostSharedOptions {
    */
   readonly identity: IdentityResolver
   /**
-   * A path prefix the eight routes sit under, such as `/whorl`. A request
+   * A path prefix the routes sit under, such as `/whorl`. A request
    * outside it answers 404. Leave it unset when the server in front already
    * strips its own prefix before handing the request over.
    */
@@ -267,6 +279,13 @@ export interface HttpHostSharedOptions {
    * because any website the user has open could call it.
    */
   readonly allowedOrigins?: '*' | readonly string[]
+  /**
+   * Which files a client may upload and send with a message: the largest
+   * size, the media types, and how many one message may carry. Left out, a
+   * host takes files up to 20 MiB of the types in
+   * `DEFAULT_UPLOAD_MEDIA_TYPES`, at most 20 a message.
+   */
+  readonly uploads?: UploadOptions
 }
 
 /**
@@ -336,7 +355,7 @@ export type HttpHostOptions = SingleAgentHostOptions | MultiAgentHostOptions
 export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
 /**
- * The same eight routes in two shapes, sharing one set of handlers, writers and
+ * The same routes in two shapes, sharing one set of handlers, writers and
  * stream tails. Mount whichever one the server in front speaks.
  *
  * @stable
@@ -526,6 +545,54 @@ async function readBodyText(request: Request, limit: number): Promise<string> {
   return text + decoder.decode()
 }
 
+/** A body's bytes, refused with a 413 once it passes `limit`. */
+async function readBodyBytes(request: Request, limit: number): Promise<Uint8Array> {
+  const tooLarge = new HttpError(413, `request body is larger than ${limit} bytes`)
+  const declared = Number(request.headers.get('content-length') ?? Number.NaN)
+  if (declared > limit) {
+    await request.body?.cancel()
+    throw tooLarge
+  }
+  if (request.body === null) return new Uint8Array()
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- reading one body, one chunk at a time
+    const { value, done } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- runs once, on the way out of the loop
+      await reader.cancel()
+      throw tooLarge
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, at)
+    at += chunk.byteLength
+  }
+  return bytes
+}
+
+/**
+ * The part that names `uri` in this conversation, when a client may see that
+ * part's content. A part the client sees only redacted does not count.
+ */
+function visibleRef(writer: ConversationWriter, uri: string): ContentPart | undefined {
+  for (const node of writer.tree.nodes.values()) {
+    for (const part of node.parts) {
+      if (part.kind === 'ref' && part.uri === uri && projectContent(part).kind === 'ref') {
+        return part
+      }
+    }
+  }
+  return undefined
+}
+
 async function readJsonBody(request: Request, limit: number): Promise<unknown> {
   const text = await readBodyText(request, limit)
   let parsed: unknown
@@ -689,6 +756,8 @@ function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () 
 
 type RouteName =
   | 'messages'
+  | 'upload'
+  | 'blob'
   | 'branches'
   | 'path'
   | 'deletion'
@@ -704,6 +773,8 @@ const ROUTES: readonly {
   readonly pattern: RegExp
 }[] = [
   { name: 'messages', method: 'POST', pattern: /^\/conversations\/([^/]+)\/messages$/ },
+  { name: 'upload', method: 'POST', pattern: /^\/conversations\/([^/]+)\/blobs$/ },
+  { name: 'blob', method: 'GET', pattern: /^\/conversations\/([^/]+)\/blobs$/ },
   { name: 'branches', method: 'POST', pattern: /^\/conversations\/([^/]+)\/branches$/ },
   { name: 'path', method: 'POST', pattern: /^\/conversations\/([^/]+)\/path$/ },
   { name: 'deletion', method: 'POST', pattern: /^\/conversations\/([^/]+)\/deletion$/ },
@@ -732,7 +803,7 @@ function stripBasePath(basePath: string, pathname: string): string | undefined {
   return undefined
 }
 
-/** Which of the eight routes a request is for, and the conversation or run id in its path. */
+/** Which route a request is for, and the conversation or run id in its path. */
 function matchRoute(
   method: string,
   pathname: string,
@@ -879,6 +950,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   const basePath = normalizeBasePath(options.basePath)
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
   const cors = corsPolicy(options.allowedOrigins)
+  const uploads = uploadPolicy(options.uploads)
 
   // The notifier connects this host's writers to its stream hub: a flush
   // pokes the hub, and connected clients get the event without waiting for a
@@ -980,6 +1052,132 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     }
   }
 
+  /**
+   * A message's parts: its text, then its files. The text may be empty only
+   * when the message carries a file. Each file is read back from the
+   * conversation, so its size and hash are the bytes' own.
+   */
+  async function messageParts(
+    fields: Record<string, unknown>,
+    scope: ConversationScope,
+  ): Promise<ContentPart[]> {
+    const files = readMessageFiles(fields)
+    if (typeof files === 'string') throw new HttpError(400, files)
+    const text = fields['text']
+    if (typeof text !== 'string' || (text.length === 0 && files.length === 0)) {
+      throw new HttpError(400, 'missing or invalid "text"')
+    }
+    const read = await messageFileParts(options.driver, scope, files, uploads)
+    if (!read.ok) throw new HttpError(400, read.reason)
+    return [...(text === '' ? [] : [inlineText(text, ['user-content'])]), ...read.parts]
+  }
+
+  /**
+   * Stores one file a client uploads, and answers with what a message names
+   * it by. The body is the file's bytes and `Content-Type` is its media type.
+   * A `name` query parameter gives its file name.
+   *
+   * The blob is written before any message names it. A file never sent is a
+   * blob nothing names, which the conversation's deletion collects.
+   */
+  async function handleUpload(
+    request: Request,
+    caller: Caller,
+    conversationIdParam: string,
+    params: URLSearchParams,
+  ): Promise<Response> {
+    const scope: ConversationScope = {
+      tenantId: caller.tenantId,
+      conversationId: conversationId(conversationIdParam),
+    }
+    const mediaType = bareMediaType(request.headers.get('content-type'))
+    if (mediaType === undefined || !uploads.accepts(mediaType)) {
+      await request.body?.cancel()
+      return json(415, { error: 'unsupported-media', mediaType: mediaType ?? null })
+    }
+    const name = params.get('name') ?? undefined
+    const badName = checkFileName(name)
+    if (badName !== undefined) {
+      await request.body?.cancel()
+      throw new HttpError(400, badName)
+    }
+    const data = await readBodyBytes(request, uploads.maxBytes)
+    if (data.byteLength === 0) throw new HttpError(400, 'an upload holds at least one byte')
+    const lease = await leaseOrDeleted(scope)
+    try {
+      if (lease.conversation.deleted) throw new HttpError(410, 'deleted')
+      const part = await storeFile(
+        options.driver,
+        scope,
+        {
+          data,
+          mediaType,
+          ...(name === undefined ? {} : { name }),
+        },
+        ['user-content'],
+      )
+      const uploaded: UploadedFile = {
+        uri: part.uri,
+        mediaType: part.mediaType,
+        bytes: part.bytes,
+        hash: part.hash,
+        ...(name === undefined ? {} : { name }),
+      }
+      return json(201, uploaded)
+    } catch (error) {
+      if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
+      throw error
+    } finally {
+      lease.release()
+    }
+  }
+
+  /**
+   * Serves a file a message in this conversation names, to a caller allowed
+   * to see that message's content. A blob no message names, or one whose
+   * content the client sees only redacted, answers 404, so a caller cannot
+   * learn whether it exists.
+   *
+   * The answer carries headers that keep a browser from running anything in
+   * it: `nosniff`, and a sandbox that blocks scripts, for a file that slipped
+   * past the media type list.
+   */
+  async function handleFetchBlob(
+    caller: Caller,
+    conversationIdParam: string,
+    params: URLSearchParams,
+  ): Promise<Response> {
+    const scope: ConversationScope = {
+      tenantId: caller.tenantId,
+      conversationId: conversationId(conversationIdParam),
+    }
+    const uri = params.get('uri')
+    if (uri === null || uri === '') throw new HttpError(400, 'missing "uri"')
+    const lease = await leaseOrDeleted(scope)
+    let named: ContentPart | undefined
+    try {
+      if (lease.conversation.deleted) throw new HttpError(410, 'deleted')
+      named = visibleRef(lease.conversation, uri)
+    } finally {
+      lease.release()
+    }
+    if (named === undefined) return json(404, { error: 'not-found' })
+    const bytes = await options.driver.readBlob(scope, uri)
+    if (bytes === undefined) return json(404, { error: 'not-found' })
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        ...RESPONSE_HEADERS,
+        'Content-Type': named.mediaType,
+        'Content-Length': String(bytes.byteLength),
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        // The uri is the content's hash, so the bytes behind it never change.
+        'Cache-Control': 'private, max-age=31536000, immutable',
+      },
+    })
+  }
+
   async function handleSendMessage(
     request: Request,
     caller: Caller,
@@ -991,7 +1189,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       conversationIdParam,
       maxBodyBytes,
     )
-    const text = requireString(fields, 'text')
+    const parts = await messageParts(fields, scope)
     const expectedHeadNodeId = readExpectedHead(fields)
     const requested = readAgent(fields)
 
@@ -1005,7 +1203,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         ...context,
         expectedHeadNodeId,
         role: 'user',
-        parts: [inlineText(text, ['user-content'])],
+        parts,
         ...(choice.name === undefined ? {} : { agent: choice.name }),
       })
       return { ok: true as const, choice, asked }
@@ -1097,7 +1295,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       conversationIdParam,
       maxBodyBytes,
     )
-    const text = requireString(fields, 'text')
+    const parts = await messageParts(fields, scope)
     const expectedHeadNodeId = readExpectedHead(fields)
     const fromNodeId = nodeId(requireString(fields, 'fromNodeId'))
     const reason = requireOneOf(fields, 'reason', BRANCH_REASONS)
@@ -1112,7 +1310,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         fromNodeId,
         reason,
         role: 'user',
-        parts: [inlineText(text, ['user-content'])],
+        parts,
       })
     })
     // Nothing holds this writer after the command — no run took it — so the
@@ -1447,6 +1645,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     ) => Response | Promise<Response>
   > = {
     messages: (request, caller, id) => handleSendMessage(request, caller, id),
+    upload: (request, caller, id, params) => handleUpload(request, caller, id, params),
+    blob: (_request, caller, id, params) => handleFetchBlob(caller, id, params),
     branches: (request, caller, id) => handleCreateBranch(request, caller, id),
     path: (request, caller, id) => handleMovePath(request, caller, id),
     deletion: (request, caller, id) => handleMarkDeleted(request, caller, id),
@@ -1468,7 +1668,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const pathname = stripBasePath(basePath, url.pathname)
     const matched = pathname === undefined ? undefined : matchRoute(method, pathname)
     // An unknown path is answered before the resolver runs, so the resolver
-    // only ever sees requests for these eight routes.
+    // only ever sees requests for these routes.
     if (matched === undefined) return json(404, { error: 'not-found' })
 
     // Before the resolver, so an app too old to be served hears "update"

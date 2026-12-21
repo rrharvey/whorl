@@ -572,6 +572,35 @@ readonly name: string;
 
 ***
 
+### MessageFile
+
+**`Stable`**
+
+One entry of a message's `files`: the uri the upload answered with, the
+media type, and the name.
+
+#### Properties
+
+##### mediaType
+
+```ts
+readonly mediaType: string;
+```
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+##### uri
+
+```ts
+readonly uri: string;
+```
+
+***
+
 ### RedactedContent
 
 **`Stable`**
@@ -632,6 +661,47 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 ###### Inherited from
 
 `ClientContentBase.tags`
+
+***
+
+### UploadedFile
+
+**`Stable`**
+
+What `POST /conversations/{id}/blobs` answers with: the uri a message names
+the file by, and what the host measured.
+
+#### Properties
+
+##### bytes
+
+```ts
+readonly bytes: number;
+```
+
+##### hash
+
+```ts
+readonly hash: `${string}:${string}`;
+```
+
+##### mediaType
+
+```ts
+readonly mediaType: string;
+```
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+##### uri
+
+```ts
+readonly uri: string;
+```
 
 ***
 

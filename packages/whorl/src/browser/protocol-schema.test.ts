@@ -263,6 +263,7 @@ afterEach(async () => {
 
 function definitionFor(status: number, body: unknown, ok: string): string {
   if (status === 406) return 'UnsupportedProtocol'
+  if (status === 415) return 'UnsupportedMedia'
   if (status === 409 && isOtherAgent(body)) return 'OtherAgent'
   if (status === 409) return 'StaleHead'
   if (status === 410) return 'Deleted'
@@ -440,6 +441,45 @@ function recordedTurns(): Promise<Recording[]> {
         answer('messages', await settled(future), 'SendMessageAccepted')
       },
     ),
+    // A file uploaded and sent with a message, and a type the host refuses.
+    record(
+      [{ deltas: ['a cat'] }, { deltas: ['a cat again'] }],
+      {},
+      async ({ host, answer, live }) => {
+        const upload = (bytes: Uint8Array, type: string): Promise<Response> =>
+          fetch(`${host.baseUrl}/conversations/c1/blobs?name=cat.png`, {
+            method: 'POST',
+            headers: { ...IDENTITY_HEADERS, ...PROTOCOL_HEADERS, 'content-type': type },
+            body: bytes,
+          })
+        const stored = await settled(
+          await upload(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), 'image/png'),
+        )
+        answer('upload', stored, 'UploadedFile')
+        answer(
+          'upload',
+          await settled(await upload(new Uint8Array([1]), 'text/html')),
+          'UploadedFile',
+        )
+        await live.waitFor((frames) =>
+          frames.some((raw) => JSON.stringify(parseSseFrame(raw)?.data).includes('"finished"')),
+        )
+        const heads = live.frames
+          .map((raw) => parseSseFrame(raw)?.data)
+          .filter((data) => JSON.stringify(data).includes('"message.appended"'))
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- read for its node ids only
+          .map((data) => (data as { payload: { nodeId: string } }).payload.nodeId)
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked against the schema with the other answers
+        const file = stored.body as { uri: string; mediaType: string; name: string }
+        const sent = await post(host.baseUrl, '/conversations/c1/messages', {
+          text: 'what is this?',
+          expectedHeadNodeId: heads.at(-1),
+          files: [{ uri: file.uri, mediaType: file.mediaType, name: file.name }],
+        })
+        answer('messages', sent, 'SendMessageAccepted')
+        await live.waitFor((frames) => frames.some((raw) => raw.includes('"kind":"ref"')))
+      },
+    ),
     // A host with a named agent binds the conversation, and refuses a message
     // that names another agent.
     record([{ deltas: ['sunny'] }], { agent: 'weather' }, async ({ host, answer }) => {
@@ -546,7 +586,9 @@ describe('the schema against the reference host', () => {
     }
     expect(problems).toStrictEqual([])
 
-    expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([200, 202, 401, 406, 409, 410])
+    expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([
+      200, 201, 202, 401, 406, 409, 410, 415,
+    ])
     const unseen = strict.knownTypes.filter((type) => !seen.has(type)).toSorted()
     expect(unseen).toStrictEqual(NOT_RECORDED)
   }, 30_000)

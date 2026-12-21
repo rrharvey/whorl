@@ -33,6 +33,7 @@ import {
   traceId,
   ulid,
   type NodeId,
+  type RefContent,
   type RunId,
   type ToolCallId,
 } from '@rharvey/whorl/events'
@@ -204,7 +205,10 @@ export class ConversationWriters {
  * @advanced
  */
 export interface SendMessageInput {
+  /** The message's words. Empty only when `files` is not. */
   readonly text: string
+  /** Files already stored in the conversation, after the text. */
+  readonly files?: readonly RefContent[]
   /**
    * The message this one follows. `undefined` claims the conversation is
    * empty. The wire says that with `null`, because JSON has no `undefined`.
@@ -256,7 +260,10 @@ export async function sendMessage(
     ...context,
     expectedHeadNodeId: input.expectedHeadNodeId,
     role: 'user' as const,
-    parts: [inlineText(input.text, ['user-content'])],
+    parts: [
+      ...(input.text === '' ? [] : [inlineText(input.text, ['user-content'])]),
+      ...(input.files ?? []),
+    ],
   }
   let opened: { conversation: ConversationWriter; asked: ApplyResult }
   try {

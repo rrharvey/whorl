@@ -536,7 +536,9 @@ export function textsOf(node: Node): readonly string[] | undefined {
   if (node.parts.length === 0) return undefined
   const words: string[] = []
   for (const part of node.parts) {
-    if (part.kind !== 'inline' || !part.mediaType.startsWith('text/')) return undefined
+    // A file keeps its name and its own drawing, so a message with one is not plain words.
+    if (part.kind !== 'inline' || !part.mediaType.startsWith('text/') || part.name !== undefined)
+      return undefined
     words.push(part.text)
   }
   return words

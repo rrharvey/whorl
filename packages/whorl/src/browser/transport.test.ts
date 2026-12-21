@@ -507,3 +507,45 @@ describe('createTransport — protocol version', () => {
     }
   })
 })
+
+describe('files', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+  it('uploads a file, sends it with a message, and fetches it back', async () => {
+    const { transport } = await setup()
+    const file = await transport.uploadFile({
+      data: new Blob([PNG], { type: 'image/png' }),
+      mediaType: 'image/png',
+      name: 'cat.png',
+    })
+    expect(file).toMatchObject({ mediaType: 'image/png', bytes: PNG.length, name: 'cat.png' })
+
+    const accepted = await transport.sendMessage({
+      text: 'what is this?',
+      expectedHeadNodeId: null,
+      files: [{ uri: file.uri, mediaType: file.mediaType, name: 'cat.png' }],
+    })
+    await waitFor(async () => (await transport.getRunState(accepted.runId)).finished)
+    const fetched = await transport.fetchFile(file.uri)
+    expect(fetched.type).toBe('image/png')
+    expect(new Uint8Array(await fetched.arrayBuffer())).toStrictEqual(PNG)
+  })
+
+  it('fails with the status when the host refuses the type or the size', async () => {
+    const { transport } = await setup({ uploads: { maxBytes: 4 } })
+    await expect(
+      transport.uploadFile({ data: new Uint8Array([1]), mediaType: 'text/html' }),
+    ).rejects.toMatchObject({ status: 415 })
+    await expect(transport.uploadFile({ data: PNG, mediaType: 'image/png' })).rejects.toMatchObject(
+      {
+        status: 413,
+      },
+    )
+  })
+
+  it('fails to fetch a file no message names', async () => {
+    const { transport } = await setup()
+    const file = await transport.uploadFile({ data: PNG, mediaType: 'image/png' })
+    await expect(transport.fetchFile(file.uri)).rejects.toMatchObject({ status: 404 })
+  })
+})

@@ -6,7 +6,7 @@
  * (interface + factory function, not a bare class).
  */
 
-import type { ClientEvent, ClientMessageNode } from '../client/index.js'
+import type { ClientEvent, ClientMessageNode, MessageFile, UploadedFile } from '../client/index.js'
 import {
   nodeId,
   runId,
@@ -18,7 +18,7 @@ import {
 import { currentPath, pathTo, type ConversationTree } from './fold.js'
 import type { ToolCallProgress } from './reconcile.js'
 import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'
-import { createTransport, type RequestHeaders } from './transport.js'
+import { createTransport, type FileUpload, type RequestHeaders } from './transport.js'
 import {
   NoSuchRunError,
   RunNotRunningError,
@@ -111,10 +111,27 @@ export interface CancelResult {
 export interface ConversationClient {
   getState(): ClientState
   subscribe(listener: (state: ClientState) => void): () => void
+  /**
+   * Sends the user's text, and any files uploaded with `uploadFile`, and
+   * starts a run. The text may be empty when the message carries a file.
+   */
   sendMessage(
     text: string,
-    options?: { readonly branchFrom?: NodeId },
+    options?: { readonly branchFrom?: NodeId; readonly files?: readonly MessageFile[] },
   ): Promise<{ readonly runId: RunId }>
+  /**
+   * Uploads one file to the conversation, ready to send with a message. Pass
+   * what it answers to `sendMessage` in `files`. A type the host does not
+   * take fails with a `WhorlHttpError` of status 415, and a file over its
+   * size cap with 413.
+   */
+  uploadFile(file: FileUpload): Promise<UploadedFile>
+  /**
+   * The bytes of a file a message in the conversation names, by the `uri` on
+   * its content part, to show it. Answers through the host, so the caller's
+   * identity headers go with it.
+   */
+  fetchFile(uri: string): Promise<Blob>
   answerToolCall(
     toolCallId: ToolCallId,
     result: { readonly content: string; readonly isError?: boolean },
@@ -171,6 +188,13 @@ function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
     ...(markedToolCallId === undefined ? {} : { toolCallId: markedToolCallId }),
     ...(status === 'paused' ? { waitingFor: pauseReason(payload) } : {}),
   }
+}
+
+/** Only the fields a message names a file by. */
+function namingFields(file: MessageFile): MessageFile {
+  return file.name === undefined
+    ? { uri: file.uri, mediaType: file.mediaType }
+    : { uri: file.uri, mediaType: file.mediaType, name: file.name }
 }
 
 /**
@@ -342,13 +366,17 @@ export function createConversationClient(options: ConversationClientOptions): Co
 
   async function sendMessage(
     text: string,
-    sendOptions?: { readonly branchFrom?: NodeId },
+    sendOptions?: { readonly branchFrom?: NodeId; readonly files?: readonly MessageFile[] },
   ): Promise<{ readonly runId: RunId }> {
     const expectedHeadNodeId = sendOptions?.branchFrom ?? pendingHead ?? folded.tree.head ?? null
+    // Only the fields a message names a file by, whatever else the caller's
+    // objects carry, such as the size and hash an upload answered with.
+    const files = (sendOptions?.files ?? []).map(namingFields)
     try {
       const accepted = await transport.sendMessage({
         text,
         expectedHeadNodeId,
+        ...(files.length === 0 ? {} : { files }),
       })
       const acceptedHead = nodeId(accepted.head)
       // The SSE echo can beat this response — event delivery is push-fed, the
@@ -430,6 +458,8 @@ export function createConversationClient(options: ConversationClientOptions): Co
       }
     },
     sendMessage,
+    uploadFile: (file) => transport.uploadFile(file),
+    fetchFile: (uri) => transport.fetchFile(uri),
     decideToolCall,
     answerToolCall,
     cancelActiveRun,

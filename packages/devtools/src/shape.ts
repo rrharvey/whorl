@@ -24,6 +24,8 @@ export type ContentSummary =
       readonly hash: string
       readonly tags: readonly string[]
       readonly text: string
+      /** The file name the sender gave, when the text came from a file. */
+      readonly name?: string
     }
   | {
       readonly kind: 'ref'
@@ -33,6 +35,8 @@ export type ContentSummary =
       readonly tags: readonly string[]
       readonly uri: string
       readonly preview?: string
+      /** The file name the sender gave, when the bytes came from a file. */
+      readonly name?: string
     }
   | {
       readonly kind: 'dropped'
@@ -56,6 +60,7 @@ export function summarizeContent(part: ContentPart): ContentSummary {
       hash: part.hash,
       tags: part.tags,
       text: part.data,
+      ...(part.name === undefined ? {} : { name: part.name }),
     }
   }
   if (part.kind === 'ref') {
@@ -67,6 +72,7 @@ export function summarizeContent(part: ContentPart): ContentSummary {
       tags: part.tags,
       uri: part.uri,
       ...(part.preview === undefined ? {} : { preview: part.preview }),
+      ...(part.name === undefined ? {} : { name: part.name }),
     }
   }
   return {
