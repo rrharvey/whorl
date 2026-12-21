@@ -36,6 +36,7 @@
     "@rharvey/whorl": "workspace:^"
   },
   "devDependencies": {
+    "@rharvey/whorl-testing": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -49,6 +49,8 @@ interface ContentPartBase {
 export interface InlineContent extends ContentPartBase {
   readonly kind: 'inline'
   readonly data: string
+  /** The file name the content arrived with. Absent on content that was never a file. */
+  readonly name?: string
 }
 
 /**
@@ -59,6 +61,8 @@ export interface InlineContent extends ContentPartBase {
 export interface RefContent extends ContentPartBase {
   readonly kind: 'ref'
   readonly uri: string
+  /** The file name the content arrived with. Absent on content that was never a file. */
+  readonly name?: string
   /**
    * First N characters, for debugging. Never build state from it. It is here so
    * a log file stays readable while you work.

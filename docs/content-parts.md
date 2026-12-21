@@ -27,8 +27,8 @@ a keyed hash cannot.
 
 ```
 ContentPart =
-  | { kind: "inline", data, mediaType, bytes, hash, tags[] }
-  | { kind: "ref",    uri,  mediaType, bytes, hash, tags[], preview? }
+  | { kind: "inline", data, mediaType, bytes, hash, tags[], name? }
+  | { kind: "ref",    uri,  mediaType, bytes, hash, tags[], name?, preview? }
 ```
 
 - **Both kinds carry the same metadata, and none of it is optional.** Audit can record
@@ -38,6 +38,9 @@ ContentPart =
   it can change in any release.
 - **Readers branch on the kind once, in a [resolver](./glossary.md#resolver),** never at every place content is
   used.
+- **`name` is the file name content arrived with.** A file a user sends keeps its name,
+  so the model and a client can tell two files apart. Content that was never a file has
+  none.
 - **`preview` is for debugging only.** It holds the first few characters of a blob, so a
   log stays readable in development. Never build state from it.
 
@@ -60,6 +63,10 @@ reference has the full type.
   why.
 - **Encryption at rest is host policy.** With it on, the address is still the hash of the
   plain content, so proof and duplicate detection still work.
+
+- **A file is always a blob, whatever its size.** Before each step the run reads every
+  blob on the path back and sends its bytes, so the request can be rebuilt from the log
+  alone ([`images-and-files.md`](./images-and-files.md)).
 
 [`storage.md`](./storage.md#blobs) covers how a driver stores blobs.
 

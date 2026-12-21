@@ -7,6 +7,7 @@
  */
 
 export { sha256, utf8Bytes } from './content.js'
+export { readRefContent, storeFile } from './media.js'
 export { proposalHookRegistry } from './hook.js'
 export { ModelStreamError } from './model.js'
 export { AssemblyError, CHARS_4 } from './policy.js'
@@ -28,6 +29,6 @@ export {
 } from './expire.js'
 export { resolverRegistry } from './resolver.js'
 export { openRun } from './writer.js'
-export { unknownPart } from './render.js'
+export { mediaWeight, unknownPart } from './render.js'
 export { markData } from './data-marking.js'
 export { LOAD_SKILL_TOOL, skillHeldTools, type SkillPathMessage } from './skills.js'

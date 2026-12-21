@@ -1,7 +1,9 @@
+import type { MessageNode } from '../conversation/index.js'
 import { tenantId } from '../events/index.js'
 import { MemoryDriver } from '../memory/index.js'
 import { readStream, type GuardrailInput, type ProposalHookContext } from '../run/index.js'
 import { ModelStreamError } from '../run/model.js'
+import { AssemblyError } from '../run/policy.js'
 import { scriptedModel } from '../run/testing.js'
 import { describe, expect, it } from 'vitest'
 import { startConversation } from './conversation.js'
@@ -197,5 +199,96 @@ describe('a host context', () => {
     const plain = await startConversation(defineAgent({ model: 'm', systemPrompt: 'p' }), model)
     expect(plain.conversationId).toBeTypeOf('string')
     await plain.close()
+  })
+})
+
+describe('sending files', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const picture = { data: png, mediaType: 'image/png', name: 'cat.png' }
+
+  it('stores each file as a blob and shows the model its bytes beside the text', async () => {
+    const driver = new MemoryDriver()
+    const model = scriptedModel([{ text: 'A cat.' }])
+    const chat = await startConversation(weather, model, { driver })
+    const reply = await chat.send('what is this?', { files: [picture] })
+    expect(reply.text).toBe('A cat.')
+    expect(model.requests[0]?.messages.at(-1)?.text).toBe(
+      'what is this?[image/png cat.png, 8 bytes]',
+    )
+
+    const scope = { tenantId: tenantId('local'), conversationId: chat.conversationId }
+    const appended = (await readStream(driver, { scope: 'conversation', ...scope })).find(
+      (event) => event.type === 'message.appended',
+    )
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a message.appended payload is a node
+    const asked = appended?.payload as MessageNode | undefined
+    expect(asked?.role).toBe('user')
+    const file = asked?.parts[1]
+    expect(file).toMatchObject({
+      kind: 'ref',
+      mediaType: 'image/png',
+      bytes: 8,
+      name: 'cat.png',
+      tags: ['user-content'],
+    })
+    if (file?.kind !== 'ref') throw new Error('expected a ref part')
+    expect(await driver.readBlob(scope, file.uri)).toStrictEqual(png)
+    await chat.close()
+  })
+
+  it('sends a text file as text the model reads, in a tag naming the file', async () => {
+    const model = scriptedModel([{ text: 'Noted.' }])
+    const chat = await startConversation(weather, model)
+    await chat.send('', {
+      files: [
+        { data: new TextEncoder().encode('buy milk'), mediaType: 'text/plain', name: 'todo.txt' },
+      ],
+    })
+    await chat.close()
+    expect(model.requests[0]?.messages.at(-1)?.text).toBe(
+      '<file name="todo.txt" type="text/plain">\nbuy milk\n</file>',
+    )
+  })
+
+  it('shows the model the file again on a later turn', async () => {
+    const model = scriptedModel([{ text: 'A cat.' }, { text: 'Still a cat.' }])
+    const chat = await startConversation(weather, model)
+    await chat.send('what is this?', { files: [picture] })
+    await chat.send('and now?')
+    await chat.close()
+    expect(model.requests[1]?.messages.map((message) => message.text)).toContain(
+      'what is this?[image/png cat.png, 8 bytes]',
+    )
+  })
+
+  it('fails the turn before any call when the renderer refuses the type', async () => {
+    const model = scriptedModel([{ text: 'never sent' }])
+    const refusing = {
+      adapter: model.adapter,
+      renderer: {
+        ...model.renderer,
+        render: (input: Parameters<typeof model.renderer.render>[0]) => {
+          if (input.blocks.some((block) => block.parts.some((part) => part.kind === 'media'))) {
+            throw new AssemblyError('unsupported-media', 'this provider takes no images')
+          }
+          return model.renderer.render(input)
+        },
+      },
+    }
+    const chat = await startConversation(weather, refusing)
+    const reply = await chat.send('look', { files: [picture] })
+    await chat.close()
+    expect(reply.result).toMatchObject({ status: 'failed', code: 'unsupported-media' })
+    expect(model.requests).toHaveLength(0)
+  })
+
+  it('counts an image by its stand-in weight, so a large one fits the budget', async () => {
+    const small = defineAgent({ model: 'scripted-1', systemPrompt: 'Look.', budgetLimit: 4_000 })
+    const model = scriptedModel([{ text: 'A big picture.' }])
+    const chat = await startConversation(small, model)
+    const big = { data: new Uint8Array(1_000_000), mediaType: 'image/jpeg', name: 'big.jpg' }
+    const reply = await chat.send('what is this?', { files: [big] })
+    await chat.close()
+    expect(reply.result.status).toBe('completed')
   })
 })

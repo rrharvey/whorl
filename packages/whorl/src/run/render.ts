@@ -123,11 +123,64 @@ export interface RenderedData {
 }
 
 /**
- * One piece of a rendered block: text, a tool call, a tool result, or structured data.
+ * An image or a file the model should see, with its bytes.
+ *
+ * The policy reads the bytes from the conversation's blob store before it
+ * decides, so a renderer writes them into the request as they stand. Each
+ * renderer writes its provider's own shape, and refuses a media type its
+ * provider cannot take with an `AssemblyError` whose code is
+ * `unsupported-media`, before any call goes out.
+ *
+ * Text files never arrive as this part. The policy sends them as text, which
+ * every provider takes.
  *
  * @stable
  */
-export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult | RenderedData
+export interface RenderedMedia {
+  readonly kind: 'media'
+  /** Such as `image/png` or `application/pdf`. */
+  readonly mediaType: string
+  /** The file name, when the content arrived as a file. */
+  readonly name?: string
+  /** The bytes, base64-encoded. */
+  readonly data: string
+  /** The size of the bytes before encoding. */
+  readonly bytes: number
+}
+
+/**
+ * One piece of a rendered block: text, a tool call, a tool result, structured
+ * data, or media.
+ *
+ * @stable
+ */
+export type RenderedPart =
+  | RenderedText
+  | RenderedToolCall
+  | RenderedToolResult
+  | RenderedData
+  | RenderedMedia
+
+/**
+ * The stand-in byte count a media part adds to the budget, in place of its
+ * base64 text.
+ *
+ * Providers charge for media by what it shows, never by its encoded length,
+ * so counting the base64 would make one photo look larger than a long
+ * conversation. An image counts as 6,400 bytes, which is 1,600 tokens at four
+ * bytes a token, about what the providers charge for a full-size image. Any
+ * other file, such as a PDF, counts a tenth of its size, and never less than
+ * an image. Both are rough. The provider counts the real tokens and refuses a
+ * request that is too large.
+ *
+ * @advanced
+ */
+export function mediaWeight(part: Pick<RenderedMedia, 'mediaType' | 'bytes'>): number {
+  if (part.mediaType.startsWith('image/')) return IMAGE_WEIGHT
+  return Math.max(IMAGE_WEIGHT, Math.ceil(part.bytes / 10))
+}
+
+const IMAGE_WEIGHT = 6_400
 
 /**
  * The `default` arm of a switch over {@link RenderedPart}.

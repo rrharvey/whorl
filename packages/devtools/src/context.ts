@@ -44,6 +44,8 @@ import {
 } from '@rharvey/whorl/run'
 import {
   CHARS_4,
+  mediaWeight,
+  readRefContent,
   keptNodes,
   skillHeldTools,
   LOAD_SKILL_TOOL,
@@ -193,7 +195,7 @@ export interface RequestPart {
   readonly origin?: 'config' | 'assembly'
   /** On a tool call and on a tool result. */
   readonly toolCallId?: string
-  /** On a tool call: the tool's name. */
+  /** On a tool call: the tool's name. On media: the file's name, when it has one. */
   readonly name?: string
   /** On a tool result: whether the tool marked it as an error. */
   readonly isError?: boolean
@@ -591,9 +593,13 @@ async function rebuildStep(
     if (!resolved.ok) return unavailable(resolved.reason)
     slots = resolved.slots
   }
+  const path = pathTo(tree, recipe.headNodeId)
   const blocks = DEFAULT_POLICY.replay(
     {
-      path: pathTo(tree, recipe.headNodeId),
+      path,
+      // The files on the path, read back from the conversation the same way
+      // the run loop read them before the step.
+      refContent: await readRefContent(driver, scope, path),
       model: recipe.model,
       providerId: recipe.providerId,
       sampling: recipe.sampling,
@@ -851,6 +857,13 @@ function describePart(part: RenderedPart): Omit<RequestPart, 'bytes'> {
       }
     case 'data':
       return { kind: 'data', text: part.text, source: part.source, trust: part.trust }
+    // The bytes are in the request body. The part shows what they are.
+    case 'media':
+      return {
+        kind: 'media',
+        text: `[${part.mediaType}, ${part.bytes} bytes]`,
+        ...(part.name === undefined ? {} : { name: part.name }),
+      }
     default:
       return unknownPart(part)
   }
@@ -866,6 +879,9 @@ function partBytes(part: RenderedPart): number {
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
     case 'tool-result':
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
+    // The stand-in the policy's budget counts in place of the base64.
+    case 'media':
+      return mediaWeight(part)
     default:
       return unknownPart(part)
   }

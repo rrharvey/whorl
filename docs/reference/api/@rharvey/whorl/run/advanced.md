@@ -1053,6 +1053,37 @@ key can come from a user and needs the same care as the text.
 
 ***
 
+### mediaWeight()
+
+```ts
+function mediaWeight(part): number;
+```
+
+**`Advanced`**
+
+The stand-in byte count a media part adds to the budget, in place of its
+base64 text.
+
+Providers charge for media by what it shows, never by its encoded length,
+so counting the base64 would make one photo look larger than a long
+conversation. An image counts as 6,400 bytes, which is 1,600 tokens at four
+bytes a token, about what the providers charge for a full-size image. Any
+other file, such as a PDF, counts a tenth of its size, and never less than
+an image. Both are rough. The provider counts the real tokens and refuses a
+request that is too large.
+
+#### Parameters
+
+##### part
+
+`Pick`\<[`RenderedMedia`](../run.md#renderedmedia), `"mediaType"` \| `"bytes"`\>
+
+#### Returns
+
+`number`
+
+***
+
 ### openRun()
 
 ```ts
@@ -1115,6 +1146,45 @@ readonly [`ProposalHook`](../run.md#proposalhook)[]
 #### Returns
 
 [`ProposalHookRegistry`](../run.md#proposalhookregistry)
+
+***
+
+### readRefContent()
+
+```ts
+function readRefContent(
+   driver, 
+   scope, 
+   messages
+): Promise<ReadonlyMap<string, Uint8Array<ArrayBufferLike>>>;
+```
+
+**`Advanced`**
+
+Reads the bytes of every `ref` part in the given messages from the
+conversation's blob store, keyed by uri. The run loop calls it before each
+step, and a rebuild calls it the same way.
+
+A blob the store does not hold is left out, and the policy then fails the
+step on that part. Secrets are never read: their value was never stored.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](../log.md#storagedriver)
+
+##### scope
+
+[`ConversationScope`](../log.md#conversationscope)
+
+##### messages
+
+readonly `object`[]
+
+#### Returns
+
+`Promise`\<`ReadonlyMap`\<`string`, `Uint8Array`\<`ArrayBufferLike`\>\>\>
 
 ***
 
@@ -1244,6 +1314,49 @@ dev tools call it to print a slot member's text beside the messages.
 #### Returns
 
 `string`
+
+***
+
+### storeFile()
+
+```ts
+function storeFile(
+   driver, 
+   scope, 
+   file, 
+   tags
+): Promise<RefContent>;
+```
+
+**`Advanced`**
+
+Stores a file as a blob in the conversation and returns the part that names
+it. Put the part in a message's `parts`.
+
+The blob is written first. A message that never gets appended leaves a blob
+nothing names, which the conversation's deletion collects.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](../log.md#storagedriver)
+
+##### scope
+
+[`ConversationScope`](../log.md#conversationscope)
+
+##### file
+
+[`FileInput`](../run.md#fileinput)
+
+##### tags
+
+readonly (`"user-content"` \| `"model-output"` \| `"internal"` \| `"tool-io"` \| `"secret"`)[]
+
+#### Returns
+
+`Promise`\<[`RefContent`](../events.md#refcontent)\>
 
 ***
 

@@ -1,6 +1,12 @@
 import type { ProviderReasoning } from '@rharvey/whorl/conversation'
 import { nodeId, toolCallId } from '@rharvey/whorl/events'
-import { inlineText, renderedHash, type Block, type RenderInput } from '@rharvey/whorl/run'
+import {
+  inlineText,
+  renderedHash,
+  type Block,
+  type RenderedMedia,
+  type RenderInput,
+} from '@rharvey/whorl/run'
 import { describe, expect, it } from 'vitest'
 import {
   CHAT_JSON_OBJECT_RENDERER_VERSION,
@@ -255,6 +261,56 @@ describe('chatCompletionsRenderer', () => {
     )
     expect(renderedHash(request.body)).toBe(
       'sha256:e045afffbbbf9ec8436936daf941712dcae5506e84a0bb6046d6e7f97f7c55ae',
+    )
+  })
+})
+
+const media = (mediaType: string, name?: string): RenderedMedia => ({
+  kind: 'media',
+  mediaType,
+  ...(name === undefined ? {} : { name }),
+  data: 'AAEC',
+  bytes: 3,
+})
+const asked = (...parts: Block['parts']): Block => ({ role: 'user', parts, nodeId: nodeId('n1') })
+
+describe('images and files', () => {
+  it('sends an image as an `image_url` part, which turns the content into a list', () => {
+    const body = decode(input([asked({ kind: 'text', text: 'what is this?' }, media('image/gif'))]))
+    expect(messages(body)).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'what is this?' },
+          { type: 'image_url', image_url: { url: 'data:image/gif;base64,AAEC' } },
+        ],
+      },
+    ])
+  })
+
+  it('sends a PDF as a `file` part with its name', () => {
+    const body = decode(input([asked(media('application/pdf', 'report.pdf'))]))
+    expect(messages(body)).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'file',
+            file: { filename: 'report.pdf', file_data: 'data:application/pdf;base64,AAEC' },
+          },
+        ],
+      },
+    ])
+  })
+
+  it('keeps a lone text as a plain string', () => {
+    const body = decode(input([asked({ kind: 'text', text: 'hello' })]))
+    expect(messages(body)).toStrictEqual([{ role: 'user', content: 'hello' }])
+  })
+
+  it('refuses a file type the format cannot take, before any call', () => {
+    expect(() => decode(input([asked(media('application/zip', 'a.zip'))]))).toThrow(
+      expect.objectContaining({ code: 'unsupported-media' }),
     )
   })
 })

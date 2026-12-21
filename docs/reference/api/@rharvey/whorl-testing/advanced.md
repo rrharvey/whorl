@@ -37,3 +37,51 @@ Reads a whole stream by looping until a short batch comes back.
 #### Returns
 
 `Promise`\<[`LogRecord`](../whorl/log.md#logrecord)[]\>
+
+***
+
+### wordPdf()
+
+```ts
+function wordPdf(word): Uint8Array;
+```
+
+**`Advanced`**
+
+A one-page PDF whose only text reads `The secret word is <word>.` Use a word
+a model could not guess, so a reply that names it proves the model read the
+document.
+
+#### Parameters
+
+##### word
+
+`string`
+
+#### Returns
+
+`Uint8Array`
+
+***
+
+### wordPng()
+
+```ts
+function wordPng(word): Uint8Array;
+```
+
+**`Advanced`**
+
+A PNG of `word` in black block capitals on white. The word holds the
+letters A to Z and nothing else. Use a word a model could not
+guess, so a reply that names it proves the model read the image.
+
+#### Parameters
+
+##### word
+
+`string`
+
+#### Returns
+
+`Uint8Array`

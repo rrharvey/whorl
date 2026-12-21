@@ -30,6 +30,7 @@ export {
 export { type CompactionOutcome, type CompactionRangeRequest } from './compaction.js'
 
 export { inlineText, renderedHash } from './content.js'
+export type { FileInput } from './media.js'
 
 export {
   CONTEXT_ASSEMBLED,
@@ -261,6 +262,7 @@ export type {
   ProviderRequest,
   RenderInput,
   RenderedData,
+  RenderedMedia,
   RenderedPart,
   RenderedText,
   RenderedToolCall,

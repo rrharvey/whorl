@@ -117,6 +117,11 @@ same way large message content does.
 go missing later, or a [resolver](./glossary.md#resolver)'s source can change, and then the rebuild reports inputs
 unavailable.
 
+The record states no file's bytes. A step that sent an image or a file names it through
+the message's `ref` part, and a rebuild reads the blob back from the conversation the
+way the run did before the step. The hash it then checks covers every byte of every
+file, so a match proves the model saw those exact files.
+
 The dev tools rebuild only steps written by the default policy and renderer versions this
 build carries. The system prompt never needs an old version kept, because its text is in
 the record. The [estimator](./glossary.md#estimator) never does either, because its drops are recorded and a rebuild

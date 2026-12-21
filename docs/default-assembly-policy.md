@@ -72,8 +72,12 @@ missing value fails at startup instead.
 - **A message marked `interrupted` is left out** unless `includeInterrupted` is set.
 - **A `secret` part renders a fixed marker**, `[secret removed: <media type>, <bytes>
 bytes]`.
-- **A `ref` part in the transcript fails the step** with `unresolvable-ref`. The policy
-  resolves no references in the transcript.
+- **A file in the transcript is sent as its bytes.** The loop reads each `ref` part's
+  blob before the policy runs. A text file renders as text in a `<file>` tag that names
+  it, and anything else becomes a `media` part the renderer writes in its provider's
+  shape ([`images-and-files.md`](./images-and-files.md)). A blob the store does not
+  hold fails the step with `unresolvable-ref`, because a placeholder would show the
+  model something that only looks like the file.
 - **A reasoning block is sent only to the provider that produced it.**
 - **The skill catalog comes right after the system prompt.** It reads the same on every
   step, so it stays in the provider's cache. The policy escapes the `<skill>` tag
@@ -85,7 +89,10 @@ rules that always fire the same way, so the policy records no [deviation](./glos
 
 ## Fitting the budget
 
-The policy measures every block on every step and adds up the sizes. It drops messages
+The policy measures every block on every step and adds up the sizes. A `media` part
+counts a stand-in weight in place of its base64, because providers charge for what an
+image shows and never for its encoded length: 6,400 bytes for an image, and a tenth of
+its size for any other file, never less than an image. It drops messages
 until the total fits under `budgetLimit` minus the headroom. The headroom covers the
 [estimator](./glossary.md#estimator)'s error.
 

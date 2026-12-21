@@ -24,9 +24,11 @@ import {
   inlineText,
   resumeTurn,
   runTurn,
+  type FileInput,
   type ToolCallDecision,
   type TurnResult,
 } from '../run/index.js'
+import { storeFile } from '../run/media.js'
 import type { ToolResult } from '../tools/index.js'
 import type { ModelProvider } from '../run/index.js'
 import { agentRunOptions, type AgentDefinition } from './definition.js'
@@ -79,14 +81,33 @@ export interface AgentReply {
 }
 
 /**
+ * What goes with a message beside its text.
+ *
+ * @stable
+ */
+export interface SendOptions {
+  /**
+   * Images and files for the model to see. A text file reaches the model as
+   * text, in a `<file>` tag that names it. Any other type goes to the
+   * provider as a file, and a provider that cannot take the type fails the
+   * step with `unsupported-media` before any call goes out.
+   */
+  readonly files?: readonly FileInput[]
+}
+
+/**
  * A conversation with one agent. Each `send` is one turn.
  *
  * @stable
  */
 export interface AgentConversation {
   readonly conversationId: ConversationId
-  /** Sends the user's text, runs a turn, and answers with its reply. */
-  send(text: string): Promise<AgentReply>
+  /**
+   * Sends the user's text, and any files with it, runs a turn, and answers
+   * with its reply. Each file is stored in the conversation, and the model
+   * sees it beside the text.
+   */
+  send(text: string, options?: SendOptions): Promise<AgentReply>
   /**
    * Answers a call to a client-side tool and carries the paused run on. Call
    * it when a reply's `result.status` is `'suspended'` and its `waitingFor`
@@ -159,13 +180,21 @@ export async function startConversation<HostContext>(
 
   return {
     conversationId: id,
-    async send(text: string): Promise<AgentReply> {
+    async send(text: string, sendOptions?: SendOptions): Promise<AgentReply> {
       const context = { traceId: traceId(`trace_${ulid()}`), initiator: 'user' as const, principal }
+      const files = await Promise.all(
+        (sendOptions?.files ?? []).map((file) =>
+          storeFile(driver, writer.scope, file, ['user-content']),
+        ),
+      )
       const asked = await writer.appendMessage({
         ...context,
         expectedHeadNodeId: writer.head,
         role: 'user',
-        parts: [inlineText(text, ['user-content'])],
+        parts: [
+          ...(text === '' && files.length > 0 ? [] : [inlineText(text, ['user-content'])]),
+          ...files,
+        ],
       })
       if (!asked.ok) throw new Error(`the message was not appended: ${asked.reason}`)
       const result = await runTurn({

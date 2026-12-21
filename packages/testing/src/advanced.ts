@@ -7,3 +7,4 @@
  */
 
 export { readAll } from './suite.js'
+export { wordPdf, wordPng } from './media.js'

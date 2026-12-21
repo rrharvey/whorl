@@ -1,4 +1,5 @@
 import { runId as toRunId } from '@rharvey/whorl/events'
+import { MemoryDriver } from '@rharvey/whorl/memory'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { toolRegistry, type ReadOnlyTool } from '@rharvey/whorl/tools'
@@ -79,6 +80,42 @@ describe('verifyRun', () => {
     expect(request.blocks.at(-1)?.parts[0]?.text).toContain('Answer without a link.')
     expect(request.record.guardrailNotes).toStrictEqual([
       { guardrailId: 'no-links', text: request.blocks.at(-1)?.parts[0]?.text },
+    ])
+  })
+
+  it('rebuilds a step that sent an image and a PDF, bytes and all, and matches', async () => {
+    // A renderer that writes every block in full, so the hash covers each
+    // file's bytes the way a provider's renderer does.
+    const fullRenderer: Renderer = {
+      ...jsonRenderer,
+      version: 'fake/full@1',
+      render(input: RenderInput): ProviderRequest {
+        const body = new TextEncoder().encode(JSON.stringify(input.blocks))
+        return { ...jsonRenderer.render(input), body, rendererVersion: 'fake/full@1' }
+      },
+    }
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 8, 7])
+    const pdf = new TextEncoder().encode('%PDF-1.7 a small file')
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'a cat' }]), 'what is this?', {
+      renderer: fullRenderer,
+      files: [
+        { data: png, mediaType: 'image/png', name: 'cat.png' },
+        { data: pdf, mediaType: 'application/pdf', name: 'notes.pdf' },
+      ],
+    })
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: fullRenderer })
+    expect(report.status).toBe('clean')
+    const request = await stepRequest(driver, SCOPE, runId, 0, { renderer: fullRenderer })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    expect(request.body).toContain(Buffer.from(png).toString('base64'))
+    expect(request.body).toContain(Buffer.from(pdf).toString('base64'))
+    expect(
+      request.blocks.at(-1)?.parts.map((part) => [part.kind, part.text, part.name]),
+    ).toStrictEqual([
+      ['text', 'what is this?', undefined],
+      ['media', '[image/png, 7 bytes]', 'cat.png'],
+      ['media', `[application/pdf, ${pdf.length} bytes]`, 'notes.pdf'],
     ])
   })
 
@@ -462,5 +499,27 @@ describe('stepRequest', () => {
     expect(request.blocks.length).toBeGreaterThan(0)
     expect(request.recordedHash).toBe(request.record.renderedHash)
     expect(request.rebuiltHash).not.toBe(request.recordedHash)
+  })
+})
+
+describe('rebuilding a step that sent files, on the memory driver', () => {
+  it('reads the bytes back from the blob store and matches', async () => {
+    const driver = new MemoryDriver()
+    const fullRenderer: Renderer = {
+      ...jsonRenderer,
+      version: 'fake/full@1',
+      render(input: RenderInput): ProviderRequest {
+        const body = new TextEncoder().encode(JSON.stringify(input.blocks))
+        return { ...jsonRenderer.render(input), body, rendererVersion: 'fake/full@1' }
+      },
+    }
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'a cat' }]), 'look', {
+      renderer: fullRenderer,
+      files: [{ data: new Uint8Array([1, 2, 3, 4]), mediaType: 'image/webp', name: 'a.webp' }],
+    })
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: fullRenderer })
+    expect(report.status).toBe('clean')
+    expect(report.steps[0]).toMatchObject({ status: 'match' })
+    await driver.close()
   })
 })

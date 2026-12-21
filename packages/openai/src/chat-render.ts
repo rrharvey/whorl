@@ -10,7 +10,7 @@
  * the dev tools rebuild an old step from the record alone, and a setting would
  * have to travel with every step for that to work.
  *
- * Four shapes here are the format's rather than Whorl's:
+ * Five shapes here are the format's rather than Whorl's:
  *
  * - **The request is a list of messages, one per role turn.** Each tool result
  *   is a `tool` message of its own, and the calls ride on the assistant
@@ -23,6 +23,8 @@
  * - **There are no cache marks.** The format has no field for them. Hosts that
  *   cache a repeated prefix on their own still do.
  * - **There is no default model.** Each host serves its own models.
+ * - **An image is an `image_url` part and a PDF a `file` part,** each with its
+ *   bytes as a data URL, in the user message that carried it.
  *
  * A step with a reply schema gets `response_format`. Most hosts take a strict
  * `json_schema`. A host that offers only `json_object`, DeepSeek among them,
@@ -34,12 +36,14 @@ import {
   type Block,
   type OfferedTool,
   type ProviderRequest,
+  type RenderedMedia,
   type RenderedPart,
   type Renderer,
   type RenderInput,
   type ToolChoice,
 } from '@rharvey/whorl/run'
-import { unknownPart } from '@rharvey/whorl/run/advanced'
+import { AssemblyError, unknownPart } from '@rharvey/whorl/run/advanced'
+import { fileName } from './render.js'
 import { isRecord } from './shared.js'
 
 /**
@@ -120,18 +124,46 @@ function textOf(part: RenderedPart): string | undefined {
 
 /**
  * A user message. One text goes out as a plain string, the form every host
- * takes. Several go out as a list of text blocks, so none of them is joined
- * with words the record does not hold.
+ * takes. Several, or any media, go out as a list of content parts, so none of
+ * them is joined with words the record does not hold.
  */
-function userMessage(texts: readonly string[]): Message {
-  const [only] = texts
+function userMessage(contents: readonly (string | RenderedMedia)[]): Message {
+  const [only] = contents
   return {
     role: 'user',
     content:
-      texts.length === 1 && only !== undefined
+      contents.length === 1 && typeof only === 'string'
         ? only
-        : texts.map((text) => ({ type: 'text', text })),
+        : contents.map((entry) =>
+            typeof entry === 'string' ? { type: 'text', text: entry } : mediaContent(entry),
+          ),
   }
+}
+
+/** The image types an `image_url` part takes. */
+const IMAGE_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+])
+
+/**
+ * An image becomes an `image_url` part and a PDF a `file` part, each holding
+ * its bytes as a data URL. The format takes no other file type, so anything
+ * else is refused here, before the call. A host that cannot read images or
+ * files refuses them itself.
+ */
+function mediaContent(part: RenderedMedia): Record<string, unknown> {
+  const url = `data:${part.mediaType};base64,${part.data}`
+  if (IMAGE_TYPES.has(part.mediaType)) return { type: 'image_url', image_url: { url } }
+  if (part.mediaType === 'application/pdf') {
+    return { type: 'file', file: { filename: fileName(part), file_data: url } }
+  }
+  throw new AssemblyError(
+    'unsupported-media',
+    `Chat Completions takes JPEG, PNG, GIF and WebP images and PDF files, not ${part.mediaType}`,
+  )
 }
 
 /**
@@ -178,7 +210,7 @@ function assistantMessage(block: Block): Message {
  */
 function inputMessages(block: Block): Message[] {
   const messages: Message[] = []
-  let texts: string[] = []
+  let texts: (string | RenderedMedia)[] = []
   const flush = (): void => {
     if (texts.length === 0) return
     messages.push(userMessage(texts))
@@ -189,6 +221,9 @@ function inputMessages(block: Block): Message[] {
       case 'text':
       case 'data':
         texts.push(part.text)
+        break
+      case 'media':
+        texts.push(part)
         break
       case 'tool-result':
         flush()

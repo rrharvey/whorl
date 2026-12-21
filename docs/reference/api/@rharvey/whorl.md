@@ -189,16 +189,22 @@ and its `waitingFor` is `'approval'`. A yes runs the call.
 ##### send()
 
 ```ts
-send(text): Promise<AgentReply>;
+send(text, options?): Promise<AgentReply>;
 ```
 
-Sends the user's text, runs a turn, and answers with its reply.
+Sends the user's text, and any files with it, runs a turn, and answers
+with its reply. Each file is stored in the conversation, and the model
+sees it beside the text.
 
 ###### Parameters
 
 ###### text
 
 `string`
+
+###### options?
+
+[`SendOptions`](#sendoptions)
 
 ###### Returns
 
@@ -1987,6 +1993,27 @@ readonly path?: readonly (
   key: PropertyKey;
 })[];
 ```
+
+***
+
+### SendOptions
+
+**`Stable`**
+
+What goes with a message beside its text.
+
+#### Properties
+
+##### files?
+
+```ts
+readonly files?: readonly FileInput[];
+```
+
+Images and files for the model to see. A text file reaches the model as
+text, in a `<file>` tag that names it. Any other type goes to the
+provider as a file, and a provider that cannot take the type fails the
+step with `unsupported-media` before any call goes out.
 
 ***
 

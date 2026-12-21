@@ -61,6 +61,7 @@ major release.
 - re-export `Resolver`
 - interface `SchemaIssue`: One problem a schema found in a value: what is wrong, and where.
 - type `SchemaResult`: A schema's answer for one value: the parsed value, or the issues it found.
+- interface `SendOptions`: What goes with a message beside its text.
 - interface `Skill`: One skill, as a host declares it on `defineAgent`.
 - interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
 - function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
@@ -395,6 +396,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `EvalProvenance`: Where an eval run came from, so a score can be traced back to the thing that produced it.
 - type `EvictedDeviation`: The deviation payloads, written as type aliases rather than interfaces on purpose: only an alias picks up an implicit index signature, and that is what lets one of these be passed where a RecordedDeviation is wanted.
 - interface `Failure`: What a `*.failed` payload carries, everywhere.
+- interface `FileInput`: A file to send with a message: its bytes, its media type, and the name it goes by.
 - interface `FixtureProvenance`: The recorded call that answered a replayed one.
 - interface `FulfilledBy`: Where a result came from.
 - type `Fulfilment`: How a call was answered.
@@ -467,7 +469,8 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `RecoverRunsRequest`: Settings for `recoverRuns`.
 - interface `RenderedData`: Slot content, already wrapped in the tag that marks it as data.
 - function `renderedHash(body: Uint8Array): `${string}:${string}``: The hash of the exact provider payload, which is what `renderedHash` on `context.assembled` promises.
-- type `RenderedPart`: One piece of a rendered block: text, a tool call, a tool result, or structured data.
+- interface `RenderedMedia`: An image or a file the model should see, with its bytes.
+- type `RenderedPart`: One piece of a rendered block: text, a tool call, a tool result, structured data, or media.
 - interface `RenderedSlot`: One declared slot's active members at assembly time.
 - interface `RenderedSlotMember`: One member of a slot, as it was pinned, in the order it was rendered.
 - interface `RenderedText`: One part of a block, after the decide pass has resolved it.
@@ -601,14 +604,17 @@ Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../.
 - function `keptNodes(nodes: readonly MessageNode[], keep: ReadonlyMap<string, number>): ReadonlySet<NodeId>`: The nodes no trimming may drop, because a tool asked to keep its newest results with `keepNewestResults`.
 - const `LOAD_SKILL_TOOL: "load_skill"`: The tool the model calls to read a skill's full text.
 - function `markData(source: string, text: string, trust: SlotTrust): string`: One member's text, wrapped in the tag its trust calls for.
+- function `mediaWeight(part: Pick<RenderedMedia, "mediaType" | "bytes">): number`: The stand-in byte count a media part adds to the budget, in place of its base64 text.
 - class `ModelStreamError`: Thrown when the stream breaks part-way, carrying what had arrived.
 - function `openRun(driver: StorageDriver, conversation: ConversationWriter, context: CommandContext, options: RunWriterOptions): Promise<RunWriter>`: Opens a run's own stream and returns a writer for it.
 - function `proposalHookRegistry(hooks: readonly ProposalHook[]): ProposalHookRegistry`: Builds a registry.
+- function `readRefContent(driver: StorageDriver, scope: ConversationScope, messages: readonly { parts: readonly ContentPart[] }[]): Promise<ReadonlyMap<string, Uint8Array<ArrayBufferLike>>>`: Reads the bytes of every `ref` part in the given messages from the conversation's blob store, keyed by uri.
 - function `resolverRegistry(resolvers: readonly Resolver[]): ResolverRegistry`: Builds a registry.
 - function `sha256(bytes: Uint8Array): `${string}:${string}``: `sha256:<hex>` — an unkeyed hash, so it identifies content by its value and lets anyone verify it wasn't changed, without needing a secret key.
 - function `skillHeldTools(skills: readonly SkillCatalogEntry[], path: readonly SkillPathMessage[], limit: number): ReadonlyMap<string, readonly string[]>`: The tools that skills hold back on this step, each with the names of the skills that would offer it.
 - interface `SkillPathMessage`: A message on the conversation path, with only what finding skill loads reads.
 - function `slotMemberText(member: RenderableMember, renderer: MemberRenderer | undefined): string`: The text for one slot member: the slot's own renderer if it declares one and the member is one the renderer gets, otherwise the member's content as it stands.
+- function `storeFile(driver: StorageDriver, scope: ConversationScope, file: FileInput, tags: readonly ("user-content" | "model-output" | "internal" | "tool-io" | "secret")[]): Promise<RefContent>`: Stores a file as a blob in the conversation and returns the part that names it.
 - interface `SuspensionWait`: A suspended call, how long it has waited, and the deadline it is measured against.
 - function `systemRegion(input: SystemRegionInput, config: ResolvedConfig): readonly Block[]`: The system prompt, the skill catalog, the date line, and the notice, in that order.
 - interface `SystemRegionInput`: What the system region reads from a step's input: the clock for the date line, and each declared slot's trust for the notice.

@@ -1283,7 +1283,7 @@ On a tool result: whether the tool marked it as an error.
 ##### kind
 
 ```ts
-readonly kind: "data" | "text" | "tool-call" | "tool-result";
+readonly kind: "data" | "media" | "text" | "tool-call" | "tool-result";
 ```
 
 ##### name?
@@ -1292,7 +1292,7 @@ readonly kind: "data" | "text" | "tool-call" | "tool-result";
 readonly name?: string;
 ```
 
-On a tool call: the tool's name.
+On a tool call: the tool's name. On media: the file's name, when it has one.
 
 ##### origin?
 

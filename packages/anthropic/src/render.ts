@@ -25,6 +25,8 @@
  *   guarantees the call's arguments match the schema. Some models refuse a
  *   forced `tool_choice`. On those, a strict tool with `auto` and a step that
  *   requires a tool call gives the same guarantee.
+ * - **An image goes in an `image` block and a PDF in a `document` block,** each
+ *   with its bytes as a base64 source, in the message that carried it.
  * - **A reply schema goes in `output_config.format`,** beside the effort, as
  *   `{ type: "json_schema", schema }`. The API then holds the model's text to
  *   the schema. Thinking and tool calls are unaffected.
@@ -34,12 +36,13 @@ import {
   type Block,
   type OfferedTool,
   type ProviderRequest,
+  type RenderedMedia,
   type RenderedPart,
   type Renderer,
   type RenderInput,
   type ToolChoice,
 } from '@rharvey/whorl/run'
-import { unknownPart } from '@rharvey/whorl/run/advanced'
+import { AssemblyError, unknownPart } from '@rharvey/whorl/run/advanced'
 
 /**
  * The provider id this package writes on every request and response it handles.
@@ -177,9 +180,42 @@ function contentBlock(part: RenderedPart): TextContent | OpaqueContent {
     // record shows and what the model reads the same.
     case 'data':
       return { type: 'text', text: part.text }
+    case 'media':
+      return mediaBlock(part)
     default:
       return unknownPart(part)
   }
+}
+
+/** The image types the Messages API takes. */
+const IMAGE_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+])
+
+/**
+ * An image becomes an `image` block and a PDF a `document` block, each with
+ * its bytes as a base64 source. A document carries the file name as its
+ * `title`, so the model can tell two files apart. Any other type is refused
+ * here, before the call, because the API would refuse it anyway with a less
+ * useful message.
+ */
+function mediaBlock(part: RenderedMedia): OpaqueContent {
+  const source = { type: 'base64', media_type: part.mediaType, data: part.data }
+  if (IMAGE_TYPES.has(part.mediaType)) return { type: 'image', source }
+  if (part.mediaType === 'application/pdf') {
+    return {
+      type: 'document',
+      source,
+      ...(part.name === undefined ? {} : { title: part.name }),
+    }
+  }
+  throw new AssemblyError(
+    'unsupported-media',
+    `Anthropic takes JPEG, PNG, GIF and WebP images and PDF files, not ${part.mediaType}`,
+  )
 }
 
 /** The `tools` parameter, in the order the host declared them. */

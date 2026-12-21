@@ -5,7 +5,7 @@
  * `context.assembled` and compares the hash, with no API key, no network and no
  * clock. Everything that varies arrives in `RenderInput`.
  *
- * Seven shapes here are OpenAI's rather than Whorl's:
+ * Eight shapes here are OpenAI's rather than Whorl's:
  *
  * - **The request is a list of items, not a list of messages.** A tool call and
  *   a tool result are items of their own beside the messages, so blocks are
@@ -25,6 +25,8 @@
  *   what a non-strict tool accepts without the host asking.
  * - **There is no stop-sequence field.** The Responses API has none on any
  *   model, so a step that sets `stopSequences` fails here, before any call.
+ * - **An image is an `input_image` and a file an `input_file`,** each with its
+ *   bytes as a data URL, in the message that carried it.
  * - **A reply schema is a strict `text.format`** named `reply`, and the API
  *   holds the model's text to it.
  *
@@ -36,12 +38,13 @@ import {
   type Block,
   type OfferedTool,
   type ProviderRequest,
+  type RenderedMedia,
   type RenderedPart,
   type Renderer,
   type RenderInput,
   type ToolChoice,
 } from '@rharvey/whorl/run'
-import { unknownPart } from '@rharvey/whorl/run/advanced'
+import { AssemblyError, unknownPart } from '@rharvey/whorl/run/advanced'
 
 /**
  * The provider id this package writes on every request and response it handles.
@@ -293,17 +296,20 @@ function markLast(items: Item[], marked: boolean): void {
  */
 function inputItems(block: Block, role: 'user' | 'developer', marked: boolean): Item[] {
   const items: Item[] = []
-  let texts: string[] = []
+  let contents: Item[] = []
   const flush = (): void => {
-    if (texts.length === 0) return
-    items.push(message(role, texts, false))
-    texts = []
+    if (contents.length === 0) return
+    items.push({ type: 'message', role, content: contents })
+    contents = []
   }
   for (const part of block.parts) {
     switch (part.kind) {
       case 'text':
       case 'data':
-        texts.push(part.text)
+        contents.push(content('input_text', part.text, false))
+        break
+      case 'media':
+        contents.push(mediaContent(part))
         break
       case 'tool-result':
         flush()
@@ -319,6 +325,45 @@ function inputItems(block: Block, role: 'user' | 'developer', marked: boolean): 
   flush()
   if (marked) markInput(items)
   return items
+}
+
+/** The image types `input_image` takes. */
+const IMAGE_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+])
+
+/**
+ * An image becomes an `input_image` and any other file an `input_file`, each
+ * holding its bytes as a data URL. The API takes many file types, such as PDF,
+ * Word, spreadsheets and slides, and the list grows, so a file goes out
+ * whatever its type and the API says when it cannot read one. An image in a
+ * type `input_image` does not take is refused here, before the call.
+ *
+ * `detail` is `auto`, the API's own default, written out because the field is
+ * part of the image's shape. A file needs a name, and one with none is called
+ * `file`, with `.pdf` on a PDF.
+ */
+function mediaContent(part: RenderedMedia): Item {
+  const url = `data:${part.mediaType};base64,${part.data}`
+  if (part.mediaType.startsWith('image/')) {
+    if (!IMAGE_TYPES.has(part.mediaType)) {
+      throw new AssemblyError(
+        'unsupported-media',
+        `OpenAI takes JPEG, PNG, GIF and WebP images, not ${part.mediaType}`,
+      )
+    }
+    return { type: 'input_image', image_url: url, detail: 'auto' }
+  }
+  return { type: 'input_file', filename: fileName(part), file_data: url }
+}
+
+/** The name a file goes by, made up when it arrived with none. */
+export function fileName(part: RenderedMedia): string {
+  if (part.name !== undefined) return part.name
+  return part.mediaType === 'application/pdf' ? 'file.pdf' : 'file'
 }
 
 /** The mark on the last content block of the last item, a message or a tool result. */
