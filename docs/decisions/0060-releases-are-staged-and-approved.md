@@ -22,8 +22,9 @@ The publish workflow stages every release, and a maintainer approves it on npmjs
   installs nothing, runs no package scripts, and stages the packed tarballs.
 - Every action is pinned to a commit SHA, Dependabot proposes new pins after a three-day
   wait, the release uses no dependency cache, and checkout keeps no git token.
-- A new package is created by staging it once from a maintainer's machine after
-  `npm login`, then rejecting that stage so the workflow's build ships.
+- A new package is created by staging its first version from a maintainer's machine after
+  `npm login` and approving it. Rejecting a package's first stage deletes the package, so
+  that version ships without provenance.
 - Each package's publishing access is "require two-factor authentication and disallow
   tokens".
 
@@ -31,7 +32,7 @@ The publish workflow stages every release, and a maintainer approves it on npmjs
 
 - No npm token exists anywhere, and a release needs the maintainer's second factor.
 - Each release takes one extra step: approving the staged batch.
-- Each package keeps a `0.0.0-stage` placeholder version from its creation.
+- A new package's first version is built on a maintainer's machine and has no provenance.
 - The tag and GitHub release are written when the version is staged. A rejected version
   keeps its tag, and the next bump skips that number.
 

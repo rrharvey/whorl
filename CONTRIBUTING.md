@@ -199,19 +199,19 @@ loses `"private": true`.
 ### A new package's first release
 
 npm can only trust the workflow for a package that already exists, so a maintainer creates
-a new package by staging it once from their own machine. No token is involved.
+a new package by releasing its first version from their own machine. No token is involved.
 
 1. Run `npm login` (npm 11.15 or later), which signs in through the browser with 2FA.
-2. Build, then stage the new package. pnpm turns its `workspace:^` ranges into versions:
+2. On an up-to-date `main` with the version bump, build and stage the new package. pnpm
+   turns its `workspace:^` ranges into versions:
 
    ```sh
    pnpm install && pnpm build
    pnpm --filter @rharvey/whorl-<name> stage publish --no-git-checks
    ```
 
-   npm creates the package with a placeholder version `0.0.0-stage`.
-
-3. Reject that stage on npmjs.com, so the workflow's build is the one that ships.
+3. Approve the stage on npmjs.com. Rejecting it would delete the new package again. This
+   first version has no provenance, because it was not built by the workflow.
 4. Make the package trust the workflow, for staging only, and refuse tokens:
 
    ```sh
@@ -219,9 +219,10 @@ a new package by staging it once from their own machine. No token is involved.
    npm access set mfa=publish @rharvey/whorl-<name>
    ```
 
-   A trust that no run uses within two days expires, so do this just before merging.
+   A trust that no run uses within two days expires, so the next release should follow soon.
 
-5. Merge the version bump, then approve the staged batch as above.
+5. Merge the version bump. The workflow skips any version already on npm, stages the rest,
+   and pushes the tag.
 
 ## Report a bug or ask a question
 
