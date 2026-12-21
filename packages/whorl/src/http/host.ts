@@ -93,18 +93,11 @@ import { tailStream } from './tail.js'
 import { traceFromHeaders } from './trace.js'
 
 /**
- * `*` is deliberate. A browser never attaches cookies to a request answered
- * with a `*` origin, so a page on another site cannot borrow a signed-in
- * user's session here. The only credential that crosses origins is one the
- * calling page holds itself and puts in a header, such as a bearer token, and
- * a page that holds the token may call this host from anywhere anyway.
- *
- * A host that authenticates with cookies has to name its origins and allow
- * credentials, which this header set does not do. That host puts its own CORS
- * layer in front.
+ * The cross-origin (CORS) headers sent to a caller the host lets in. Which
+ * origin they name, and whether they allow credentials, depends on
+ * `allowedOrigins` and is added per request by {@link corsHeaders}.
  */
 const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   // `traceparent` is listed so a browser's preflight lets it through. Without
   // it a cross-origin caller cannot hand this host a trace to join.
@@ -117,6 +110,58 @@ const CORS_HEADERS = {
   'Access-Control-Expose-Headers': CLIENT_PROTOCOL_HEADER,
 } as const
 
+/** Which pages a host lets in, settled once from `allowedOrigins`. */
+type CorsPolicy =
+  | { readonly kind: 'same-origin' }
+  | { readonly kind: 'any' }
+  | { readonly kind: 'listed'; readonly origins: ReadonlySet<string> }
+
+/** Checks `allowedOrigins` once, at startup, so a typo fails before the first request. */
+function corsPolicy(allowed: HttpHostSharedOptions['allowedOrigins']): CorsPolicy {
+  if (allowed === undefined) return { kind: 'same-origin' }
+  if (allowed === '*') return { kind: 'any' }
+  if (allowed.length === 0) return { kind: 'same-origin' }
+  return { kind: 'listed', origins: new Set(allowed.map(toOrigin)) }
+}
+
+/**
+ * Turns an entry such as `https://App.example.com/` into the form a browser
+ * sends in its `Origin` header, `https://app.example.com`, and refuses
+ * anything that is not an origin.
+ */
+function toOrigin(entry: string): string {
+  const refuse = (): TypeError =>
+    new TypeError(
+      `allowedOrigins entry "${entry}" is not an origin such as https://app.example.com`,
+    )
+  if (!URL.canParse(entry)) throw refuse()
+  const url = new URL(entry)
+  // A scheme such as `file:` has no origin a browser would send, and a path,
+  // query or user name means the entry names something narrower than an origin.
+  const extra = url.pathname !== '/' || url.search !== '' || url.hash !== ''
+  if (url.origin === 'null' || extra || url.username !== '' || url.password !== '') {
+    throw refuse()
+  }
+  return url.origin
+}
+
+/**
+ * The cross-origin headers for one answer. A listed origin is named back with
+ * credentials allowed. `Vary: Origin` tells a cache that the answer depends on
+ * the caller, so it never hands one origin's answer to another.
+ */
+function corsHeaders(policy: CorsPolicy, origin: string | null): Record<string, string> {
+  if (policy.kind === 'same-origin') return {}
+  if (policy.kind === 'any') return { ...CORS_HEADERS, 'Access-Control-Allow-Origin': '*' }
+  if (origin === null || !policy.origins.has(origin)) return { Vary: 'Origin' }
+  return {
+    ...CORS_HEADERS,
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    Vary: 'Origin',
+  }
+}
+
 /**
  * The protocol versions this host can serve. A request naming any other
  * version, or none, gets a 406 before its route runs.
@@ -128,7 +173,6 @@ const SUPPORTED_PROTOCOLS: readonly number[] = [CLIENT_PROTOCOL_VERSION]
  * always that one, and a 406 names it too, as the version this host speaks.
  */
 const RESPONSE_HEADERS = {
-  ...CORS_HEADERS,
   [CLIENT_PROTOCOL_HEADER]: String(CLIENT_PROTOCOL_VERSION),
 } as const
 
@@ -203,6 +247,25 @@ export interface HttpHostSharedOptions {
    * with a single request.
    */
   readonly maxBodyBytes?: number
+  /**
+   * The web origins whose pages may call this host from a browser. Unset, or
+   * an empty list, means only pages served from the host's own origin can: the
+   * host sends no cross-origin (CORS) headers, so a browser refuses every
+   * other page.
+   *
+   * A list names exact origins, such as `https://app.example.com`, with no
+   * path. A request from a listed origin gets that origin back with
+   * `Access-Control-Allow-Credentials: true`, so the browser sends its cookies.
+   * A malformed entry, or one with a path, throws a `TypeError` when the host
+   * is created.
+   *
+   * `'*'` lets a page on any origin call the host, and the browser then sends
+   * no cookies. It suits a host whose callers prove who they are with a token
+   * in a header. It does not suit a host that trusts where a request comes
+   * from, such as one on localhost behind `insecureLocalDevIdentity()`,
+   * because any website the user has open could call it.
+   */
+  readonly allowedOrigins?: '*' | readonly string[]
 }
 
 /**
@@ -794,6 +857,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   const served = servedAgents(options)
   const basePath = normalizeBasePath(options.basePath)
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
+  const cors = corsPolicy(options.allowedOrigins)
 
   // The notifier connects this host's writers to its stream hub: a flush
   // pokes the hub, and connected clients get the event without waiting for a
@@ -1399,6 +1463,15 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
   /** Never rejects. Every failure becomes a JSON error response with its status. */
   const fetchHandler = async (request: Request): Promise<Response> => {
+    const response = await answer(request)
+    // Added here, once, so every answer carries them: success, error and preflight alike.
+    for (const [name, value] of Object.entries(corsHeaders(cors, request.headers.get('origin')))) {
+      response.headers.set(name, value)
+    }
+    return response
+  }
+
+  async function answer(request: Request): Promise<Response> {
     try {
       return await route(request)
     } catch (error) {
