@@ -44,6 +44,24 @@ own API and 5 MB on Bedrock.
 - **What the dev tools show.** The request view replaces each base64 string with a marker
   naming type, size and hash, plus a thumbnail. Copying the request gives the exact bytes.
 
+## How it is tested
+
+Each PR proves its part with automated tests, so no one has to check media by hand.
+
+- **Exact request bytes.** Each renderer gets snapshot tests for an image, a PDF, a text
+  file, a file in a tool result and a refused type. The Chat Completions tests cover the
+  user message that carries a tool's files.
+- **Rebuild.** A conversation with an image and a tool's PDF is rebuilt from the log on
+  the memory and SQLite drivers, and the rebuilt request hash must match.
+- **Upload and fetch.** Host tests cover the size cap, a refused type, a client whose
+  tags hide a blob, and a message naming a blob from another conversation.
+- **Real providers.** The live tests for Anthropic, Responses and Chat Completions each
+  send a generated PNG with a word drawn in it and a small PDF, and pass only when the
+  reply names the word. The same check runs with the image returned by a tool. Each PR
+  lists its live test results.
+- **Dev tools.** Component tests cover the attach button, the markers and the
+  thumbnails, and a Playwright run sends an image through the dev tools chat.
+
 ## Consequences
 
 - Every request can be rebuilt and checked from the log alone, as today.
