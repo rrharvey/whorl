@@ -1137,6 +1137,18 @@ table {
   font-size: 13px;
 }
 
+.part-name {
+  font-size: 12px;
+}
+
+.part-thumb img {
+  display: block;
+  max-width: 240px;
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
 .part-preview {
   margin: 8px 0 2px;
   padding: 6px 10px;
@@ -1778,7 +1790,7 @@ button:disabled {
 
 .composer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px;
   /* The composer is the last thing on the screen, so it keeps its own room
@@ -1814,7 +1826,30 @@ button:disabled {
   border-color: var(--accent);
 }
 
-/* Spans both columns so a long message sits under the whole box. */
+/* The file input itself is hidden. Its label is the button. */
+.composer-attach {
+  align-self: center;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.composer-attach input {
+  display: none;
+}
+
+.composer-files {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.composer-file .ghost-button {
+  margin-left: 4px;
+  padding: 0 2px;
+}
+
+/* Spans every column so a long message sits under the whole box. */
 .composer-trouble {
   grid-column: 1 / -1;
   font-size: 12px;

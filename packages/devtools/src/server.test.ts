@@ -430,6 +430,49 @@ describe('sending a message', () => {
   const send = (body: unknown) =>
     postTo(port, `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`, body)
 
+  it('uploads a file, sends it with a message, and serves it back', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 4, 5, 6])
+    const uploaded = await fetch(
+      `http://127.0.0.1:${port}/conversations/${SCOPE.conversationId}/blobs?tenant=${TENANT}&name=cat.png`,
+      { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png },
+    )
+    expect(uploaded.status).toBe(201)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const file = (await uploaded.json()) as { uri: string; mediaType: string; name: string }
+    expect(file).toMatchObject({ mediaType: 'image/png', name: 'cat.png' })
+
+    const { status } = await send({
+      principal: PRINCIPAL,
+      text: '',
+      expectedHeadNodeId: null,
+      files: [file],
+    })
+    expect(status).toBe(202)
+
+    const served = await fetch(
+      `http://127.0.0.1:${port}/conversations/${SCOPE.conversationId}/blobs?tenant=${TENANT}&uri=${encodeURIComponent(file.uri)}`,
+    )
+    expect(served.status).toBe(200)
+    expect(served.headers.get('content-type')).toBe('image/png')
+    expect(served.headers.get('content-security-policy')).toContain('sandbox')
+    expect(new Uint8Array(await served.arrayBuffer())).toStrictEqual(png)
+  })
+
+  it('refuses an upload of a type it does not take, and a message naming no stored file', async () => {
+    const refused = await fetch(
+      `http://127.0.0.1:${port}/conversations/${SCOPE.conversationId}/blobs?tenant=${TENANT}`,
+      { method: 'POST', headers: { 'Content-Type': 'text/html' }, body: '<b>x</b>' },
+    )
+    expect(refused.status).toBe(415)
+    const { status } = await send({
+      principal: PRINCIPAL,
+      text: 'look',
+      expectedHeadNodeId: null,
+      files: [{ uri: 'blob:sha256:00', mediaType: 'image/png' }],
+    })
+    expect(status).toBe(400)
+  })
+
   it('says something into an empty conversation and starts a run', async () => {
     const { status, body } = await send({
       principal: PRINCIPAL,

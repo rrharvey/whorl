@@ -4,7 +4,7 @@
 
 import { fireEvent, render } from '@solidjs/testing-library'
 import { describe, expect, it } from 'vitest'
-import { ToolsOffered } from './RequestTab.jsx'
+import { laidOut, ToolsOffered } from './RequestTab.jsx'
 
 const schema = { type: 'object', properties: {}, additionalProperties: false }
 
@@ -47,5 +47,33 @@ describe('the tools a request offered', () => {
     const held = container.querySelector('.held-tool')
     expect(held?.textContent).toContain('find_shelter')
     expect(held?.textContent).toContain('Offered once this skill is loaded: storm-safety')
+  })
+})
+
+describe('laidOut', () => {
+  const photo = 'A'.repeat(400)
+
+  it('shows file bytes as a marker with their size', () => {
+    const body = JSON.stringify({
+      content: [
+        { type: 'image', source: { data: photo } },
+        { type: 'input_image', image_url: `data:image/png;base64,${photo}` },
+      ],
+    })
+    const shown = laidOut(body)
+    expect(shown).not.toContain(photo)
+    expect(shown).toContain('"data": "[base64, 300 B: see exact bytes]"')
+    expect(shown).toContain('"image_url": "data:image/png;base64,[base64, 300 B: see exact bytes]"')
+  })
+
+  it('leaves words and short strings as they are', () => {
+    const words = 'The quick brown fox. '.repeat(20)
+    const shown = laidOut(JSON.stringify({ text: words, id: 'abc' }))
+    expect(shown).toContain(words)
+    expect(shown).toContain('"id": "abc"')
+  })
+
+  it('shows a body that is not JSON as it stands', () => {
+    expect(laidOut('not json')).toBe('not json')
   })
 })

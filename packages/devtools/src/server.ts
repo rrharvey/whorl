@@ -28,14 +28,21 @@ import {
   toolCallId,
   traceId,
   ulid,
+  type RefContent,
   type RunId,
 } from '@rharvey/whorl/events'
-import type { ConversationEraser } from '@rharvey/whorl/conversation'
+import {
+  MESSAGE_APPENDED,
+  type ConversationEraser,
+  type MessageNode,
+} from '@rharvey/whorl/conversation'
+import { DEFAULT_UPLOAD_MEDIA_TYPES } from '@rharvey/whorl/http'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import { LocalLogNotifier, StreamHub } from '@rharvey/whorl/log'
 import type { PriceSheet } from '@rharvey/whorl/metrics'
 import type { AnyScorer } from '@rharvey/whorl/eval'
-import type { Renderer, ToolCallDecision } from '@rharvey/whorl/run'
+import { readStream, type Renderer, type ToolCallDecision } from '@rharvey/whorl/run'
+import { sha256, storeFile } from '@rharvey/whorl/run/advanced'
 import type { ToolResult } from '@rharvey/whorl/tools'
 import { conversationExists, setArchived } from './archive.js'
 import {
@@ -170,6 +177,7 @@ const CONVERSATION_COST_ROUTE = /^\/conversations\/([^/]+)\/cost$/
 const CONVERSATION_REPORT_ROUTE = /^\/conversations\/([^/]+)\/report$/
 const CONVERSATION_EVENTS_ROUTE = /^\/conversations\/([^/]+)\/events$/
 const CONVERSATION_MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
+const CONVERSATION_BLOBS_ROUTE = /^\/conversations\/([^/]+)\/blobs$/
 const CONVERSATION_STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
 const CONVERSATION_HOST_RECORDS_ROUTE = /^\/conversations\/([^/]+)\/host-records$/
 const CONVERSATION_ARCHIVE_ROUTE = /^\/conversations\/([^/]+)\/(archive|unarchive)$/
@@ -346,6 +354,24 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       writeJson(res, 200, {
         hostRecords: await conversationHostRecords(driver, scope, options.hostRecords),
       })
+      return true
+    }
+
+    const blobsMatch = CONVERSATION_BLOBS_ROUTE.exec(pathname)
+    if (blobsMatch?.[1] !== undefined && (req.method === 'POST' || req.method === 'GET')) {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(blobsMatch[1]),
+      }
+      if (req.method === 'POST') {
+        if (options.host === undefined)
+          throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
+        const uploaded = await handleUpload(driver, scope, req, query.get('name') ?? undefined)
+        writeJson(res, uploaded.status, uploaded.body)
+        return true
+      }
+      await serveBlob(driver, scope, query.get('uri') ?? '', res)
       return true
     }
 
@@ -862,7 +888,7 @@ async function handleSendMessage(
   if (!isRecord(body)) throw new HttpError(400, 'expected a JSON object body')
   const text = body['text']
   const principal = body['principal']
-  if (typeof text !== 'string' || text.length === 0 || typeof principal !== 'string') {
+  if (typeof text !== 'string' || typeof principal !== 'string') {
     throw new HttpError(400, '"text" and "principal" are required')
   }
   const expectedHeadNodeId = readExpectedHead(
@@ -870,6 +896,8 @@ async function handleSendMessage(
     'expectedHeadNodeId' in body,
   )
   const fork = readFork(body['fork'])
+  const files = await readFiles(driver, scope, body['files'])
+  if (text === '' && files.length === 0) throw new HttpError(400, '"text" or "files" is required')
   const context = {
     traceId: traceId(`trace_${ulid()}`),
     initiator: 'user' as const,
@@ -877,6 +905,7 @@ async function handleSendMessage(
   }
   return sendMessage(driver, writers, host, scope, context, {
     text,
+    ...(files.length === 0 ? {} : { files }),
     expectedHeadNodeId,
     ...(fork === undefined ? {} : { fork }),
   })
@@ -960,6 +989,155 @@ function asAddress(value: unknown, field: string) {
     throw new HttpError(400, `"${field}" needs tenantId, conversationId, runId`)
   }
   return { scope: { tenantId: tenantId(t), conversationId: conversationId(c) }, runId: runId(r) }
+}
+
+/** The largest file the dev tools take: 20 MiB, the same default an HTTP host has. */
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+/** A media type without parameters or case, or `undefined` for anything that is not one. */
+function bareMediaType(value: string | undefined): string | undefined {
+  const type = value?.split(';')[0]?.trim().toLowerCase()
+  return type !== undefined && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(type) ? type : undefined
+}
+
+/**
+ * Stores one uploaded file as a blob in the conversation, from the raw body.
+ * The dev tools take the same media types an HTTP host takes by default.
+ */
+async function handleUpload(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  req: IncomingMessage,
+  name: string | undefined,
+): Promise<{ readonly status: number; readonly body: unknown }> {
+  const mediaType = bareMediaType(req.headers['content-type'])
+  if (mediaType === undefined || !DEFAULT_UPLOAD_MEDIA_TYPES.includes(mediaType)) {
+    req.resume()
+    return { status: 415, body: { error: 'unsupported-media', mediaType: mediaType ?? null } }
+  }
+  if (
+    name !== undefined &&
+    // oxlint-disable-next-line no-control-regex -- control characters are what this refuses
+    (name.length === 0 || name.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(name))
+  ) {
+    req.resume()
+    throw new HttpError(400, 'a file name is 1 to 255 characters, with no slashes')
+  }
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- no encoding is set, so this yields Buffer chunks
+    const piece = chunk as Buffer
+    size += piece.byteLength
+    if (size > MAX_UPLOAD_BYTES)
+      throw new HttpError(413, `a file is at most ${MAX_UPLOAD_BYTES} bytes`)
+    chunks.push(piece)
+  }
+  if (size === 0) throw new HttpError(400, 'an upload holds at least one byte')
+  const data = new Uint8Array(Buffer.concat(chunks))
+  const part = await storeFile(
+    driver,
+    scope,
+    { data, mediaType, ...(name === undefined ? {} : { name }) },
+    ['user-content'],
+  )
+  return {
+    status: 201,
+    body: {
+      uri: part.uri,
+      mediaType,
+      bytes: part.bytes,
+      hash: part.hash,
+      ...(name === undefined ? {} : { name }),
+    },
+  }
+}
+
+/**
+ * Serves a blob's bytes, typed by the part that names it. Headers keep a
+ * browser from running anything in it.
+ */
+async function serveBlob(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  uri: string,
+  res: ServerResponse,
+): Promise<void> {
+  const bytes = uri === '' ? undefined : await driver.readBlob(scope, uri)
+  const named = bytes === undefined ? undefined : await namingPart(driver, scope, uri)
+  if (bytes === undefined || named === undefined) {
+    writeJson(res, 404, { error: 'not-found' })
+    return
+  }
+  res.writeHead(200, {
+    'Content-Type': named.mediaType,
+    'Content-Length': String(bytes.byteLength),
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "sandbox; default-src 'none'",
+    'Cache-Control': 'private, max-age=31536000, immutable',
+  })
+  res.end(Buffer.from(bytes))
+}
+
+/** The first message part in the conversation that names `uri`. */
+async function namingPart(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  uri: string,
+): Promise<RefContent | undefined> {
+  const events = await readStream(driver, { scope: 'conversation', ...scope })
+  for (const event of events) {
+    if (event.type !== MESSAGE_APPENDED) continue
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a message.appended payload is a node
+    const node = event.payload as MessageNode
+    const part = node.parts.find((each) => each.kind === 'ref' && each.uri === uri)
+    if (part?.kind === 'ref') return part
+  }
+  return undefined
+}
+
+/**
+ * A message's `files`, each read back from the conversation so its size and
+ * hash are the bytes' own.
+ */
+async function readFiles(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  value: unknown,
+): Promise<readonly RefContent[]> {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new HttpError(400, '"files" must be a list')
+  const parts: RefContent[] = []
+  for (const entry of value as readonly unknown[]) {
+    if (
+      !isRecord(entry) ||
+      typeof entry['uri'] !== 'string' ||
+      typeof entry['mediaType'] !== 'string'
+    ) {
+      throw new HttpError(400, 'each of "files" needs "uri" and "mediaType"')
+    }
+    const name = entry['name']
+    if (name !== undefined && typeof name !== 'string')
+      throw new HttpError(400, '"name" must be a string')
+    const mediaType = bareMediaType(entry['mediaType'])
+    if (mediaType === undefined || !DEFAULT_UPLOAD_MEDIA_TYPES.includes(mediaType)) {
+      throw new HttpError(400, `the dev tools do not take ${entry['mediaType']} files`)
+    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one message's files, one at a time
+    const bytes = await driver.readBlob(scope, entry['uri'])
+    if (bytes === undefined)
+      throw new HttpError(400, `${entry['uri']} was not uploaded to this conversation`)
+    parts.push({
+      kind: 'ref',
+      uri: entry['uri'],
+      mediaType,
+      bytes: bytes.byteLength,
+      hash: sha256(bytes),
+      tags: ['user-content'],
+      ...(name === undefined ? {} : { name }),
+    })
+  }
+  return parts
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {

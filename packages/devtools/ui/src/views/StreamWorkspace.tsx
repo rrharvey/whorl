@@ -36,6 +36,7 @@ import { fetchHealth, resumeRun } from '../api.js'
 import { formatExactMs, formatRollup, formatSpend, formatTokens } from '../format.js'
 import { findReport, recordsOf } from '../run-report.js'
 import { Badge } from '../components/Badge.jsx'
+import { BlobScope } from '../components/blob-scope.js'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { ConversationActions } from '../components/ConversationActions.jsx'
@@ -663,7 +664,7 @@ export function StreamWorkspace(props: {
   }
 
   return (
-    <>
+    <BlobScope.Provider value={props.scope}>
       <div
         class="convo-workspace"
         classList={{
@@ -946,6 +947,6 @@ export function StreamWorkspace(props: {
           </div>
         )}
       </Show>
-    </>
+    </BlobScope.Provider>
   )
 }

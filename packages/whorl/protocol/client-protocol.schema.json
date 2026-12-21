@@ -704,6 +704,12 @@
         },
         "tags": {
           "$ref": "#/$defs/Tags"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "The file name the content arrived with. Absent on content that was never a file."
         }
       },
       "required": ["kind", "data", "mediaType", "bytes", "hash", "tags"]
@@ -732,6 +738,12 @@
         },
         "tags": {
           "$ref": "#/$defs/Tags"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "The file name the content arrived with. Absent on content that was never a file."
         }
       },
       "required": ["kind", "uri", "mediaType", "bytes", "hash", "tags"]
@@ -1297,7 +1309,7 @@
       "properties": {
         "text": {
           "type": "string",
-          "minLength": 1
+          "description": "The message's words. May be empty only when files is not."
         },
         "expectedHeadNodeId": {
           "description": "The head this client believes is current. null claims the conversation is empty. The key is required either way.",
@@ -1314,6 +1326,13 @@
           "type": "string",
           "minLength": 1,
           "description": "The agent this message is for, on a host that serves several. The first message of a new conversation binds it to this agent. Left out, the host's default agent serves the conversation. A conversation bound to another agent answers 409 with an OtherAgent body."
+        },
+        "files": {
+          "type": "array",
+          "description": "Files for the model to see, each uploaded first with POST /conversations/{id}/blobs. The host reads each back, so its size and hash are the bytes' own. A host refuses a type it does not take, a uri this conversation holds no blob for, and more files than it allows, with 400.",
+          "items": {
+            "$ref": "#/$defs/MessageFile"
+          }
         }
       },
       "required": ["text", "expectedHeadNodeId"]
@@ -1342,7 +1361,7 @@
       "properties": {
         "text": {
           "type": "string",
-          "minLength": 1
+          "description": "The message's words. May be empty only when files is not."
         },
         "expectedHeadNodeId": {
           "oneOf": [
@@ -1359,6 +1378,13 @@
         },
         "reason": {
           "enum": ["edit", "regenerate", "retry", "fork"]
+        },
+        "files": {
+          "type": "array",
+          "description": "Files for the model to see, each uploaded first with POST /conversations/{id}/blobs. The host reads each back, so its size and hash are the bytes' own. A host refuses a type it does not take, a uri this conversation holds no blob for, and more files than it allows, with 400.",
+          "items": {
+            "$ref": "#/$defs/MessageFile"
+          }
         }
       },
       "required": ["text", "expectedHeadNodeId", "fromNodeId", "reason"]
@@ -1587,6 +1613,71 @@
         }
       },
       "required": ["error"]
+    },
+    "MessageFile": {
+      "description": "One file a message carries: what the upload answered with.",
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "required": ["uri", "mediaType"]
+    },
+    "UploadedFile": {
+      "description": "201 from POST /conversations/{id}/blobs. The request body is the file's bytes and its Content-Type is the media type. A name query parameter gives the file name. A type the host does not take answers 415 with an UnsupportedMedia body, and a file over the host's size cap answers 413. GET /conversations/{id}/blobs?uri= serves a file a message in the conversation names, to a caller who sees that message's content, and answers 404 otherwise.",
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "bytes": {
+          "$ref": "#/$defs/Count"
+        },
+        "hash": {
+          "$ref": "#/$defs/Hash"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "required": ["uri", "mediaType", "bytes", "hash"]
+    },
+    "UnsupportedMedia": {
+      "description": "415 from POST /conversations/{id}/blobs: the host does not take this media type.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "unsupported-media"
+        },
+        "mediaType": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["error", "mediaType"]
     }
   }
 }

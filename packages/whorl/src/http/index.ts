@@ -21,6 +21,8 @@ export {
   type SingleAgentHostOptions,
 } from './host.js'
 
+export { DEFAULT_UPLOAD_MEDIA_TYPES, type UploadOptions } from './uploads.js'
+
 export {
   IdentityRejectedError,
   insecureLocalDevIdentity,

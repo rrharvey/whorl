@@ -5,7 +5,9 @@
 
 import type { ContentSummary, ConversationTreeView } from '../../../dist/advanced.js'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
+import { blobUrl } from '../api.js'
 import { formatBytes } from '../format.js'
+import { useBlobScope } from './blob-scope.js'
 import { Badge } from './Badge.jsx'
 import { Notice } from './Notice.jsx'
 
@@ -22,6 +24,41 @@ const asDropped = (part: ContentSummary): DroppedPart | undefined =>
 
 const isFetchableUrl = (uri: string): boolean =>
   uri.startsWith('http://') || uri.startsWith('https://')
+
+/** Image types every browser draws. Anything else gets a link instead of a picture. */
+const DRAWN_IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+/**
+ * A stored file the server can hand back: an image as a thumbnail, anything
+ * else as a link that opens it. The server serves it sandboxed, so opening it
+ * runs nothing.
+ */
+function StoredFile(props: { readonly part: RefPart }) {
+  const scope = useBlobScope()
+  const url = (): string | undefined =>
+    scope === undefined || !props.part.uri.startsWith('blob:')
+      ? undefined
+      : blobUrl(scope, props.part.uri)
+  const label = (): string => props.part.name ?? props.part.mediaType
+  return (
+    <Show when={url()} keyed fallback={<code class="mono">{props.part.uri}</code>}>
+      {(href) => (
+        <Show
+          when={DRAWN_IMAGES.has(props.part.mediaType)}
+          fallback={
+            <a class="part-file" href={href} target="_blank" rel="noreferrer">
+              {label()}
+            </a>
+          }
+        >
+          <a class="part-thumb" href={href} target="_blank" rel="noreferrer" title={label()}>
+            <img src={href} alt={label()} loading="lazy" />
+          </a>
+        </Show>
+      )}
+    </Show>
+  )
+}
 
 /**
  * A content part as an event payload holds it, read into the shape the views
@@ -123,6 +160,9 @@ export function ContentParts(props: { readonly parts: readonly ContentSummary[] 
             <div class="part-head">
               <Badge kind={part.kind}>{part.kind}</Badge>
               <span class="mono part-media">{part.mediaType}</span>
+              <Show when={part.kind === 'dropped' ? undefined : part.name} keyed>
+                {(name) => <span class="part-name">{name}</span>}
+              </Show>
               <span class="part-bytes">{formatBytes(part.bytes)}</span>
               <Show when={part.kind !== 'dropped'}>
                 <code class="mono part-hash" title={`hash ${part.hash}`}>
@@ -155,10 +195,7 @@ export function ContentParts(props: { readonly parts: readonly ContentSummary[] 
               <Match when={asRef(part)} keyed>
                 {(ref) => (
                   <div class="part-ref">
-                    <Show
-                      when={isFetchableUrl(ref.uri)}
-                      fallback={<code class="mono">{ref.uri}</code>}
-                    >
+                    <Show when={isFetchableUrl(ref.uri)} fallback={<StoredFile part={ref} />}>
                       <a class="mono" href={ref.uri} target="_blank" rel="noreferrer">
                         {ref.uri}
                       </a>

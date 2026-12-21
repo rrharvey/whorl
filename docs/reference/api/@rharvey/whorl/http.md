@@ -352,7 +352,7 @@ Returns an unsubscribe function.
 
 **`Stable`**
 
-The same eight routes in two shapes, sharing one set of handlers, writers and
+The same routes in two shapes, sharing one set of handlers, writers and
 stream tails. Mount whichever one the server in front speaks.
 
 #### Properties
@@ -673,7 +673,7 @@ because any website the user has open could call it.
 readonly basePath?: string;
 ```
 
-A path prefix the eight routes sit under, such as `/whorl`. A request
+A path prefix the routes sit under, such as `/whorl`. A request
 outside it answers 404. Leave it unset when the server in front already
 strips its own prefix before handing the request over.
 
@@ -788,6 +788,17 @@ deployment guarantees that every writer pokes the notifier. Leave it unset
 unless that holds: a stream whose writer never pokes would then wait on
 the slow poll.
 
+##### uploads?
+
+```ts
+readonly uploads?: UploadOptions;
+```
+
+Which files a client may upload and send with a message: the largest
+size, the media types, and how many one message may carry. Left out, a
+host takes files up to 20 MiB of the types in
+`DEFAULT_UPLOAD_MEDIA_TYPES`, at most 20 a message.
+
 ***
 
 ### IdentityRequest
@@ -876,7 +887,7 @@ because any website the user has open could call it.
 readonly basePath?: string;
 ```
 
-A path prefix the eight routes sit under, such as `/whorl`. A request
+A path prefix the routes sit under, such as `/whorl`. A request
 outside it answers 404. Leave it unset when the server in front already
 strips its own prefix before handing the request over.
 
@@ -1045,6 +1056,21 @@ the slow poll.
 
 [`HttpHostSharedOptions`](#httphostsharedoptions).[`trustedWake`](#trustedwake)
 
+##### uploads?
+
+```ts
+readonly uploads?: UploadOptions;
+```
+
+Which files a client may upload and send with a message: the largest
+size, the media types, and how many one message may carry. Left out, a
+host takes files up to 20 MiB of the types in
+`DEFAULT_UPLOAD_MEDIA_TYPES`, at most 20 a message.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`uploads`](#uploads)
+
 ***
 
 ### ResolvedIdentity
@@ -1175,7 +1201,7 @@ readonly assembly: AssemblyConfig;
 readonly basePath?: string;
 ```
 
-A path prefix the eight routes sit under, such as `/whorl`. A request
+A path prefix the routes sit under, such as `/whorl`. A request
 outside it answers 404. Leave it unset when the server in front already
 strips its own prefix before handing the request over.
 
@@ -1521,6 +1547,57 @@ the slow poll.
 
 [`HttpHostSharedOptions`](#httphostsharedoptions).[`trustedWake`](#trustedwake)
 
+##### uploads?
+
+```ts
+readonly uploads?: UploadOptions;
+```
+
+Which files a client may upload and send with a message: the largest
+size, the media types, and how many one message may carry. Left out, a
+host takes files up to 20 MiB of the types in
+`DEFAULT_UPLOAD_MEDIA_TYPES`, at most 20 a message.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`uploads`](#uploads)
+
+***
+
+### UploadOptions
+
+**`Stable`**
+
+Which files a host takes from a client.
+
+#### Properties
+
+##### maxBytes?
+
+```ts
+readonly maxBytes?: number;
+```
+
+The largest file, in bytes. Defaults to 20 MiB.
+
+##### maxFiles?
+
+```ts
+readonly maxFiles?: number;
+```
+
+The most files one message may carry. Defaults to 20.
+
+##### mediaTypes?
+
+```ts
+readonly mediaTypes?: readonly string[];
+```
+
+The media types a client may upload, such as `image/png`. An entry ending
+in `/*`, such as `image/*`, takes every type under it. Defaults to
+[DEFAULT\_UPLOAD\_MEDIA\_TYPES](#default_upload_media_types).
+
 ## Type Aliases
 
 ### HttpHostOptions
@@ -1583,6 +1660,21 @@ Receives each streamed client event published under a key.
 #### Returns
 
 `void`
+
+## Variables
+
+### DEFAULT\_UPLOAD\_MEDIA\_TYPES
+
+```ts
+const DEFAULT_UPLOAD_MEDIA_TYPES: readonly string[];
+```
+
+**`Stable`**
+
+The media types a host takes when `uploads.mediaTypes` is unset: the four
+image types every provider reads, PDF, and plain text, Markdown, CSV and
+JSON. HTML and SVG are left out, because a browser runs the scripts inside
+them.
 
 ## Functions
 

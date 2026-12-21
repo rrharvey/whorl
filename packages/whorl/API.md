@@ -654,8 +654,10 @@ Stable. Imported from `@rharvey/whorl/client`. The [reference page](../../docs/r
 - interface `ClientToolCallFailedPayload`: Why a tool call failed, as a client sees it.
 - interface `ClientToolCallRequestedPayload`: What a client receives in `tool.call.requested`.
 - interface `ClientToolCallStartedPayload`: What a client receives in `tool.call.started`.
+- interface `MessageFile`: One entry of a message's `files`: the uri the upload answered with, the media type, and the name.
 - interface `RedactedContent`: Metadata only.
 - function `toClientEvent(event: WhorlEvent, options: ClientProjectionOptions): ClientEvent | undefined`: Turns one raw event into what the client-stream sink may forward, or `undefined` when the event is not client surface at all.
+- interface `UploadedFile`: What `POST /conversations/{id}/blobs` answers with: the uri a message names the file by, and what the host measured.
 - interface `VisibleInlineContent`: Inline text, revealed.
 - interface `VisibleRefContent`: A reference, revealed.
 
@@ -943,8 +945,9 @@ Stable. Imported from `@rharvey/whorl/sqlite-stores`. The [reference page](../..
 Stable. Imported from `@rharvey/whorl/http`. The [reference page](../../docs/reference/api/@rharvey/whorl/http.md) has the full comments.
 
 - function `createHttpHost(options: HttpHostOptions): HttpHost`: Builds an HTTP host that serves one or more agents over the client protocol.
+- const `DEFAULT_UPLOAD_MEDIA_TYPES: readonly string[]`: The media types a host takes when `uploads.mediaTypes` is unset: the four image types every provider reads, PDF, and plain text, Markdown, CSV and JSON.
 - interface `DeltaBus`: Fan-out for transient client events, as an interface so a host can swap in one that crosses processes (Redis, NATS).
-- interface `HttpHost`: The same eight routes in two shapes, sharing one set of handlers, writers and stream tails.
+- interface `HttpHost`: The same routes in two shapes, sharing one set of handlers, writers and stream tails.
 - interface `HttpHostAgent`: One agent a host serves: what each of its turns and resumes runs with.
 - type `HttpHostOptions`: Settings for createHttpHost: one agent, or several served side by side.
 - interface `HttpHostSharedOptions`: What every host takes, however many agents it serves.
@@ -957,6 +960,7 @@ Stable. Imported from `@rharvey/whorl/http`. The [reference page](../../docs/ref
 - class `RunBus`: A delta bus that hands a run's streamed deltas to every listener in this process.
 - type `RunBusListener`: Receives each streamed client event published under a key.
 - interface `SingleAgentHostOptions`: A host that serves one agent, given inline.
+- interface `UploadOptions`: Which files a host takes from a client.
 
 ## @rharvey/whorl/mcp
 
@@ -988,6 +992,8 @@ Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/
 - interface `ConversationTree`: The conversation as the client sees it: every message node, how they connect, and the current head.
 - function `createConversationClient(options: ConversationClientOptions): ConversationClient`: Connects to one conversation on a Whorl HTTP host and returns a client that keeps its state current.
 - function `currentPath(tree: ConversationTree): readonly ClientMessageNode[]`: The path down to the head — the primary view most consumers want.
+- interface `FileUpload`: A file to upload: its bytes, its media type, and the name it goes by.
+- re-export `MessageFile`
 - class `NoSuchRunError`: `GET /runs/:id` — `404 {error: 'no-such-run'}`.
 - class `OtherAgentError`: `409 {error: 'other-agent', agent}`: the conversation belongs to an agent other than the one this message named, or one this host does not serve.
 - function `pathTo(tree: ConversationTree, node: NodeId | undefined): readonly ClientMessageNode[]`: The messages from a root down to `node`, oldest first.
@@ -997,6 +1003,7 @@ Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/
 - interface `ToolCallProgress`: Where one tool call stands, as far as the client has seen.
 - type `ToolCallStatus`: The last thing that happened to a tool call.
 - class `UnsupportedProtocolError`: Any route — `406 {error: 'unsupported-protocol', supported}`.
+- re-export `UploadedFile`
 - class `WhorlHttpError`: Thrown for any non-2xx response this file doesn't have a specific type for.
 
 ## @rharvey/whorl/browser/advanced

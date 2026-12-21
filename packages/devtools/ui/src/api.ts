@@ -374,6 +374,53 @@ export interface SendMessageRequest {
    * only where the new branch grows from.
    */
   readonly fork?: { readonly fromNodeId: string; readonly reason: 'fork' }
+  /** Files uploaded with `uploadFile`, sent as parts of the message after its text. */
+  readonly files?: readonly MessageFile[]
+}
+
+/** A file a message carries, as `uploadFile` answered it. */
+export interface MessageFile {
+  readonly uri: string
+  readonly mediaType: string
+  readonly name?: string
+}
+
+/** What the server says about a file it stored. */
+export interface UploadedFile extends MessageFile {
+  readonly bytes: number
+  readonly hash: string
+}
+
+/**
+ * Stores a file in the conversation and answers where it is. The file is in
+ * no message until a `sendMessage` names it in `files`.
+ */
+export async function uploadFile(scope: Scope, file: File): Promise<UploadedFile> {
+  const path = withQuery(`/conversations/${encodeURIComponent(scope.conversationId)}/blobs`, {
+    tenant: scope.tenant,
+    name: file.name === '' ? undefined : file.name,
+  })
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': file.type === '' ? 'application/octet-stream' : file.type },
+    body: file,
+  })
+  const body: unknown = await res.json().catch(() => undefined)
+  if (res.status === 415) {
+    const type = file.type === '' ? 'this kind of file' : file.type
+    throw new DevtoolsApiError(415, `${type} can't be sent to the model`)
+  }
+  if (!res.ok) throw toApiError(res.status, body)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the upload route answers an UploadedFile
+  return body as UploadedFile
+}
+
+/** Where the browser fetches a file a message in the conversation carries. */
+export function blobUrl(scope: Scope, uri: string): string {
+  return withQuery(`/conversations/${encodeURIComponent(scope.conversationId)}/blobs`, {
+    tenant: scope.tenant,
+    uri,
+  })
 }
 
 export interface SendMessageResult {

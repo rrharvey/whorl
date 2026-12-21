@@ -17,6 +17,8 @@
  * package already.
  */
 
+import type { ContentHash } from '../events/index.js'
+
 /**
  * The version of the client protocol this code speaks.
  *
@@ -69,4 +71,30 @@ export function parseProtocolVersion(value: string | null): number | undefined {
   const trimmed = value.trim()
   if (!/^[1-9][0-9]{0,8}$/.test(trimmed)) return undefined
   return Number(trimmed)
+}
+
+/**
+ * What `POST /conversations/{id}/blobs` answers with: the uri a message names
+ * the file by, and what the host measured.
+ *
+ * @stable
+ */
+export interface UploadedFile {
+  readonly uri: string
+  readonly mediaType: string
+  readonly bytes: number
+  readonly hash: ContentHash
+  readonly name?: string
+}
+
+/**
+ * One entry of a message's `files`: the uri the upload answered with, the
+ * media type, and the name.
+ *
+ * @stable
+ */
+export interface MessageFile {
+  readonly uri: string
+  readonly mediaType: string
+  readonly name?: string
 }

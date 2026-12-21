@@ -1865,6 +1865,14 @@ readonly expectedHeadNodeId: NodeId | undefined;
 The message this one follows. `undefined` claims the conversation is
 empty. The wire says that with `null`, because JSON has no `undefined`.
 
+##### files?
+
+```ts
+readonly files?: readonly RefContent[];
+```
+
+Files already stored in the conversation, after the text.
+
 ##### fork?
 
 ```ts
@@ -1894,6 +1902,8 @@ readonly reason: BranchReason;
 ```ts
 readonly text: string;
 ```
+
+The message's words. Empty only when `files` is not.
 
 ***
 
@@ -2837,6 +2847,7 @@ type ContentSummary =
   hash: string;
   kind: "inline";
   mediaType: string;
+  name?: string;
   tags: readonly string[];
   text: string;
 }
@@ -2845,6 +2856,7 @@ type ContentSummary =
   hash: string;
   kind: "ref";
   mediaType: string;
+  name?: string;
   preview?: string;
   tags: readonly string[];
   uri: string;
@@ -2862,6 +2874,147 @@ type ContentSummary =
 
 A content part as the dev tools show it: inline text, a stored reference, or
 a dropped secret.
+
+#### Union Members
+
+##### Type Literal
+
+```ts
+{
+  bytes: number;
+  hash: string;
+  kind: "inline";
+  mediaType: string;
+  name?: string;
+  tags: readonly string[];
+  text: string;
+}
+```
+
+###### bytes
+
+```ts
+readonly bytes: number;
+```
+
+###### hash
+
+```ts
+readonly hash: string;
+```
+
+###### kind
+
+```ts
+readonly kind: "inline";
+```
+
+###### mediaType
+
+```ts
+readonly mediaType: string;
+```
+
+###### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name the sender gave, when the text came from a file.
+
+###### tags
+
+```ts
+readonly tags: readonly string[];
+```
+
+###### text
+
+```ts
+readonly text: string;
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  bytes: number;
+  hash: string;
+  kind: "ref";
+  mediaType: string;
+  name?: string;
+  preview?: string;
+  tags: readonly string[];
+  uri: string;
+}
+```
+
+###### bytes
+
+```ts
+readonly bytes: number;
+```
+
+###### hash
+
+```ts
+readonly hash: string;
+```
+
+###### kind
+
+```ts
+readonly kind: "ref";
+```
+
+###### mediaType
+
+```ts
+readonly mediaType: string;
+```
+
+###### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name the sender gave, when the bytes came from a file.
+
+###### preview?
+
+```ts
+readonly preview?: string;
+```
+
+###### tags
+
+```ts
+readonly tags: readonly string[];
+```
+
+###### uri
+
+```ts
+readonly uri: string;
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  bytes: number;
+  hash: string;
+  kind: "dropped";
+  mediaType: string;
+  tags: readonly string[];
+}
+```
 
 ***
 

@@ -23,7 +23,9 @@ export { currentPath, pathTo, type BranchPoint, type ConversationTree } from './
 
 export { type ToolCallProgress, type ToolCallStatus } from './reconcile.js'
 
-export { type RequestHeaders } from './transport.js'
+export { type FileUpload, type RequestHeaders } from './transport.js'
+
+export type { MessageFile, UploadedFile } from '../client/index.js'
 
 export {
   ConversationDeletedError,

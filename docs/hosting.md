@@ -27,7 +27,7 @@ to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
 
-## The nine routes
+## The routes
 
 | Route                              | What it does                                                                                                                 |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -36,6 +36,8 @@ returns.
 | `POST /conversations/:id/path`     | Moves the head without appending: a rewind or a branch switch                                                                |
 | `POST /conversations/:id/deletion` | Marks the conversation deleted ([`deleting-a-conversation.md`](./deleting-a-conversation.md))                                |
 | `GET /conversations/:id/stream`    | The live event stream, over server-sent events                                                                               |
+| `POST /conversations/:id/blobs`    | Stores one uploaded file for a message to name ([`images-and-files.md`](./images-and-files.md))                              |
+| `GET /conversations/:id/blobs`     | Serves a stored file back to a caller who can see the message that names it                                                  |
 | `POST /runs/:id/tool-result`       | Submits a [client-side tool](./client-side-tools.md)'s answer; `resumeTurn` continues the run                                |
 | `POST /runs/:id/tool-decision`     | Approves or declines a [call that waits for approval](./approving-tool-calls.md); `resumeTurn` continues the run             |
 | `POST /runs/:id/cancel`            | Cancels a running turn                                                                                                       |
@@ -79,7 +81,7 @@ app.all('/whorl/*', (c) => host.fetch(c.req.raw)) // Hono, beside the app's own 
 createServer(host.requestListener).listen(8080) // node:http
 ```
 
-`basePath` puts the eight routes under a prefix such as `/whorl`, so they can sit beside
+`basePath` puts the routes under a prefix such as `/whorl`, so they can sit beside
 a host's own routes on one server. A request outside the prefix answers 404. Leave
 `basePath` unset when the server in front strips its own prefix before handing the
 request over, as Express's `app.use('/whorl', ...)` does.
@@ -117,7 +119,7 @@ cancel B's run, and a tool result sent for a run the caller's tenant does not ha
 
 `insecureLocalDevIdentity()` is a resolver that gives every request one fixed identity
 and checks nothing. It is for a laptop, behind localhost, and its name says so.
-`whorl-dev` does not use the eight routes at all. It reads the database directly for
+`whorl-dev` does not use these routes at all. It reads the database directly for
 one local developer, so it needed no resolver.
 
 The host answers browser preflight requests and unknown paths before the resolver runs.

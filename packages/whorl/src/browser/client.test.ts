@@ -228,6 +228,19 @@ describe('createConversationClient', () => {
     expect(state.connectionStatus).toBe('live')
   })
 
+  it('sends an uploaded file with a message, and the user message shows it with its name', async () => {
+    const client = await setup()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+    const file = await client.uploadFile({ data: png, mediaType: 'image/png', name: 'cat.png' })
+    // The whole upload answer goes in. Only uri, mediaType and name go on the wire.
+    await client.sendMessage('what is this?', { files: [file] })
+    await waitFor(() => client.getState().messages.length === 2)
+    const parts = client.getState().messages[0]?.parts
+    expect(parts?.[1]).toMatchObject({ kind: 'ref', uri: file.uri, name: 'cat.png' })
+    const fetched = await client.fetchFile(file.uri)
+    expect(new Uint8Array(await fetched.arrayBuffer())).toStrictEqual(png)
+  })
+
   it('subscribers are notified as state changes', async () => {
     const client = await setup()
     const { states, unsubscribe } = statesOf(client)

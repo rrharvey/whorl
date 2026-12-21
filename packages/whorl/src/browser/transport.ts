@@ -10,7 +10,7 @@
  * anyway, so reading `seq` off the parsed envelope skips that step).
  */
 
-import type { ClientEvent } from '../client/index.js'
+import type { ClientEvent, MessageFile, UploadedFile } from '../client/index.js'
 import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '../client/protocol.js'
 import { UNSUPPORTED_PROTOCOL } from '../client/protocol.js'
 import {
@@ -53,7 +53,10 @@ export interface Transport {
   sendMessage(params: {
     readonly text: string
     readonly expectedHeadNodeId: string | null
+    readonly files?: readonly MessageFile[]
   }): Promise<SendMessageAccepted>
+  uploadFile(file: FileUpload): Promise<UploadedFile>
+  fetchFile(uri: string): Promise<Blob>
   answerToolCall(
     runId: string,
     params: {
@@ -111,6 +114,19 @@ function httpError(status: number, body: unknown, message: string): WhorlHttpErr
 }
 
 /**
+ * A file to upload: its bytes, its media type, and the name it goes by.
+ *
+ * @stable
+ */
+export interface FileUpload {
+  /** A `File` from an input or a drop, or any `Blob` or bytes. */
+  readonly data: Blob | Uint8Array<ArrayBuffer>
+  /** Such as `image/png`. A `File`'s own `type` is the usual value. */
+  readonly mediaType: string
+  readonly name?: string
+}
+
+/**
  * Headers sent on every request, the event stream included. This is where a
  * page puts the credential the server's identity resolver reads, such as
  * `{ authorization: 'Bearer ...' }`. A function is called again before every
@@ -159,11 +175,39 @@ export function createTransport(options: TransportOptions): Transport {
     return { status: res.status, body: await parseJsonBody(res) }
   }
 
+  const conversationPath = `/conversations/${encodeURIComponent(options.conversationId)}`
+
   return {
+    async uploadFile(file) {
+      const query = file.name === undefined ? '' : `?name=${encodeURIComponent(file.name)}`
+      const res = await fetch(`${baseUrl}${conversationPath}/blobs${query}`, {
+        method: 'POST',
+        headers: await requestHeaders({ 'content-type': file.mediaType }),
+        body: file.data,
+      })
+      const body = await parseJsonBody(res)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 201 body
+      if (res.status === 201) return body as UploadedFile
+      if (res.status === 410) throw new ConversationDeletedError(options.conversationId)
+      throw httpError(res.status, body, `uploadFile failed with ${res.status}`)
+    },
+
+    async fetchFile(uri) {
+      const res = await fetch(
+        `${baseUrl}${conversationPath}/blobs?uri=${encodeURIComponent(uri)}`,
+        {
+          headers: await requestHeaders(),
+        },
+      )
+      if (res.ok) return await res.blob()
+      throw httpError(res.status, await parseJsonBody(res), `fetchFile failed with ${res.status}`)
+    },
+
     async sendMessage(params) {
       const { status, body } = await post(`/conversations/${options.conversationId}/messages`, {
         text: params.text,
         expectedHeadNodeId: params.expectedHeadNodeId,
+        ...(params.files === undefined || params.files.length === 0 ? {} : { files: params.files }),
         ...(options.agent === undefined ? {} : { agent: options.agent }),
       })
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body

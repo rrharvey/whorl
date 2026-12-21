@@ -23,7 +23,12 @@ export {
   type ClientToolCall,
 } from './message.js'
 
-export { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from './protocol.js'
+export {
+  CLIENT_PROTOCOL_HEADER,
+  CLIENT_PROTOCOL_VERSION,
+  type MessageFile,
+  type UploadedFile,
+} from './protocol.js'
 
 export {
   toClientEvent,

@@ -648,10 +648,31 @@ function driftedSources(record: StepRecord): ReadonlySet<string> {
   return sources
 }
 
-/** A request body as JSON laid out to read, or as it stands when it is not JSON. */
-function laidOut(body: string): string {
+/** Base64 runs this long or longer are file bytes, not words anyone reads. */
+const LONG_BASE64 = 200
+const BASE64_RUN = /^(data:[^;,]+;base64,)?([A-Za-z0-9+/]+={0,2})$/
+
+/**
+ * A string value as the laid-out view shows it. A long run of base64, bare or
+ * in a data URL, becomes a marker with its size, because a photo's bytes would
+ * bury the rest of the request. The exact bytes view still holds every byte.
+ */
+function readable(value: unknown): unknown {
+  if (typeof value !== 'string' || value.length < LONG_BASE64) return value
+  const match = BASE64_RUN.exec(value)
+  if (match === null) return value
+  const encoded = match[2] ?? ''
+  const size = Math.floor((encoded.length * 3) / 4) - (encoded.match(/=+$/)?.[0].length ?? 0)
+  return `${match[1] ?? ''}[base64, ${formatExactBytes(size)}: see exact bytes]`
+}
+
+/**
+ * A request body as JSON laid out to read, or as it stands when it is not
+ * JSON. File bytes show as markers.
+ */
+export function laidOut(body: string): string {
   try {
-    return JSON.stringify(JSON.parse(body), undefined, 2)
+    return JSON.stringify(JSON.parse(body), (_key, value: unknown) => readable(value), 2)
   } catch {
     return body
   }
