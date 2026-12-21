@@ -20,7 +20,7 @@ import {
   tenantId,
   type ContentHash,
   type ConversationId,
-} from '@rrharvey/whorl/events'
+} from '@rharvey/whorl/events'
 import {
   DestroyRacedError,
   StaleEpochError,
@@ -28,8 +28,8 @@ import {
   type LogRecord,
   type StorageDriver,
   type StreamId,
-} from '@rrharvey/whorl/log'
-import { blobUri, openWriter } from '@rrharvey/whorl/log/advanced'
+} from '@rharvey/whorl/log'
+import { blobUri, openWriter } from '@rharvey/whorl/log/advanced'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 /**

@@ -3,7 +3,7 @@
  * that says what it is told to, a renderer that turns blocks into JSON, and a
  * recorded run to replay.
  *
- * The model is written out here rather than borrowed from `@rrharvey/whorl/run`,
+ * The model is written out here rather than borrowed from `@rharvey/whorl/run`,
  * whose own scripted adapter is deliberately not part of its public surface.
  * The interface is two members wide, so a local one costs less than reaching
  * across a package boundary that was closed on purpose.

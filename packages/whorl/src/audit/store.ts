@@ -20,7 +20,7 @@
  * projection then saves the checkpoint separately, which costs a second write
  * and never costs a record.
  *
- * `@rrharvey/whorl/sqlite-stores` has that store, on the reference driver's file.
+ * `@rharvey/whorl/sqlite-stores` has that store, on the reference driver's file.
  * {@link MemoryAuditStore} below is for tests and for a process whose trail does
  * not need to outlive it.
  */

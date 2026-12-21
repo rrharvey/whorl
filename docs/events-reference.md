@@ -28,8 +28,8 @@ This page covers the envelope, the names and the reader rules.
 
 ## The envelope
 
-The event type is [`WhorlEvent`](./reference/api/@rrharvey/whorl/events.md#whorlevent)
-in `@rrharvey/whorl/events`. Its envelope fields:
+The event type is [`WhorlEvent`](./reference/api/@rharvey/whorl/events.md#whorlevent)
+in `@rharvey/whorl/events`. Its envelope fields:
 
 | Field                                            | What it holds                                                        |
 | ------------------------------------------------ | -------------------------------------------------------------------- |

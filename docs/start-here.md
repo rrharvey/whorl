@@ -70,8 +70,8 @@ and an Anthropic API key. The packages are on the public npm registry.
 **1. Install the packages.**
 
 ```sh
-pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
-pnpm add -D @rrharvey/whorl-devtools
+pnpm add @rharvey/whorl @rharvey/whorl-anthropic
+pnpm add -D @rharvey/whorl-devtools
 ```
 
 **2. Describe your agent.** `whorl-dev` reads `whorl.config.ts` from the folder you run
@@ -79,8 +79,8 @@ it in. Node 24 runs the TypeScript as it is, with no build step.
 
 ```ts
 // whorl.config.ts
-import { createAgent, tool } from '@rrharvey/whorl'
-import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+import { createAgent, tool } from '@rharvey/whorl'
+import { anthropicProvider, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
 
 const time = tool({
   name: 'current_time',
@@ -131,13 +131,13 @@ To talk to the agent from a script or a test, with no server, use `startConversa
 It keeps the log in memory and needs no key file:
 
 <!-- docs-check setup
-import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl'
+import type { AgentDefinition, ModelProvider } from '@rharvey/whorl'
 declare const agent: AgentDefinition
 declare const provider: ModelProvider
 -->
 
 ```ts
-import { startConversation } from '@rrharvey/whorl'
+import { startConversation } from '@rharvey/whorl'
 
 const chat = await startConversation(agent, provider)
 console.log((await chat.send('Is it raining in Lisbon?')).text)
@@ -150,7 +150,7 @@ with no `createAgent`. Run it with `pnpm chat`, then type `/log`, `/verify`, `/c
 
 ## The packages
 
-Whorl ships as six packages. `@rrharvey/whorl` holds every part with no outside
+Whorl ships as six packages. `@rharvey/whorl` holds every part with no outside
 dependency, each behind its own entry, and the parts form layers: each depends only on
 the ones above it. The other five are split off for the outside library each needs. The
 [API reference](./reference/api/README.md) has a page per entry.
@@ -166,12 +166,12 @@ the ones above it. The other five are split off for the outside library each nee
 
 ## Open issues
 
-- Match tiers for replay: [#64](https://github.com/rrharvey/whorl/issues/64),
-  [#65](https://github.com/rrharvey/whorl/issues/65)
-- Miss policies for replay: [#66](https://github.com/rrharvey/whorl/issues/66),
-  [#67](https://github.com/rrharvey/whorl/issues/67)
-- Model judges for evals: [#68](https://github.com/rrharvey/whorl/issues/68)
-- Content checks on run output: [#69](https://github.com/rrharvey/whorl/issues/69)
-- Experiment totals miss [sub-run](./glossary.md#sub-run) spend: [#55](https://github.com/rrharvey/whorl/issues/55)
+- Match tiers for replay: [#56](https://github.com/rrharvey/whorl/issues/56),
+  [#57](https://github.com/rrharvey/whorl/issues/57)
+- Miss policies for replay: [#58](https://github.com/rrharvey/whorl/issues/58),
+  [#59](https://github.com/rrharvey/whorl/issues/59)
+- Model judges for evals: [#60](https://github.com/rrharvey/whorl/issues/60)
+- Content checks on run output: [#61](https://github.com/rrharvey/whorl/issues/61)
+- Experiment totals miss [sub-run](./glossary.md#sub-run) spend: [#47](https://github.com/rrharvey/whorl/issues/47)
 
 Next on the reading path: [How a turn runs](./how-a-turn-runs.md).

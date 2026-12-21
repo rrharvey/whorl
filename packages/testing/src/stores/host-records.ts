@@ -12,9 +12,9 @@
  * handlers directly.
  */
 
-import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
-import type { ConversationScope } from '@rrharvey/whorl/log'
-import type { HostRecord, HostRecordStore } from '@rrharvey/whorl/metrics'
+import { conversationId, runId, tenantId } from '@rharvey/whorl/events'
+import type { ConversationScope } from '@rharvey/whorl/log'
+import type { HostRecord, HostRecordStore } from '@rharvey/whorl/metrics'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 /**

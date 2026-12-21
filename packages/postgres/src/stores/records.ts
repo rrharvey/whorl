@@ -6,8 +6,8 @@
  * and the field a record's `label` comes from.
  */
 
-import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl/events'
-import type { StreamId } from '@rrharvey/whorl/log'
+import type { ConversationId, RunId, TenantId } from '@rharvey/whorl/events'
+import type { StreamId } from '@rharvey/whorl/log'
 import { saveCheckpointWith, type PostgresDriver } from '../index.js'
 import { asInteger, checkLimit, lastPerKey, quotedSchema, transaction } from './schema.js'
 

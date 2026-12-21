@@ -14,9 +14,9 @@
  * copy of anybody's content.
  */
 
-import type { ExperimentDeclaration, ExperimentInput, ExperimentStore } from '@rrharvey/whorl/eval'
-import type { ExperimentId } from '@rrharvey/whorl/eval/advanced'
-import { resolveExperiment, wrongTenant } from '@rrharvey/whorl/eval/advanced'
+import type { ExperimentDeclaration, ExperimentInput, ExperimentStore } from '@rharvey/whorl/eval'
+import type { ExperimentId } from '@rharvey/whorl/eval/advanced'
+import { resolveExperiment, wrongTenant } from '@rharvey/whorl/eval/advanced'
 import type { PostgresDriver } from '../index.js'
 import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema, transaction, type Queryable } from './schema.js'

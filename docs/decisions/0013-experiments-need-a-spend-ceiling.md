@@ -24,7 +24,7 @@ price, or cannot measure at all, stops the experiment as `ceiling-unenforceable`
 - A meter that stops or falls behind stops the experiment, because a ceiling nobody can
   read cannot be enforced.
 - A summarization inside a trial is not counted yet
-  ([#55](https://github.com/rrharvey/whorl/issues/55)).
+  ([#47](https://github.com/rrharvey/whorl/issues/47)).
 
 ## Options rejected
 

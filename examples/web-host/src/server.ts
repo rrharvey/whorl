@@ -7,13 +7,13 @@ import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { agentRunOptions, type ModelProvider } from '@rrharvey/whorl'
-import { createAuditProjection } from '@rrharvey/whorl/audit'
-import type { SecretHashKey } from '@rrharvey/whorl/conversation'
-import { conversationId, tenantId } from '@rrharvey/whorl/events'
-import { createHttpHost, type IdentityResolver } from '@rrharvey/whorl/http'
-import { StreamHub, type ConversationScope } from '@rrharvey/whorl/log'
-import { createMetricsProjection } from '@rrharvey/whorl/metrics'
+import { agentRunOptions, type ModelProvider } from '@rharvey/whorl'
+import { createAuditProjection } from '@rharvey/whorl/audit'
+import type { SecretHashKey } from '@rharvey/whorl/conversation'
+import { conversationId, tenantId } from '@rharvey/whorl/events'
+import { createHttpHost, type IdentityResolver } from '@rharvey/whorl/http'
+import { StreamHub, type ConversationScope } from '@rharvey/whorl/log'
+import { createMetricsProjection } from '@rharvey/whorl/metrics'
 import { agent } from './agent.js'
 import type { Storage } from './storage.js'
 
@@ -37,10 +37,10 @@ export interface RunningServer {
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url))
 const PAGE_SCRIPT = fileURLToPath(new URL('./page/app.js', import.meta.url))
-// The built files of `@rrharvey/whorl`. The browser entry and every module it
+// The built files of `@rharvey/whorl`. The browser entry and every module it
 // loads are plain ES modules with relative imports, so the page loads them
 // straight from here.
-const WHORL_DIST = fileURLToPath(new URL('../', import.meta.resolve('@rrharvey/whorl/browser')))
+const WHORL_DIST = fileURLToPath(new URL('../', import.meta.resolve('@rharvey/whorl/browser')))
 
 const ROUTE_CONVERSATION = /^\/whorl\/conversations\/([^/]+)\//
 

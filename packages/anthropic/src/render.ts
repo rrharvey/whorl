@@ -35,8 +35,8 @@ import {
   type Renderer,
   type RenderInput,
   type ToolChoice,
-} from '@rrharvey/whorl/run'
-import { unknownPart } from '@rrharvey/whorl/run/advanced'
+} from '@rharvey/whorl/run'
+import { unknownPart } from '@rharvey/whorl/run/advanced'
 
 /**
  * The provider id this package writes on every request and response it handles.

@@ -1,5 +1,5 @@
 import { runDriverConformance } from './index.js'
-import { MemoryDriver } from '@rrharvey/whorl/memory'
+import { MemoryDriver } from '@rharvey/whorl/memory'
 
 // The whole kit, against the in-memory driver — including the `watch` tests,
 // which the reference SQLite driver skips. Two drivers, one contract.

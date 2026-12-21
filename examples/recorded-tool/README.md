@@ -1,7 +1,7 @@
 # A tool that records its outside calls
 
 A weather tool calls three made-up outside services in one handler, and records each call
-with the recorder from `@rrharvey/whorl`. Each service bills a different way. The
+with the recorder from `@rharvey/whorl`. Each service bills a different way. The
 embedding service bills per token, the forecast search bills per query, and the map
 service states its own price. The run report in `whorl-dev` shows the three records under
 the one tool call, priced and added into the run's total.
@@ -9,20 +9,20 @@ the one tool call, priced and added into the run's total.
 The model is scripted, so the example needs no API key. It asks the weather tool about
 whatever place the message names, then repeats the tool's answer.
 
-| File               | What it holds                                                          |
-| ------------------ | ---------------------------------------------------------------------- |
-| `src/weather.ts`   | The tool, and its three `recorder.record` calls                        |
-| `src/services.ts`  | The three outside services                                             |
-| `src/model.ts`     | The script `scriptedModel` from `@rrharvey/whorl/testing` answers with |
-| `src/config.ts`    | The recorder, the price sheet and the agent `whorl-dev` runs           |
-| `whorl.config.mjs` | What `whorl-dev --config` loads. It re-exports the built config.       |
+| File               | What it holds                                                         |
+| ------------------ | --------------------------------------------------------------------- |
+| `src/weather.ts`   | The tool, and its three `recorder.record` calls                       |
+| `src/services.ts`  | The three outside services                                            |
+| `src/model.ts`     | The script `scriptedModel` from `@rharvey/whorl/testing` answers with |
+| `src/config.ts`    | The recorder, the price sheet and the agent `whorl-dev` runs          |
+| `whorl.config.mjs` | What `whorl-dev --config` loads. It re-exports the built config.      |
 
 ## Running it
 
 From the repository root:
 
 ```sh
-pnpm build && pnpm --filter @rrharvey/whorl-devtools build
+pnpm build && pnpm --filter @rharvey/whorl-devtools build
 node packages/devtools/dist/serve.js --config examples/recorded-tool/whorl.config.mjs
 ```
 

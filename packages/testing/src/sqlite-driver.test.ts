@@ -1,5 +1,5 @@
 import { runDriverConformance } from './index.js'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 
 // The whole kit, against the reference driver. `:memory:` gives each case a
 // database nothing else has touched. Durability across a real process death is

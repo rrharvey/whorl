@@ -97,4 +97,4 @@ such as Kafka. The reasons are in the records below.
 ## Open issues
 
 - A full `NOTIFY` queue behind a stalled listener
-  ([#56](https://github.com/rrharvey/whorl/issues/56))
+  ([#48](https://github.com/rrharvey/whorl/issues/48))

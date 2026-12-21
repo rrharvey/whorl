@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl-example-web-host",
+  "name": "@rharvey/whorl-example-web-host",
   "version": "0.0.0",
   "private": true,
   "description": "An agent served over HTTP to a browser page, with storage, projections and a secret key wired the way a deployment needs them",
@@ -11,9 +11,9 @@
     "start": "pnpm build && node dist/setup.js && node --env-file=.env dist/main.js"
   },
   "dependencies": {
-    "@rrharvey/whorl": "workspace:^",
-    "@rrharvey/whorl-anthropic": "workspace:^",
-    "@rrharvey/whorl-postgres": "workspace:^"
+    "@rharvey/whorl": "workspace:^",
+    "@rharvey/whorl-anthropic": "workspace:^",
+    "@rharvey/whorl-postgres": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

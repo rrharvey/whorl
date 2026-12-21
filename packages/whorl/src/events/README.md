@@ -1,4 +1,4 @@
-# `@rrharvey/whorl/events`
+# `@rharvey/whorl/events`
 
 The event envelope, the identifiers it carries, content parts, and content tags.
 

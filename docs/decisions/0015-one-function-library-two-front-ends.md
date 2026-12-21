@@ -11,10 +11,10 @@ this run cost" would drift apart.
 
 ## Decision
 
-`@rrharvey/whorl-devtools` holds a library of functions that answer each question. The
+`@rharvey/whorl-devtools` holds a library of functions that answer each question. The
 HTTP server and the `whorl` CLI both call it and add nothing of their own. The CLI opens
 the database itself and does not go through the server. The web UI lives in its own
-package, `@rrharvey/whorl-devtools`, and the server serves its built files.
+package, `@rharvey/whorl-devtools`, and the server serves its built files.
 
 The CLI prints JSON only, every output carries the ids the next command takes, and the
 exit code carries the answer in `grep`'s convention.

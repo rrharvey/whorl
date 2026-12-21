@@ -1,4 +1,4 @@
-import type { ModelProvider } from '@rrharvey/whorl/run'
+import type { ModelProvider } from '@rharvey/whorl/run'
 import { anthropicAdapter, type AnthropicAdapterOptions } from './adapter.js'
 import { anthropicRenderer } from './render.js'
 

@@ -87,7 +87,7 @@ pnpm clean          # remove build output
 
 ## Add a package
 
-Code that needs no outside library goes into `@rrharvey/whorl` as a new entry, not a new
+Code that needs no outside library goes into `@rharvey/whorl` as a new entry, not a new
 package: a folder under `packages/whorl/src/` with an `index.ts`, and a line for it in
 that package's `exports`. A new package is only for code that brings an outside
 dependency, so a host that does not use it never installs that dependency.
@@ -95,7 +95,7 @@ dependency, so a host that does not use it never installs that dependency.
 A package is `packages/<name>/` containing:
 
 ```
-package.json          name "@rrharvey/whorl-<name>", "type": "module", the version every
+package.json          name "@rharvey/whorl-<name>", "type": "module", the version every
                       other package carries, license "MIT", engines { node >=24.0.0 },
                       files ["dist"],
                       repository { type git, url git+https://github.com/rrharvey/whorl.git,
@@ -169,7 +169,7 @@ published `package.json`, so a host installs plain version ranges. Running the w
 hand from the Actions tab does everything except the upload.
 
 Each package's `publishConfig` names the npm registry, so a machine whose `.npmrc` sends
-`@rrharvey` elsewhere still publishes to npm, and sets `access` to `public`, because npm
+`@rharvey` elsewhere still publishes to npm, and sets `access` to `public`, because npm
 makes a new scoped package private otherwise. Each package's `prepublishOnly` script
 refuses a publish that npm runs, because npm would publish the `workspace:^` ranges as
 written. `pnpm lint` fails if a package loses any of these
@@ -181,14 +181,14 @@ npm can only trust the workflow for a package that already exists. So the first 
 a new package signs in with a token instead:
 
 1. On npmjs.com, create a granular access token with read and write access to
-   `@rrharvey` packages and "Bypass two-factor authentication" ticked, since the workflow
+   `@rharvey` packages and "Bypass two-factor authentication" ticked, since the workflow
    cannot answer a 2FA prompt. Store it as the repo's `NPM_TOKEN` Actions secret.
 2. Merge the version bump. The workflow publishes with the token.
 3. Make each package trust the workflow. With npm 11.15 or later, run this for each new
    package:
 
    ```sh
-   npm trust github @rrharvey/whorl --repo rrharvey/whorl --file publish-packages.yml --allow-publish
+   npm trust github @rharvey/whorl --repo rrharvey/whorl --file publish-packages.yml --allow-publish
    ```
 
 4. Delete the `NPM_TOKEN` secret and revoke the token. Later releases need neither.

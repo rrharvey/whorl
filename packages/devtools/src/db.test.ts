@@ -1,4 +1,4 @@
-import { DEFAULT_DATABASE_PATH } from '@rrharvey/whorl/sqlite/advanced'
+import { DEFAULT_DATABASE_PATH } from '@rharvey/whorl/sqlite/advanced'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resolveDatabasePath } from './db.js'
 

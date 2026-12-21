@@ -17,11 +17,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 // Through the built package, because the kit starts its child script from
 // beside its own file, and only the build has that script as JavaScript.
-import { runCrashConformance } from '@rrharvey/whorl-testing'
-import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
-import type { StreamId } from '@rrharvey/whorl/log'
+import { runCrashConformance } from '@rharvey/whorl-testing'
+import { conversationId, runId, tenantId } from '@rharvey/whorl/events'
+import type { StreamId } from '@rharvey/whorl/log'
 import { afterAll, describe, expect, it } from 'vitest'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 
 const STREAM: StreamId = {
   scope: 'run',

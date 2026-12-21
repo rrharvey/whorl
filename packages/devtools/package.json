@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl-devtools",
+  "name": "@rharvey/whorl-devtools",
   "version": "0.1.0",
   "description": "The dev tools surface: one function library, an HTTP server, and the whorl CLI",
   "license": "MIT",
@@ -39,7 +39,7 @@
     "dev:ui": "vite ui"
   },
   "dependencies": {
-    "@rrharvey/whorl": "workspace:^"
+    "@rharvey/whorl": "workspace:^"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-sans": "^5.2.7",

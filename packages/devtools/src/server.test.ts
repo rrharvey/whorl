@@ -1,9 +1,9 @@
 import type { AddressInfo } from 'node:net'
-import { openConversation } from '@rrharvey/whorl/conversation'
-import { principalId, tenantId, traceId } from '@rrharvey/whorl/events'
-import { inlineText, type ProposalHook } from '@rrharvey/whorl/run'
-import { proposalHookRegistry } from '@rrharvey/whorl/run/advanced'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { openConversation } from '@rharvey/whorl/conversation'
+import { principalId, tenantId, traceId } from '@rharvey/whorl/events'
+import { inlineText, type ProposalHook } from '@rharvey/whorl/run'
+import { proposalHookRegistry } from '@rharvey/whorl/run/advanced'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   APPROVE,

@@ -3,12 +3,12 @@
 <!-- covers: packages/devtools/src/** packages/devtools/ui/src/** -->
 
 The dev tools let you see everything Whorl recorded, and talk to your agent while you
-build it. They come in one package, `@rrharvey/whorl-devtools`, and you reach them three
+build it. They come in one package, `@rharvey/whorl-devtools`, and you reach them three
 ways:
 
 - **The web UI**, started with `whorl-dev`. It is your agent's client while you develop.
   You type in the browser, and the answer arrives on the same screen that shows every
-  [event](./glossary.md#event) the [turn](./glossary.md#turn) recorded. It ships as `@rrharvey/whorl-devtools`.
+  [event](./glossary.md#event) the [turn](./glossary.md#turn) recorded. It ships as `@rharvey/whorl-devtools`.
 - **The `whorl` CLI**, which prints JSON. It is built for coding agents that read your
   agent's runs: what failed, what it cost, what the model saw.
 - **A function library**, which both of the above call. The web UI and the CLI never
@@ -247,7 +247,7 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 
 ## Open issues
 
-- Auth beyond loopback ([#35](https://github.com/rrharvey/whorl/issues/35))
-- Missing dev tools views, promote to case, and annotate ([#72](https://github.com/rrharvey/whorl/issues/72))
-- Review [skill](./glossary.md#skill) for the CLI ([#73](https://github.com/rrharvey/whorl/issues/73))
-- Request diff in the CLI ([#144](https://github.com/rrharvey/whorl/issues/144))
+- Auth beyond loopback ([#27](https://github.com/rrharvey/whorl/issues/27))
+- Missing dev tools views, promote to case, and annotate ([#64](https://github.com/rrharvey/whorl/issues/64))
+- Review [skill](./glossary.md#skill) for the CLI ([#65](https://github.com/rrharvey/whorl/issues/65))
+- Request diff in the CLI ([#79](https://github.com/rrharvey/whorl/issues/79))

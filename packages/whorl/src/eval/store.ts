@@ -14,7 +14,7 @@
  * average held in a fold would depend on having seen every earlier row in the
  * same process, which a restart breaks and a re-fold double-counts.
  *
- * `SqliteEvalStore` in `@rrharvey/whorl/sqlite-stores` is the durable one. The
+ * `SqliteEvalStore` in `@rharvey/whorl/sqlite-stores` is the durable one. The
  * volatile store below still carries the warning every volatile store carries:
  * do not leave it paired with a durable checkpoint, and do not register it with
  * the deletion gate. A gating reader is one that has genuinely kept what it

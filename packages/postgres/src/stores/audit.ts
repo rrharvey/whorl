@@ -17,7 +17,7 @@
  * backed up, is the host's decision.
  */
 
-import type { AuditBatch, AuditRecord, AuditStore } from '@rrharvey/whorl/audit'
+import type { AuditBatch, AuditRecord, AuditStore } from '@rharvey/whorl/audit'
 import type { PostgresDriver } from '../index.js'
 import {
   appendRecords,

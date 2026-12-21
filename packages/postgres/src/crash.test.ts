@@ -9,9 +9,9 @@
  */
 
 import { fileURLToPath } from 'node:url'
-import { runCrashConformance } from '@rrharvey/whorl-testing'
-import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
-import type { StreamId } from '@rrharvey/whorl/log'
+import { runCrashConformance } from '@rharvey/whorl-testing'
+import { conversationId, runId, tenantId } from '@rharvey/whorl/events'
+import type { StreamId } from '@rharvey/whorl/log'
 import { describe, expect, it } from 'vitest'
 import { PostgresDriver } from './driver.js'
 import {

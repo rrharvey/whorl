@@ -20,9 +20,9 @@ import {
   type ConversationEraser,
   type ConversationWriter,
   type ErasedRows,
-} from '@rrharvey/whorl/conversation'
-import type { ConversationId, TenantId } from '@rrharvey/whorl/events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+} from '@rharvey/whorl/conversation'
+import type { ConversationId, TenantId } from '@rharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 
 /**
  * What deleting needs from the host: the readers to wait for, and the stores to erase.

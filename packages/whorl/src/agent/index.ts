@@ -19,7 +19,7 @@
  * ```js
  * // whorl.config.ts
  * import { createAgent, tool } from './index.js'
- * import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+ * import { anthropicProvider, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
  *
  * export default createAgent({
  *   provider: anthropicProvider(), // reads ANTHROPIC_API_KEY
@@ -34,7 +34,7 @@
  * over, and `whorl-dev`'s next write would be rejected.
  *
  * The host supplies the `provider`. This package does not import
- * `@rrharvey/whorl-anthropic` itself, so it can be type-checked and tested
+ * `@rharvey/whorl-anthropic` itself, so it can be type-checked and tested
  * without a model SDK or an API key.
  *
  * @packageDocumentation
@@ -190,7 +190,7 @@ export interface AgentServeOptions {
  * keeps its own, the key the keyed hashes need. Without a key, `whorl-dev`
  * reads it from `<db>.secret-key` beside the database it opens, and generates
  * that file on the first run. It has the same shape as `ConfigHostOptions` in
- * `@rrharvey/whorl-devtools`.
+ * `@rharvey/whorl-devtools`.
  *
  * @stable
  */

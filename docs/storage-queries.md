@@ -92,7 +92,7 @@ during a rebuild gives a wrong answer, never a smaller one.
 ## Watching a stream: `watch`
 
 A driver that can hear about appends, from this process or another, calls `onAppend`
-with the stream's new tail. The consumer is `StreamHub` in `@rrharvey/whorl/log`, the
+with the stream's new tail. The consumer is `StreamHub` in `@rharvey/whorl/log`, the
 shared reader that wakes live readers when a stream grows.
 [`running-on-several-machines.md`](./running-on-several-machines.md) explains how it
 fits together across processes.

@@ -1,9 +1,9 @@
-# @rrharvey/whorl-openai API
+# @rharvey/whorl-openai API
 
 Every export of this package, with its signature and the first sentence of its comment.
 `pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
 date. Do not edit it by hand.
-The [reference page](../../docs/reference/api/@rrharvey/whorl-openai.md) has the full comments.
+The [reference page](../../docs/reference/api/@rharvey/whorl-openai.md) has the full comments.
 
 Entries whose names end in `/advanced` hold the advanced exports, which may change in any
 minor release. Every other entry holds stable exports, which keep their shape until the next
@@ -17,9 +17,9 @@ major release.
 - interface `ResponsesClient`: The whole of the SDK this adapter uses.
 - function `takesCacheMarks(model: string): boolean`: Whether this model takes `prompt_cache_breakpoint`.
 
-## @rrharvey/whorl-openai/advanced
+## @rharvey/whorl-openai/advanced
 
-Advanced. Imported from `@rrharvey/whorl-openai/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl-openai/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl-openai/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl-openai/advanced.md) has the full comments.
 
 - const `PROVIDER_ID: "openai"`: The provider id this package writes on every request and response it handles.
 - const `RENDERER_VERSION: "openai/responses@1"`: Lands on `context.assembled` as `rendererVersion`.

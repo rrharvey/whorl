@@ -9,12 +9,12 @@ import {
   MODEL_REQUEST_STARTED,
   readJsonlTail,
   type DiagnosticRecord,
-} from '@rrharvey/whorl/diagnostics'
-import { findMarkedConversations } from '@rrharvey/whorl/conversation'
-import type { ConversationId } from '@rrharvey/whorl/events'
-import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl/log'
-import { readerLag, type ReaderLag } from '@rrharvey/whorl/log'
-import { findExpiredSuspensions, type SuspensionWait } from '@rrharvey/whorl/run/advanced'
+} from '@rharvey/whorl/diagnostics'
+import { findMarkedConversations } from '@rharvey/whorl/conversation'
+import type { ConversationId } from '@rharvey/whorl/events'
+import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl/log'
+import { readerLag, type ReaderLag } from '@rharvey/whorl/log'
+import { findExpiredSuspensions, type SuspensionWait } from '@rharvey/whorl/run/advanced'
 
 /**
  * A run stream that stopped mid-request, with its last event type and how long

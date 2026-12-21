@@ -6,8 +6,8 @@
  * that happens to run in a shell, not a second place this decision gets made.
  */
 
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
-import { DEFAULT_DATABASE_PATH } from '@rrharvey/whorl/sqlite/advanced'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
+import { DEFAULT_DATABASE_PATH } from '@rharvey/whorl/sqlite/advanced'
 
 /**
  * Which SQLite database the dev tools open.

@@ -19,13 +19,13 @@
 
 import { stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline/promises'
-import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
 import {
   AUDIT_FILTER_VERSION,
   createAuditProjection,
   type AuditContentRef,
   type AuditDetails,
-} from '@rrharvey/whorl/audit'
+} from '@rharvey/whorl/audit'
 import {
   currentPath,
   openConversation,
@@ -33,7 +33,7 @@ import {
   type CommandContext,
   type ConversationWriter,
   type SecretHashKey,
-} from '@rrharvey/whorl/conversation'
+} from '@rharvey/whorl/conversation'
 import {
   classifyWriteFault,
   createDiagnosticsReader,
@@ -44,7 +44,7 @@ import {
   tee,
   watchReaderLag,
   type DiagnosticRecord,
-} from '@rrharvey/whorl/diagnostics'
+} from '@rharvey/whorl/diagnostics'
 import {
   conversationId,
   principalId,
@@ -53,9 +53,9 @@ import {
   ulid,
   type DurableEvent,
   type RunId,
-} from '@rrharvey/whorl/events'
-import { StreamHub, type ConversationScope, type StorageDriver } from '@rrharvey/whorl/log'
-import { createMetricsProjection, staticPriceSheet } from '@rrharvey/whorl/metrics'
+} from '@rharvey/whorl/events'
+import { StreamHub, type ConversationScope, type StorageDriver } from '@rharvey/whorl/log'
+import { createMetricsProjection, staticPriceSheet } from '@rharvey/whorl/metrics'
 import {
   CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
@@ -74,10 +74,10 @@ import {
   type ContextAssembledPayload,
   type ModelAdapter,
   type Restated,
-} from '@rrharvey/whorl/run'
-import { toolRegistry, type ToolHandler } from '@rrharvey/whorl/tools'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
-import { SqliteAuditStore, SqliteMetricsStore } from '@rrharvey/whorl/sqlite-stores'
+} from '@rharvey/whorl/run'
+import { toolRegistry, type ToolHandler } from '@rharvey/whorl/tools'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
+import { SqliteAuditStore, SqliteMetricsStore } from '@rharvey/whorl/sqlite-stores'
 
 const DATABASE = process.env['WHORL_DB'] ?? 'data/chat.db'
 

@@ -12,8 +12,9 @@ package. A newcomer trying Whorl for the first time would stop there.
 
 ## Decision
 
-Every package goes to the public npm registry under the `@rrharvey` scope, from the same
-publish workflow.
+Every package goes to the public npm registry under the `@rharvey` scope, from the same
+publish workflow. That is the maintainer's own npm user scope. The `@rrharvey` name on npm is
+an organization that account cannot publish to, so the GitHub owner name could not carry over.
 
 - npm trusts the workflow by name (trusted publishing), so no npm token is stored, and each
   version records the commit and workflow that built it.

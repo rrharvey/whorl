@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl",
+  "name": "@rharvey/whorl",
   "version": "0.1.0",
   "description": "An agent harness on an append-only event log: define an agent, run its turns, store, serve and score them",
   "license": "MIT",

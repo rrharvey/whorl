@@ -29,7 +29,7 @@ import {
   tenantId,
   type ConversationId,
   type TenantId,
-} from '@rrharvey/whorl/events'
+} from '@rharvey/whorl/events'
 import {
   DestroyRacedError,
   StaleEpochError,
@@ -45,8 +45,8 @@ import {
   type StorageDriver,
   type StreamId,
   type VerifiedTail,
-} from '@rrharvey/whorl/log'
-import { blobHash, blobUri, streamKey } from '@rrharvey/whorl/log/advanced'
+} from '@rharvey/whorl/log'
+import { blobHash, blobUri, streamKey } from '@rharvey/whorl/log/advanced'
 import { Client, Pool, escapeIdentifier, type Notification, type PoolClient } from 'pg'
 import {
   DEFAULT_SCHEMA,

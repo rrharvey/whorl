@@ -19,9 +19,9 @@
  * read. `runReport` reads them and builds one report.
  */
 
-import type { DurableEvent, RunId } from '@rrharvey/whorl/events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
-import type { RunOutcome } from '@rrharvey/whorl/eval'
+import type { DurableEvent, RunId } from '@rharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
+import type { RunOutcome } from '@rharvey/whorl/eval'
 import {
   priceHostRecord,
   priceUsage,
@@ -34,8 +34,8 @@ import {
   type ModelCallMetrics,
   type ModelPrice,
   type PriceSheet,
-} from '@rrharvey/whorl/metrics'
-import { totalUp, type TokenSums } from '@rrharvey/whorl/metrics/advanced'
+} from '@rharvey/whorl/metrics'
+import { totalUp, type TokenSums } from '@rharvey/whorl/metrics/advanced'
 import {
   CONTEXT_ASSEMBLED,
   CONTEXT_COMPACTED,
@@ -57,7 +57,7 @@ import {
   TOOL_CALL_STARTED,
   type NormalizedUsage,
   type StopReason,
-} from '@rrharvey/whorl/run'
+} from '@rharvey/whorl/run'
 import { metricsOf, type ReadStream } from './cost.js'
 import { runsBeneath } from './host-records.js'
 import { inStartOrder, listRuns, type RunListing } from './runs.js'

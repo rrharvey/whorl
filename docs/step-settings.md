@@ -25,7 +25,7 @@ one that went out, even when the function would answer differently today.
 The support agent from above, as a function:
 
 ```ts
-import type { StepSettingsFunction } from '@rrharvey/whorl/run'
+import type { StepSettingsFunction } from '@rharvey/whorl/run'
 
 const supportSteps: StepSettingsFunction = ({ stepIndex }) =>
   stepIndex === 0
@@ -145,4 +145,4 @@ agent definition.
 
 ## Open issues
 
-- [#191](https://github.com/rrharvey/whorl/issues/191): keep every thinking block a response returns, in order.
+- [#92](https://github.com/rrharvey/whorl/issues/92): keep every thinking block a response returns, in order.

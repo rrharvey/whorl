@@ -1,4 +1,4 @@
-# `@rrharvey/whorl/slots`
+# `@rharvey/whorl/slots`
 
 A slot is a named piece of state — an open file, a user preference, a list of search results
 — that the model sees alongside the message transcript, not as part of it. Where the

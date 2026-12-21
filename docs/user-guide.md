@@ -6,9 +6,8 @@ This guide takes you from an empty folder to an agent you can chat with. Then it
 four things you are most likely to add, in the order you will probably need them. It is
 written against Whorl 0.1.0.
 
-You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
-its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
-pnpm where to download the Whorl packages. Whorl supplies everything else, including the
+You write two files. `src/agent.ts` describes the agent: its model, its system prompt and
+its tools. `whorl.config.ts` says how to run that agent on your machine. Whorl supplies everything else, including the
 database, a web page you chat through, and a record of every [turn](./glossary.md#turn).
 
 Once the agent runs, you can add:
@@ -30,11 +29,10 @@ Whorl word, such as turn, step, slot and hook.
 
 ## What you write
 
-| File              | What it holds                                                       |
-| ----------------- | ------------------------------------------------------------------- |
-| `src/agent.ts`    | The agent itself: model, prompt, tools. No database or server.      |
-| `whorl.config.ts` | How to run the agent on your machine: the agent plus a model API.   |
-| `.npmrc`          | One line that tells pnpm to fetch `@rrharvey` packages from GitHub. |
+| File              | What it holds                                                     |
+| ----------------- | ----------------------------------------------------------------- |
+| `src/agent.ts`    | The agent itself: model, prompt, tools. No database or server.    |
+| `whorl.config.ts` | How to run the agent on your machine: the agent plus a model API. |
 
 The agent is kept apart from how it runs for a reason. The development web page, a
 production server and an eval all load the same `src/agent.ts`, so all three test the
@@ -45,8 +43,8 @@ same agent.
 You need Node.js 24 or later, pnpm and an Anthropic API key. Install the packages from npm:
 
 ```sh
-pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
-pnpm add -D @rrharvey/whorl-devtools
+pnpm add @rharvey/whorl @rharvey/whorl-anthropic
+pnpm add -D @rharvey/whorl-devtools
 ```
 
 `whorl` also exports the types a [hook](./glossary.md#hook), a [guardrail](./glossary.md#guardrail) or a slot needs, and the
@@ -56,7 +54,7 @@ pnpm add -D @rrharvey/whorl-devtools
 
 ```ts
 // src/agent.ts
-import { defineAgent } from '@rrharvey/whorl'
+import { defineAgent } from '@rharvey/whorl'
 
 export const agent = defineAgent({
   model: 'claude-sonnet-5',
@@ -85,8 +83,8 @@ agent. `agentServeConfig` turns your agent into the config that `whorl-dev` read
 
 ```ts
 // whorl.config.ts
-import { agentServeConfig } from '@rrharvey/whorl'
-import { anthropicProvider } from '@rrharvey/whorl-anthropic'
+import { agentServeConfig } from '@rharvey/whorl'
+import { anthropicProvider } from '@rharvey/whorl-anthropic'
 import { agent } from './src/agent.ts'
 
 export default agentServeConfig(agent, {
@@ -141,7 +139,7 @@ Read next: [`devtools.md`](./devtools.md) and
 A tool is a function the model can ask to call.
 
 ```ts
-import { tool } from '@rrharvey/whorl'
+import { tool } from '@rharvey/whorl'
 
 const currentTime = tool({
   name: 'current_time',
@@ -196,12 +194,12 @@ a slot with `ctx.propose`. A tool can also write to a slot through its result, a
 This example loads the user's settings into a slot once per turn:
 
 <!-- docs-check setup
-import type { ConversationScope } from '@rrharvey/whorl/log'
+import type { ConversationScope } from '@rharvey/whorl/log'
 declare function loadSettings(scope: ConversationScope): Promise<{ units: string }>
 -->
 
 ```ts
-import { inlineText, type ProposalHook, type SlotDeclaration } from '@rrharvey/whorl'
+import { inlineText, type ProposalHook, type SlotDeclaration } from '@rharvey/whorl'
 
 const settingsSlot: SlotDeclaration = {
   name: 'settings',
@@ -290,7 +288,7 @@ before Whorl saves it to the conversation. It can let the reply through, swap it
 you wrote, remove parts of it, or ask the model to write it again.
 
 ```ts
-import type { Guardrail } from '@rrharvey/whorl'
+import type { Guardrail } from '@rharvey/whorl'
 
 const noLinks: Guardrail = {
   id: 'no-links',

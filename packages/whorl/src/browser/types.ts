@@ -1,7 +1,7 @@
 /**
- * The wire contract for `@rrharvey/whorl/http`'s five routes, hand-written.
+ * The wire contract for `@rharvey/whorl/http`'s five routes, hand-written.
  *
- * `@rrharvey/whorl/http` exports only `createHttpHost` and its options — no
+ * `@rharvey/whorl/http` exports only `createHttpHost` and its options — no
  * request/response shape is public from that package, so this file is this
  * package's own copy of the contract, kept close to `host.ts`'s route bodies.
  */

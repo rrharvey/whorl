@@ -15,7 +15,7 @@ The scripted model saves each message as a note and repeats what the tool answer
 | `src/server.ts`      | `createHttpHost` under `/whorl`, the projections, and the page's static files |
 | `src/main.ts`        | Reads the environment, including the secret hash key, and starts the server   |
 | `src/setup.ts`       | Writes `.env` with a development key on the first run                         |
-| `src/page/app.ts`    | The page: `createConversationClient` from `@rrharvey/whorl/browser`           |
+| `src/page/app.ts`    | The page: `createConversationClient` from `@rharvey/whorl/browser`            |
 | `public/index.html`  | The page's markup and the import map that finds the browser entry             |
 | `src/server.test.ts` | Starts the server and sends a message through the browser client              |
 
@@ -25,7 +25,7 @@ From the repository root:
 
 ```sh
 pnpm install && pnpm build
-pnpm --filter @rrharvey/whorl-example-web-host start
+pnpm --filter @rharvey/whorl-example-web-host start
 ```
 
 Open `http://localhost:3000` and send a message. The address gets a conversation id after
@@ -42,7 +42,7 @@ and `PORT` to listen somewhere else.
   conversation from its first request and let go after ten quiet minutes. Their rows and
   checkpoints sit in the same database as the log, so the next follow resumes where the
   last one stopped.
-- **The browser entry with no bundler.** `@rrharvey/whorl/browser` loads no Node module,
+- **The browser entry with no bundler.** `@rharvey/whorl/browser` loads no Node module,
   so the server hands the page the package's built files and an import map names them.
 
 ## What a real deployment changes

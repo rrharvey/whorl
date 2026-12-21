@@ -9,9 +9,9 @@
  * scripted model answers, so the example runs with no key and no cost.
  */
 
-import { defineAgent, tool, type ModelProvider } from '@rrharvey/whorl'
-import { anthropicProvider } from '@rrharvey/whorl-anthropic'
-import { scriptedModel } from '@rrharvey/whorl/testing'
+import { defineAgent, tool, type ModelProvider } from '@rharvey/whorl'
+import { anthropicProvider } from '@rharvey/whorl-anthropic'
+import { scriptedModel } from '@rharvey/whorl/testing'
 
 /**
  * REPLACE: a real deployment keeps notes in its own database. This map lives

@@ -53,10 +53,10 @@ const runDist = join(here, '..', '..', 'dist', 'run', 'index.js')
  * anyway, which is a fair thing for this test to be proving.
  */
 const CHILD = `
-import { openConversation } from '@rrharvey/whorl/conversation'
-import { inlineText, runTurn } from '@rrharvey/whorl/run'
-import { toolRegistry } from '@rrharvey/whorl/tools'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { openConversation } from '@rharvey/whorl/conversation'
+import { inlineText, runTurn } from '@rharvey/whorl/run'
+import { toolRegistry } from '@rharvey/whorl/tools'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 
 const [path, effectful, honors] = process.argv.slice(2)
 const scope = ${JSON.stringify(SCOPE)}
@@ -163,7 +163,7 @@ describe('a process killed between a tool’s intent and its outcome', () => {
     const path = join(directory, 'whorl.db')
     // The script lives inside the package, not in the temp directory. Node
     // resolves a bare specifier from the importing file's location, so a child
-    // in /tmp would never find `@rrharvey/whorl/run`. Package root rather than
+    // in /tmp would never find `@rharvey/whorl/run`. Package root rather than
     // `src`, so `tsc --build` never sees it.
     const script = join(here, '..', '..', `.tool-crash-child-${process.pid}.mjs`)
     writeFileSync(script, CHILD)

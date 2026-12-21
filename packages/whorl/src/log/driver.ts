@@ -8,7 +8,7 @@
  * there is to get wrong.
  *
  * A conformance test kit checks that a driver implementation follows all these
- * rules correctly, and `@rrharvey/whorl-testing` holds it.
+ * rules correctly, and `@rharvey/whorl-testing` holds it.
  */
 
 import type { ContentHash, ConversationId, PrincipalId, TenantId } from '../events/index.js'

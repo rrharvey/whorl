@@ -6,7 +6,7 @@
  * produces before it runs tests.
  */
 
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 
 export default function open(path: string): SqliteDriver {
   return new SqliteDriver({ path })

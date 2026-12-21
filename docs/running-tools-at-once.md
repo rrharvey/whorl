@@ -28,7 +28,7 @@ calls side by side. A replay runs every call alone.
 ## Declaring one
 
 <!-- docs-check setup
-import { defineAgent, tool } from '@rrharvey/whorl'
+import { defineAgent, tool } from '@rharvey/whorl'
 declare function readForecast(city: unknown): Promise<string>
 -->
 

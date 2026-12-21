@@ -4,16 +4,16 @@
  * which model calls and tool calls they made, how long each took, what each
  * one's outcome was.
  *
- * `listRuns` is `@rrharvey/whorl/eval`'s `listRecordedRuns`, which already reads
+ * `listRuns` is `@rharvey/whorl/eval`'s `listRecordedRuns`, which already reads
  * exactly this — one record per run stream, the same walk fixture loading
  * makes. Nothing here duplicates that walk.
  */
 
-import type { DurableEvent, Initiator, RunId, ToolCallId } from '@rrharvey/whorl/events'
-import type { Actor } from '@rrharvey/whorl/events/advanced'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
-import { type RecordedRun, type RunOutcome } from '@rrharvey/whorl/eval'
-import { listRecordedRuns } from '@rrharvey/whorl/eval/advanced'
+import type { DurableEvent, Initiator, RunId, ToolCallId } from '@rharvey/whorl/events'
+import type { Actor } from '@rharvey/whorl/events/advanced'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
+import { type RecordedRun, type RunOutcome } from '@rharvey/whorl/eval'
+import { listRecordedRuns } from '@rharvey/whorl/eval/advanced'
 import {
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -35,7 +35,7 @@ import {
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
   type ToolCallRequestedPayload,
-} from '@rrharvey/whorl/run'
+} from '@rharvey/whorl/run'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
 /**
@@ -335,7 +335,7 @@ function outcomeOfTrace(events: readonly { readonly type: string }[]): RunOutcom
 }
 
 // Re-exported so a caller filtering `TraceEntry.type` does not have to reach
-// into `@rrharvey/whorl/run` to know what a step or run boundary is called.
+// into `@rharvey/whorl/run` to know what a step or run boundary is called.
 export {
   RUN_CANCELLED,
   RUN_COMPLETED,

@@ -1,5 +1,5 @@
 {
-  // The browser page. It imports `@rrharvey/whorl/browser`, and the server
+  // The browser page. It imports `@rharvey/whorl/browser`, and the server
   // maps that name to the package's built files with an import map, so the
   // page loads with no bundler.
   "extends": "../../tsconfig.base.json",

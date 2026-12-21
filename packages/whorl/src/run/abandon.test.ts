@@ -59,9 +59,9 @@ const runDist = join(here, '..', '..', 'dist', 'run', 'index.js')
 
 /** Plain JavaScript importing built packages, for the reason `crash.test.ts` gives. */
 const CHILD = `
-import { openConversation } from '@rrharvey/whorl/conversation'
-import { inlineText, runTurn } from '@rrharvey/whorl/run'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { openConversation } from '@rharvey/whorl/conversation'
+import { inlineText, runTurn } from '@rharvey/whorl/run'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 
 const [path] = process.argv.slice(2)
 const scope = ${JSON.stringify(SCOPE)}

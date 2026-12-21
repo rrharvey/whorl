@@ -114,7 +114,7 @@ class FakeDriver implements StorageDriver {
   }
   destroyConversation(): Promise<void> {
     // These tests are about the hub's read loop. Destruction is qualified by
-    // `@rrharvey/whorl-testing`.
+    // `@rharvey/whorl-testing`.
     return Promise.resolve()
   }
 

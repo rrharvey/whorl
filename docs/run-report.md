@@ -182,8 +182,8 @@ says so.
 
 ## Open issues
 
-- Time for each [hook](./glossary.md#hook) and [resolver](./glossary.md#resolver) ([#162](https://github.com/rrharvey/whorl/issues/162))
-- A run id for [slot](./glossary.md#slot) resolvers ([#163](https://github.com/rrharvey/whorl/issues/163))
-- Time to first token of the last attempt ([#164](https://github.com/rrharvey/whorl/issues/164))
-- The tool call that started a run beneath ([#165](https://github.com/rrharvey/whorl/issues/165))
-- Two runs side by side ([#166](https://github.com/rrharvey/whorl/issues/166))
+- Time for each [hook](./glossary.md#hook) and [resolver](./glossary.md#resolver) ([#83](https://github.com/rrharvey/whorl/issues/83))
+- A run id for [slot](./glossary.md#slot) resolvers ([#84](https://github.com/rrharvey/whorl/issues/84))
+- Time to first token of the last attempt ([#85](https://github.com/rrharvey/whorl/issues/85))
+- The tool call that started a run beneath ([#86](https://github.com/rrharvey/whorl/issues/86))
+- Two runs side by side ([#87](https://github.com/rrharvey/whorl/issues/87))

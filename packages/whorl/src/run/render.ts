@@ -187,7 +187,7 @@ export interface Block {
  * `context.assembled` states when it records the tools. The rest never reaches
  * the provider — the effect flags on the declaration, and the matching fields
  * and miss policies in the opt-in eval spec beside it — so it belongs to
- * `@rrharvey/whorl/tools` and not here.
+ * `@rharvey/whorl/tools` and not here.
  *
  * @stable
  */

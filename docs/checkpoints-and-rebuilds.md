@@ -58,13 +58,13 @@ reader handles those events again. That is the duplicate every reader must survi
 A projection that stores its output in the same database as the log can write its rows
 and its checkpoint in one transaction, and then there is no gap.
 
-- **SQLite.** `@rrharvey/whorl/sqlite-stores` writes the checkpoint row itself through
+- **SQLite.** `@rharvey/whorl/sqlite-stores` writes the checkpoint row itself through
   the driver's connection, because `saveCheckpoint` opens its own transaction and SQLite
   refuses one inside another. It reads the driver's `PRAGMA user_version` and refuses a
   schema it was not checked against.
 - **Postgres.** The Postgres driver exports `saveCheckpointWith`, which writes the
   checkpoint through a connection the caller already holds inside its own transaction.
-  `@rrharvey/whorl-postgres/stores` uses it.
+  `@rharvey/whorl-postgres/stores` uses it.
 
 A projection that depends on the single transaction works only on these two drivers.
 
@@ -82,7 +82,7 @@ A projection that depends on the single transaction works only on these two driv
 A user sends a message, the write returns, and the next read has to show the message.
 `Projection.waitFor(stream, seq)` waits until the projection has read to that `seq`.
 Audit, metrics and scores all have it, because they share the projection code in
-`@rrharvey/whorl/log`. It throws `ProjectionStoppedError` when the projection stopped
+`@rharvey/whorl/log`. It throws `ProjectionStoppedError` when the projection stopped
 before reaching the position.
 
 ## Following and letting go of a conversation
@@ -106,10 +106,10 @@ conversations must follow one again before asking to destroy it.
 
 ## Measuring lag
 
-`readerLag` in `@rrharvey/whorl/log` reports a reader's position and how far it is from
+`readerLag` in `@rharvey/whorl/log` reports a reader's position and how far it is from
 the end of the stream. It reads the driver, never the reader, because a reader that
 stopped for good cannot answer for itself. `watchReaderLag` in
-`@rrharvey/whorl/diagnostics` checks every reader once a minute by default, and reports
+`@rharvey/whorl/diagnostics` checks every reader once a minute by default, and reports
 a fault for each one whose lag is above a threshold, 0 by default.
 
 Lag says whether a reader needs attention. It does not say whether an erasure is late. A
@@ -118,7 +118,7 @@ deletion deadline below answers the second question.
 
 ## The deletion gate
 
-`destroyMarkedConversation` in `@rrharvey/whorl/conversation` runs the gate. It reads
+`destroyMarkedConversation` in `@rharvey/whorl/conversation` runs the gate. It reads
 every reader's checkpoint on every stream under the conversation, and destroys the
 conversation only when the slowest reader has passed the end.
 

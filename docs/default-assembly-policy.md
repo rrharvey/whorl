@@ -30,7 +30,7 @@ record, and any change to any rule below bumps the version.
 ## Configuration
 
 Every field the [host](./glossary.md#host) can set, with its default, is in
-[`AssemblyConfig`](./reference/api/@rrharvey/whorl/run.md#assemblyconfig). An agent sets
+[`AssemblyConfig`](./reference/api/@rharvey/whorl/run.md#assemblyconfig). An agent sets
 most of them through `defineAgent`. The ones that shape the request most:
 
 | Field                        | Default        | What it does                                                  |
@@ -149,4 +149,4 @@ its input.
 
 ## Open issues
 
-- A budget that fits the model, headroom and an accurate estimator ([#220](https://github.com/rrharvey/whorl/issues/220))
+- A budget that fits the model, headroom and an accurate estimator ([#117](https://github.com/rrharvey/whorl/issues/117))

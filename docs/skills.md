@@ -258,7 +258,7 @@ mark when the dev tools were given the agent's tools.
 
 ## Open issues
 
-- [#194](https://github.com/rrharvey/whorl/issues/194): keep the cache when a skill turns
+- [#93](https://github.com/rrharvey/whorl/issues/93): keep the cache when a skill turns
   its tools on, where the provider allows it.
-- [#147](https://github.com/rrharvey/whorl/issues/147): read skills from Agent Skills
+- [#81](https://github.com/rrharvey/whorl/issues/81): read skills from Agent Skills
   folders.

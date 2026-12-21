@@ -91,7 +91,7 @@ jobs:
 
       # `pnpm build` compiles the TypeScript packages. The web UI is a Vite
       # bundle with its own build, and its ui/dist/ ships in whorl-devtools.
-      - run: pnpm --filter @rrharvey/whorl-devtools build:ui
+      - run: pnpm --filter @rharvey/whorl-devtools build:ui
 
       # pnpm publish rewrites workspace:^ and catalog: ranges to real
       # versions in each published package.json. It skips a package whose

@@ -3,7 +3,7 @@
  * alone, and check the rebuild's hash against the one that was recorded.
  *
  * This is `examples/chat`'s `/verify` command, generalized: parameterized on
- * the renderer instead of hardcoding `@rrharvey/whorl-anthropic`, because the
+ * the renderer instead of hardcoding `@rharvey/whorl-anthropic`, because the
  * dev tools import no provider package — and reading the
  * conversation tree straight off the log with `foldStream` rather than through
  * a live `ConversationWriter`, so a read-only inspection needs no secret hash
@@ -18,10 +18,10 @@
  * record.
  */
 
-import { pathTo } from '@rrharvey/whorl/conversation'
-import { foldStream } from '@rrharvey/whorl/conversation/advanced'
-import type { RunId } from '@rrharvey/whorl/events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+import { pathTo } from '@rharvey/whorl/conversation'
+import { foldStream } from '@rharvey/whorl/conversation/advanced'
+import type { RunId } from '@rharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import {
   CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
@@ -41,7 +41,7 @@ import {
   type Restated,
   type SamplingParams,
   type ToolChoice,
-} from '@rrharvey/whorl/run'
+} from '@rharvey/whorl/run'
 import {
   CHARS_4,
   keptNodes,
@@ -51,7 +51,7 @@ import {
   unknownPart,
   utf8Bytes,
   appendGuardrailNotes,
-} from '@rrharvey/whorl/run/advanced'
+} from '@rharvey/whorl/run/advanced'
 import { resolveRestated } from './restated.js'
 import { summarizeContent, type ContentSummary } from './shape.js'
 import { slotReader, type SlotReader, type SlotSource } from './slots.js'

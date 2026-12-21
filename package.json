@@ -15,7 +15,7 @@
     "build:force": "tsc --build --force",
     "watch": "tsc --build --watch",
     "clean": "tsc --build --clean && rm -rf packages/*/dist packages/*/*.tsbuildinfo examples/*/dist examples/*/*.tsbuildinfo coverage",
-    "chat": "pnpm --filter @rrharvey/whorl-example-chat run start",
+    "chat": "pnpm --filter @rharvey/whorl-example-chat run start",
     "typecheck": "pnpm --recursive --if-present run typecheck",
     "lint": "oxlint --ignore-pattern '.claude/worktrees/**' && oxfmt --check '!.claude/worktrees/**' && pnpm packages:check && pnpm docs:check && pnpm docs:api:check",
     "lint:types": "oxlint --type-aware --ignore-pattern '.claude/worktrees/**'",

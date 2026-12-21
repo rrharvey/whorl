@@ -1,9 +1,9 @@
-# @rrharvey/whorl-anthropic API
+# @rharvey/whorl-anthropic API
 
 Every export of this package, with its signature and the first sentence of its comment.
 `pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
 date. Do not edit it by hand.
-The [reference page](../../docs/reference/api/@rrharvey/whorl-anthropic.md) has the full comments.
+The [reference page](../../docs/reference/api/@rharvey/whorl-anthropic.md) has the full comments.
 
 Entries whose names end in `/advanced` hold the advanced exports, which may change in any
 minor release. Every other entry holds stable exports, which keep their shape until the next
@@ -16,9 +16,9 @@ major release.
 - const `DEFAULT_MODEL: "claude-sonnet-5"`: What the model is called when the caller does not say.
 - interface `MessagesClient`: The whole of the SDK this adapter uses.
 
-## @rrharvey/whorl-anthropic/advanced
+## @rharvey/whorl-anthropic/advanced
 
-Advanced. Imported from `@rrharvey/whorl-anthropic/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl-anthropic/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl-anthropic/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl-anthropic/advanced.md) has the full comments.
 
 - const `PROVIDER_ID: "anthropic"`: The provider id this package writes on every request and response it handles.
 - const `RENDERER_VERSION: "anthropic/messages@7"`: Lands on `context.assembled` as `rendererVersion`.

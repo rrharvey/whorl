@@ -33,7 +33,7 @@ declare function summarize(hits: string[]): string
 -->
 
 ```ts
-import { createHostRecorder, tool } from '@rrharvey/whorl'
+import { createHostRecorder, tool } from '@rharvey/whorl'
 
 const recorder = createHostRecorder()
 
@@ -136,13 +136,13 @@ reads the rows a `whorl-dev` session wrote.
 A host on Postgres opens the store itself and passes it in:
 
 <!-- docs-check setup
-import type { PostgresDriver } from '@rrharvey/whorl-postgres'
+import type { PostgresDriver } from '@rharvey/whorl-postgres'
 declare const driver: PostgresDriver
 -->
 
 ```ts
-import { createHostRecorder } from '@rrharvey/whorl/metrics'
-import { PostgresHostRecordStore } from '@rrharvey/whorl-postgres/stores'
+import { createHostRecorder } from '@rharvey/whorl/metrics'
+import { PostgresHostRecordStore } from '@rharvey/whorl-postgres/stores'
 
 const recorder = createHostRecorder({ store: await PostgresHostRecordStore.open(driver) })
 ```
@@ -188,9 +188,9 @@ conversation's streams and [blobs](./glossary.md#blob), then calls each eraser i
 given. Pass the recorder's `erase` as one:
 
 <!-- docs-check setup
-import { destroyMarkedConversation } from '@rrharvey/whorl/conversation'
-import type { HostRecorder } from '@rrharvey/whorl/metrics'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+import { destroyMarkedConversation } from '@rharvey/whorl/conversation'
+import type { HostRecorder } from '@rharvey/whorl/metrics'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 declare const driver: StorageDriver
 declare const recorder: HostRecorder
 declare const scope: ConversationScope
@@ -213,4 +213,4 @@ failed one left. `whorl-dev` passes the recorder's `erase` on its own.
 
 ## Open issues
 
-- A run id for [slot](./glossary.md#slot) [resolvers](./glossary.md#resolver) ([#163](https://github.com/rrharvey/whorl/issues/163))
+- A run id for [slot](./glossary.md#slot) [resolvers](./glossary.md#resolver) ([#84](https://github.com/rrharvey/whorl/issues/84))

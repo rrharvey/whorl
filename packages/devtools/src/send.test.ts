@@ -3,12 +3,12 @@
  * takes a conversation's writer.
  */
 
-import { openConversation } from '@rrharvey/whorl/conversation'
-import { conversationId, principalId, runId, tenantId, traceId } from '@rrharvey/whorl/events'
-import type { ConversationScope } from '@rrharvey/whorl/log'
-import { readStream } from '@rrharvey/whorl/run'
-import { openRun } from '@rrharvey/whorl/run/advanced'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { openConversation } from '@rharvey/whorl/conversation'
+import { conversationId, principalId, runId, tenantId, traceId } from '@rharvey/whorl/events'
+import type { ConversationScope } from '@rharvey/whorl/log'
+import { readStream } from '@rharvey/whorl/run'
+import { openRun } from '@rharvey/whorl/run/advanced'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ConversationWriters } from './send.js'
 

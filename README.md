@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@rrharvey/whorl"><img src="https://img.shields.io/npm/v/@rrharvey/whorl" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/@rharvey/whorl"><img src="https://img.shields.io/npm/v/@rharvey/whorl" alt="npm version"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
@@ -42,8 +42,8 @@ You need [Node.js](https://nodejs.org) 24 or later and an Anthropic API key in
 **1. Install the packages.**
 
 ```sh
-pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
-pnpm add -D @rrharvey/whorl-devtools
+pnpm add @rharvey/whorl @rharvey/whorl-anthropic
+pnpm add -D @rharvey/whorl-devtools
 ```
 
 **2. Describe your agent** in `whorl.config.ts`. Node runs the TypeScript as it is, with
@@ -51,8 +51,8 @@ no build step.
 
 ```ts
 // whorl.config.ts
-import { createAgent, tool } from '@rrharvey/whorl'
-import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+import { createAgent, tool } from '@rharvey/whorl'
+import { anthropicProvider, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
 
 const time = tool({
   name: 'current_time',
@@ -78,7 +78,7 @@ pnpm exec whorl-dev
 Open the address it prints, `http://127.0.0.1:4319` by default, and say hello. Each
 message, model call and tool call appears beside the chat as it happens.
 
-To use OpenAI, swap in `@rrharvey/whorl-openai` ([`docs/openai.md`](./docs/openai.md)).
+To use OpenAI, swap in `@rharvey/whorl-openai` ([`docs/openai.md`](./docs/openai.md)).
 
 ## Learn more
 
@@ -103,14 +103,14 @@ To use OpenAI, swap in `@rrharvey/whorl-openai` ([`docs/openai.md`](./docs/opena
 All six packages are released together under one version, so any set you install was
 built and tested together.
 
-| Package                                             | What it gives you                                                   |
-| --------------------------------------------------- | ------------------------------------------------------------------- |
-| [`@rrharvey/whorl`](./packages/whorl)               | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
-| [`@rrharvey/whorl-anthropic`](./packages/anthropic) | Claude models through the Anthropic SDK                             |
-| [`@rrharvey/whorl-openai`](./packages/openai)       | OpenAI models through the Responses API                             |
-| [`@rrharvey/whorl-postgres`](./packages/postgres)   | Storage on Postgres                                                 |
-| [`@rrharvey/whorl-devtools`](./packages/devtools)   | The `whorl-dev` command and its web UI                              |
-| [`@rrharvey/whorl-testing`](./packages/testing)     | Test kits for writing your own storage driver                       |
+| Package                                            | What it gives you                                                   |
+| -------------------------------------------------- | ------------------------------------------------------------------- |
+| [`@rharvey/whorl`](./packages/whorl)               | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
+| [`@rharvey/whorl-anthropic`](./packages/anthropic) | Claude models through the Anthropic SDK                             |
+| [`@rharvey/whorl-openai`](./packages/openai)       | OpenAI models through the Responses API                             |
+| [`@rharvey/whorl-postgres`](./packages/postgres)   | Storage on Postgres                                                 |
+| [`@rharvey/whorl-devtools`](./packages/devtools)   | The `whorl-dev` command and its web UI                              |
+| [`@rharvey/whorl-testing`](./packages/testing)     | Test kits for writing your own storage driver                       |
 
 ## Project status
 

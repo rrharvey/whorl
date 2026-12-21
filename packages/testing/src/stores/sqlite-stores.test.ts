@@ -1,7 +1,7 @@
 /**
  * The store kit, against the SQLite family.
  *
- * Every case lives in `@rrharvey/whorl-testing/stores`, which the Postgres
+ * Every case lives in `@rharvey/whorl-testing/stores`, which the Postgres
  * family runs too. This file only says how to make a fresh database file, how
  * to open each store over it, and how to reach the tables directly.
  *
@@ -13,7 +13,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { runStoreConformance } from './index.js'
 import { runHostRecordStoreConformance } from './host-records.js'
 import { afterAll } from 'vitest'
@@ -25,7 +25,7 @@ import {
   SqliteExperimentStore,
   SqliteHostRecordStore,
   SqliteMetricsStore,
-} from '@rrharvey/whorl/sqlite-stores'
+} from '@rharvey/whorl/sqlite-stores'
 
 /** A synchronous call as a promise, with a throw turned into a rejection. */
 function promised<TArgs extends unknown[], TResult>(
