@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 0.2.0.
+written against Whorl 0.4.0.
 
 You write two files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. Whorl supplies everything else, including the
