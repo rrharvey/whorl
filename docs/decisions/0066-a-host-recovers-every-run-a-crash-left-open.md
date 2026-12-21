@@ -1,7 +1,7 @@
 # 0066. A host recovers every run a crash left open, and ends it unless told to carry on
 
-**Status:** proposed. Written on 2026-12-21, for
-[#41](https://github.com/rrharvey/whorl/issues/41). Waiting for review before any code.
+**Status:** accepted. Recorded on 2026-12-21, for
+[#41](https://github.com/rrharvey/whorl/issues/41).
 
 ## Context
 
@@ -21,14 +21,15 @@ What decides the answer:
 
 ## Decision
 
-One host call, recoverRuns, replaces `recoverAbandonedRequests`. A host calls it for a
+One host call, `recoverRuns`, replaces `recoverAbandonedRequests`. A host calls it for a
 conversation before running a turn there, as now. It finds every run that never ended
 and is not paused, closes any open request as record 0041 does, then picks the run's fate.
 
 **By default it ends the run.** Each unfinished call gets `tool.call.failed` and a failed
 tool result in the conversation. For an `unknown-outcome` call the result tells the model
 the effect may have happened, so the next turn can check. Then `step.failed` and
-`run.failed`, with the code process-ended. Nothing runs again.
+`run.failed`, with the code `process-ended`, or `request-abandoned` when a request was
+open. Nothing runs again.
 
 **A host may ask it to carry on**, by passing the agent and an unknown-outcome handler:
 
@@ -37,13 +38,16 @@ the effect may have happened, so the next turn can check. Then `step.failed` and
   retry, or fails the call.
 - Calls the step asked for and never started then run, and the loop continues from the
   conversation head, the way a resumed pause does.
+- A step whose model answer never reached the conversation is failed, and a new step
+  asks again.
 - A run whose head is already a finished answer has nothing left to do, so it ends.
 
-Either way the run stream first gets a new durable event, run.recovered, listing each call
-and what recovery did with it, so the dev tools and metrics show where the gap was.
+Either way the run stream first gets a new durable event, `run.recovered`, listing each
+call and what recovery did with it, so the dev tools show where the gap was.
 
-Sub-runs, such as a compaction or a sub-agent, always end. Their parent's call is
-recovered by its own label, and carrying it on starts a fresh sub-run.
+Only the run the conversation's last status marker names as running is carried on.
+Sub-runs, such as a compaction or a sub-agent, and older runs always end. A sub-run's
+parent call is recovered by its own label, and carrying it on starts a fresh sub-run.
 
 ## Consequences
 

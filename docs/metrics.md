@@ -131,13 +131,18 @@ The dev tools' [run report](./glossary.md#run-report) adds the two kinds of spen
   writes `run.cancelled`.
 - **A request whose process died.** The loop writes `model.request.started` to disk before
   the request goes out, because the provider may bill it. When a host starts, it calls
-  `recoverAbandonedRequests` for a conversation before running a turn there. `whorl-dev`
-  does this the first time it opens each conversation. Each request still open in a run
-  that never ended gets `model.request.abandoned`, then `step.failed` and `run.failed`,
-  all with the code `request-abandoned`. Recovery takes over the run's stream, so if
-  another process was in fact still running that turn, its next write is rejected.
+  `recoverRuns` for a conversation before running a turn there. `whorl-dev` does this the
+  first time it opens each conversation. Each request still open in a run that never
+  ended gets `model.request.abandoned`. By default the step and the run then fail with
+  the code `request-abandoned`. A host that carries the run on gets a new step instead.
+  Recovery takes over the run's stream, so if another process was in fact still running
+  that turn, its next write is rejected.
   [Record 0041](./decisions/0041-the-host-closes-abandoned-requests.md) explains why no
-  timeout does this.
+  timeout does this, and
+  [`surviving-a-crash.md`](./surviving-a-crash.md#recovering-after-a-crash) covers the
+  rest of recovery.
+- **A run that died with no request open**, such as one stopped mid-tool, fails with the
+  code `process-ended` when recovery ends it.
 
 The projection turns an abandoned request into a model-call row with outcome `abandoned`
 and no latency. A host [estimator](./glossary.md#estimator) gets `outcome: 'abandoned'` and the request's
@@ -167,6 +172,5 @@ outcome, and `purpose` on a tool's own model request. The projection reads neith
 
 ## Open issues
 
-- Resuming or closing runs a crash left open ([#41](https://github.com/rrharvey/whorl/issues/41))
 - Experiment totals miss sub-run spend ([#47](https://github.com/rrharvey/whorl/issues/47))
 - Time to first token of the last attempt ([#85](https://github.com/rrharvey/whorl/issues/85))

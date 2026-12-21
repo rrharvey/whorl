@@ -25,6 +25,7 @@ interface Payloads {
   'run.failed': Run.Failure
   'run.cancelled': Run.RunCancelledPayload
   'run.paused': Run.RunPausedPayload
+  'run.recovered': Run.RunRecoveredPayload
   'run.status.changed': Run.RunStatusChangedPayload
   'step.started': Run.StepStartedPayload
   'step.completed': Run.StepStartedPayload
@@ -105,6 +106,7 @@ const PLACES: Places = {
     usage: AT.runFacts,
   },
   'run.paused': { head: AT.runFacts, stepIndex: AT.runFacts, waitingFor: AT.runFacts },
+  'run.recovered': { action: AT.events, stepIndex: AT.events, calls: AT.events },
   'run.status.changed': {
     runId: AT.runFacts,
     status: AT.runFacts,

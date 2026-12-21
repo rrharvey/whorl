@@ -31,13 +31,9 @@ import {
 } from '../log/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  abandonRequest,
-  findAbandonedRequests,
-  recoverAbandonedRequests,
-  REQUEST_ABANDONED,
-} from './abandon.js'
+import { REQUEST_ABANDONED } from './abandon.js'
 import { readStream } from './read.js'
+import { recoverRuns } from './recover.js'
 import { reconcile } from './resume.js'
 import { openRun, type RunWriter } from './writer.js'
 
@@ -145,9 +141,14 @@ describe('a process killed while a model request is in flight', () => {
       expect(before.at(-1)?.type).toBe('model.request.started')
       expect(reconcile(RUN, before).finished).toBe(false)
 
-      const found = await findAbandonedRequests({ driver, scope: SCOPE })
-      expect(found).toHaveLength(1)
-      expect(found[0]).toMatchObject({
+      // The restarted process holds the conversation's writer now.
+      const conversation = await openConversation(driver, SCOPE, {
+        secretHashKey: SECRET_HASH_KEY,
+      })
+      const recovered = await recoverRuns({ driver, conversation, context: CONTEXT })
+      expect(recovered).toHaveLength(1)
+      expect(recovered[0]).toMatchObject({ runId: RUN, action: 'ended', calls: [] })
+      expect(recovered[0]?.abandoned).toMatchObject({
         runId: RUN,
         stepIndex: 0,
         requestEventId: before.at(-1)?.id,
@@ -155,28 +156,26 @@ describe('a process killed while a model request is in flight', () => {
         model: 'fake-1',
       })
 
-      // The restarted process holds the conversation's writer now.
-      const conversation = await openConversation(driver, SCOPE, {
-        secretHashKey: SECRET_HASH_KEY,
-      })
-      const recovered = await recoverAbandonedRequests({ driver, conversation, context: CONTEXT })
-      expect(recovered.map((request) => request.runId)).toStrictEqual([RUN])
-
       const after = await readStream(driver, RUN_STREAM)
       expect(after.slice(before.length).map((event) => event.type)).toStrictEqual([
+        'run.recovered',
         'model.request.abandoned',
         'step.failed',
         'run.failed',
       ])
-      const abandoned = after[before.length]
-      expect(abandoned?.causedBy).toBe(before.at(-1)?.id)
+      const marker = after[before.length]
+      expect(marker?.causedBy).toBe(before.at(-1)?.id)
+      expect(marker?.payload).toStrictEqual({ action: 'ended', stepIndex: 0, calls: [] })
+      const abandoned = after[before.length + 1]
       expect(abandoned?.initiator).toBe('system')
       expect(abandoned?.payload).toMatchObject({ code: REQUEST_ABANDONED })
+      expect(after.at(-1)?.payload).toMatchObject({ code: REQUEST_ABANDONED })
       expect(reconcile(RUN, after).finished).toBe(true)
 
       // Once closed it is not found again, so a host may run recovery on every
       // start without writing anything twice.
-      expect(await findAbandonedRequests({ driver, scope: SCOPE })).toStrictEqual([])
+      expect(await recoverRuns({ driver, conversation, context: CONTEXT })).toStrictEqual([])
+      expect(await readStream(driver, RUN_STREAM)).toHaveLength(after.length)
       await conversation.close()
     } finally {
       await driver.close()
@@ -184,7 +183,7 @@ describe('a process killed while a model request is in flight', () => {
   })
 })
 
-describe('finding abandoned requests', () => {
+describe('recovering a run with a request left open', () => {
   let driver: StorageDriver
 
   beforeEach(() => {
@@ -220,7 +219,7 @@ describe('finding abandoned requests', () => {
     return openConversation(driver, SCOPE, { secretHashKey: SECRET_HASH_KEY })
   }
 
-  it('skips a run whose request was answered', async () => {
+  it('ends a run whose request was answered without calling it abandoned', async () => {
     await crashedRun((run) => {
       run.stage('run.started', { runKind: 'conversation' })
       run.stage('model.request.started', { providerId: 'fake', model: 'fake-1', renderedBytes: 9 })
@@ -230,7 +229,16 @@ describe('finding abandoned requests', () => {
         deltaCount: 1,
       })
     })
-    expect(await findAbandonedRequests({ driver, scope: SCOPE })).toStrictEqual([])
+    const [recovered] = await recoverRuns({
+      driver,
+      conversation: await restarted(),
+      context: CONTEXT,
+    })
+    expect(recovered).toMatchObject({ runId: RUN, action: 'ended' })
+    expect(recovered?.abandoned).toBeUndefined()
+    const events = await readStream(driver, RUN_STREAM)
+    expect(events.map((event) => event.type)).not.toContain('model.request.abandoned')
+    expect(events.at(-1)?.payload).toMatchObject({ code: 'process-ended' })
   })
 
   it('skips a run that ended, whatever it left open', async () => {
@@ -239,7 +247,9 @@ describe('finding abandoned requests', () => {
       run.stage('model.request.started', { providerId: 'fake', model: 'fake-1', renderedBytes: 9 })
       run.stage('run.failed', { code: 'something', message: 'it ended' })
     })
-    expect(await findAbandonedRequests({ driver, scope: SCOPE })).toStrictEqual([])
+    expect(
+      await recoverRuns({ driver, conversation: await restarted(), context: CONTEXT }),
+    ).toStrictEqual([])
   })
 
   it('finds a sub-run’s request and keeps its parent on what it writes', async () => {
@@ -257,14 +267,18 @@ describe('finding abandoned requests', () => {
       { parentRunId: parent },
     )
 
-    const [found] = await findAbandonedRequests({ driver, scope: SCOPE })
-    expect(found).toMatchObject({ runId: child.runId, parentRunId: parent, stepId: 'step_judge' })
-    if (found === undefined) throw new Error('nothing found')
+    const [found] = await recoverRuns({ driver, conversation: await restarted(), context: CONTEXT })
+    expect(found).toMatchObject({ runId: child.runId, parentRunId: parent, action: 'ended' })
+    expect(found?.abandoned).toMatchObject({ parentRunId: parent, stepId: 'step_judge' })
 
-    const conversation = await restarted()
-    await abandonRequest({ driver, conversation, abandoned: found, context: CONTEXT })
     const events = await readStream(driver, { scope: 'run', ...SCOPE, runId: child.runId })
-    expect(events.slice(-3).every((event) => event.parentRunId === parent)).toBe(true)
+    expect(events.slice(-4).map((event) => event.type)).toStrictEqual([
+      'run.recovered',
+      'model.request.abandoned',
+      'step.failed',
+      'run.failed',
+    ])
+    expect(events.slice(-4).every((event) => event.parentRunId === parent)).toBe(true)
     expect(events.at(-3)?.stepId).toBe('step_judge')
     expect(events.at(-2)?.stepId).toBe('step_judge')
     // A sub-run writes no conversation-stream marker. The run it belongs to is
@@ -281,7 +295,7 @@ describe('finding abandoned requests', () => {
       run.stage('model.request.started', { providerId: 'fake', model: 'fake-1', renderedBytes: 9 })
     })
 
-    await recoverAbandonedRequests({ driver, conversation: await restarted(), context: CONTEXT })
+    await recoverRuns({ driver, conversation: await restarted(), context: CONTEXT })
 
     // The stalled process wakes up with its answer, and its write is rejected.
     const late = stalled.stage('model.response.completed', {
@@ -297,7 +311,7 @@ describe('finding abandoned requests', () => {
       run.stage('run.started', { runKind: 'conversation' })
       run.stage('model.request.started', { providerId: 'fake', model: 'fake-1', renderedBytes: 9 })
     })
-    await recoverAbandonedRequests({ driver, conversation: await restarted(), context: CONTEXT })
+    await recoverRuns({ driver, conversation: await restarted(), context: CONTEXT })
     const markers = (await readStream(driver, { scope: 'conversation', ...SCOPE })).filter(
       (event) => event.type === 'run.status.changed',
     )

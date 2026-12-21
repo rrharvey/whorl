@@ -68,7 +68,12 @@ import type { ModelResponse } from './model.js'
 import { NO_TOOLS } from '../tools/execute.js'
 import { GUARDRAIL_FAILED, resolveGuardrails } from './guardrail.js'
 import { guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
-import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
+import {
+  resolveConfig,
+  type AssemblyPolicy,
+  type PolicyRecipe,
+  type PriorStatements,
+} from './policy.js'
 import { readStream } from './read.js'
 import type { ReplyOf, ReplySchema } from './reply.js'
 import { checkSkillTools, skillHeldTools } from './skills.js'
@@ -236,28 +241,18 @@ function earlierEnding(
 }
 
 /**
- * The paused step's model response, rebuilt from the log and the tree.
+ * The step's model response, rebuilt from the log and the tree.
  *
  * Only a run that ends here needs it, because `TurnSucceeded` hands back the
  * last response. The counts and the stop reason come off the step's
  * `model.response.completed`. The parts and the calls come off the assistant
- * node that asked for the suspended call, found by walking up from the paused
- * head.
+ * node that asked for the step's calls.
  */
-function pausedResponse(
+function stepResponse(
   events: readonly DurableEvent[],
   stepId: StepId | undefined,
-  nodes: ReadonlyMap<NodeId, MessageNode>,
-  from: NodeId,
-  toolCallId: ToolCallId,
+  node: MessageNode | undefined,
 ): ModelResponse {
-  let node = nodes.get(from)
-  while (
-    node !== undefined &&
-    !(node.role === 'assistant' && node.toolCalls?.some((call) => call.toolCallId === toolCallId))
-  ) {
-    node = node.parentNodeId === undefined ? undefined : nodes.get(node.parentNodeId)
-  }
   const recorded = events.find(
     (event) => event.type === MODEL_RESPONSE_COMPLETED && event.stepId === stepId,
   )
@@ -486,131 +481,225 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
       answer,
     })
     if ('status' in answered) return answered
-    let head = answered.head
-    let seq = answered.seq
+    const { head, seq } = answered
 
     // The calls the model asked for after the paused one, in the same step,
     // run now, the way they would have in a run that never paused. One of
-    // them may pause the run again.
-    const stepRefs: StageRefs =
-      state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }
-    const toolCalls = [...toolCallsFrom(events)]
-    let restEnding: TurnEnding | undefined
-    if (asked !== undefined && asked.rest.length > 0) {
-      const offered = offeredIn(events, state.pausedStepId, config.tools)
-      const held = skillHeldTools(
-        config.skills,
-        pathTo(request.conversation.tree, asked.node.parentNodeId),
-        skillLoadLimit(config.tools),
-      )
-      const rest = await runStepCalls(
-        run,
-        request,
-        registry,
-        asked.rest,
-        {
-          refs: stepRefs,
-          stepIndex: state.lastStepIndex,
-          now,
-          tools: config.tools,
-          ...(offered === undefined ? {} : { offered }),
-          ...(held.size === 0 ? {} : { held }),
-          conversation: request.conversation,
-          principal: request.context.principal,
-          host: request.hostContext,
-          ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
-          ...(request.signal === undefined ? {} : { signal: request.signal }),
-          endingChecked: checksEndings(guardrails),
-        },
-        { head, seq, toolCalls, concurrency: config.toolConcurrency },
-      )
-      if (!('settled' in rest)) return rest
-      head = rest.head
-      seq = rest.seq
-      restEnding = rest.ending
-    }
-
-    // A call earlier in the step offered first, so it wins, the same as it
-    // would have in a run that never suspended.
-    const ending =
-      earlierEnding(events, state.pausedStepId) ??
-      (answered.endTurn === undefined
-        ? undefined
-        : { toolCallId: request.toolCallId, text: answered.endTurn }) ??
-      restEnding
-    const retries = guardrailRetriesFrom(events)
-    const used = new Map(retries.used)
-    const notes = new Map(retries.notes.map((note) => [note.guardrailId, note]))
-    if (ending !== undefined) {
-      const response = pausedResponse(
-        events,
-        state.pausedStepId,
-        request.conversation.tree.nodes,
-        state.pausedHead,
-        request.toolCallId,
-      )
-      let checked: EndingOutcome
-      try {
-        checked = await checkEnding(
-          run,
-          guardrails,
-          ending,
-          response,
-          // The step's refs alone. The ending may be an earlier call's, so the
-          // event names its call in `fromToolCall`, not through these refs.
-          state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId },
-          {
-            scope: request.conversation.scope,
-            runId: run.runId,
-            host: request.hostContext,
-            // A log written before steps had ids names none. The check still
-            // runs, because the ending must not go out unchecked.
-            stepId: state.pausedStepId ?? toStepId('step_unknown'),
-            stepIndex: state.lastStepIndex,
-            path: currentPath(request.conversation.tree),
-          },
-          { used, stepLeft: state.lastStepIndex + 1 < config.maxSteps },
-          now,
-        )
-      } catch (error) {
-        if (!(error instanceof GuardrailThrew)) throw error
-        return await failRun(
-          run,
-          state.lastStepIndex,
-          GUARDRAIL_FAILED,
-          `the guardrail ${error.guardrailId} threw: ${errorMessage(error.cause)}`,
-          head,
-        )
-      }
-      if ('end' in checked) {
-        return await endTurn(run, state.lastStepIndex, refs, head, checked.end, response)
-      }
-      // The checks dropped the ending, so the model answers on the next step.
-      if (checked.retry !== undefined) {
-        const { guardrailId, note } = checked.retry
-        used.set(guardrailId, (used.get(guardrailId) ?? 0) + 1)
-        notes.set(guardrailId, { guardrailId, text: guardrailNoteText(guardrailId, note) })
-      }
-    }
-
-    run.stage(STEP_COMPLETED, { stepIndex: state.lastStepIndex }, refs)
-
-    // The loop parses the reply with the request's own schema, so the value
-    // has the type that schema gives it.
+    // them may pause the run again. The loop parses the reply with the
+    // request's own schema, so the value has the type that schema gives it.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-    return (await runSteps(run, request, config, policy, registry, now, {
-      stepIndex: state.lastStepIndex + 1,
-      prior: priorFrom(events),
-      head,
-      seq,
-      toolCalls,
-      guardrailRetries: used,
-      guardrailNotes: [...notes.values()],
-      replyRetries: replyRetriesFrom(events),
-    })) as TurnResult<ReplyOf<Schema>>
+    return (await finishStep(
+      run,
+      request,
+      { config, policy, registry, guardrails, now },
+      {
+        events,
+        stepId: state.pausedStepId,
+        stepIndex: state.lastStepIndex,
+        node: asked?.node,
+        rest: asked?.rest ?? [],
+        head,
+        seq,
+        refs,
+        ...(answered.endTurn === undefined
+          ? {}
+          : { ending: { toolCallId: request.toolCallId, text: answered.endTurn } }),
+      },
+    )) as TurnResult<ReplyOf<Schema>>
   } finally {
     await run.close()
   }
+}
+
+/**
+ * What a run holds part-way through a step, for {@link finishStep}.
+ *
+ * @internal
+ */
+export interface StepRemainder {
+  /** The run's own events, read off its stream. */
+  readonly events: readonly DurableEvent[]
+  readonly stepId: StepId | undefined
+  readonly stepIndex: number
+  /** The assistant node that asked for the step's calls, when it can be found. */
+  readonly node: MessageNode | undefined
+  /** The step's calls that still have to run, in the order the model asked. */
+  readonly rest: readonly ToolCall[]
+  readonly head: NodeId
+  readonly seq: number
+  /** The refs `step.completed` and the turn's ending carry. */
+  readonly refs: StageRefs
+  /** An answer to end the turn, offered by a call the caller already settled. */
+  readonly ending?: TurnEnding
+}
+
+/**
+ * The settings a run resolved before it took over its stream.
+ *
+ * @internal
+ */
+export interface StepSettings {
+  readonly config: ReturnType<typeof resolveConfig>
+  readonly policy: AssemblyPolicy
+  readonly registry: ToolRegistry
+  readonly guardrails: readonly Guardrail[]
+  readonly now: () => number
+}
+
+/**
+ * Finishes a step a run left part-way, then runs the steps after it.
+ *
+ * Runs the calls still owed, checks an answer offered to end the turn, writes
+ * `step.completed`, and hands over to the step loop. A resumed pause and a run
+ * that recovery carries on after a crash both end their step here, so the two
+ * cannot drift apart.
+ *
+ * @internal
+ */
+export async function finishStep(
+  run: RunWriter,
+  request: TurnRequest,
+  settings: StepSettings,
+  remainder: StepRemainder,
+): Promise<TurnResult> {
+  const { config, policy, registry, guardrails, now } = settings
+  const { events, stepId, stepIndex, node, refs } = remainder
+  let { head, seq } = remainder
+  const stepRefs: StageRefs = stepId === undefined ? {} : { stepId }
+  const toolCalls = [...toolCallsFrom(events)]
+  let restEnding: TurnEnding | undefined
+  if (remainder.rest.length > 0) {
+    const offered = offeredIn(events, stepId, config.tools)
+    const held = skillHeldTools(
+      config.skills,
+      pathTo(request.conversation.tree, node?.parentNodeId),
+      skillLoadLimit(config.tools),
+    )
+    const rest = await runStepCalls(
+      run,
+      request,
+      registry,
+      remainder.rest,
+      {
+        refs: stepRefs,
+        stepIndex,
+        now,
+        tools: config.tools,
+        ...(offered === undefined ? {} : { offered }),
+        ...(held.size === 0 ? {} : { held }),
+        conversation: request.conversation,
+        principal: request.context.principal,
+        host: request.hostContext,
+        ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
+        endingChecked: checksEndings(guardrails),
+      },
+      { head, seq, toolCalls, concurrency: config.toolConcurrency },
+    )
+    if (!('settled' in rest)) return rest
+    head = rest.head
+    seq = rest.seq
+    restEnding = rest.ending
+  }
+
+  // A call earlier in the step offered first, so it wins, the same as it
+  // would have in a run that never stopped.
+  const ending = earlierEnding(events, stepId) ?? remainder.ending ?? restEnding
+  const retries = guardrailRetriesFrom(events)
+  const used = new Map(retries.used)
+  const notes = new Map(retries.notes.map((note) => [note.guardrailId, note]))
+  if (ending !== undefined) {
+    const response = stepResponse(events, stepId, node)
+    let checked: EndingOutcome
+    try {
+      checked = await checkEnding(
+        run,
+        guardrails,
+        ending,
+        response,
+        // The step's refs alone. The ending may be an earlier call's, so the
+        // event names its call in `fromToolCall`, not through these refs.
+        stepRefs,
+        {
+          scope: request.conversation.scope,
+          runId: run.runId,
+          host: request.hostContext,
+          // A log written before steps had ids names none. The check still
+          // runs, because the ending must not go out unchecked.
+          stepId: stepId ?? toStepId('step_unknown'),
+          stepIndex,
+          path: currentPath(request.conversation.tree),
+        },
+        { used, stepLeft: stepIndex + 1 < config.maxSteps },
+        now,
+      )
+    } catch (error) {
+      if (!(error instanceof GuardrailThrew)) throw error
+      return await failRun(
+        run,
+        stepIndex,
+        GUARDRAIL_FAILED,
+        `the guardrail ${error.guardrailId} threw: ${errorMessage(error.cause)}`,
+        head,
+      )
+    }
+    if ('end' in checked) {
+      return await endTurn(run, stepIndex, refs, head, checked.end, response)
+    }
+    // The checks dropped the ending, so the model answers on the next step.
+    if (checked.retry !== undefined) {
+      const { guardrailId, note } = checked.retry
+      used.set(guardrailId, (used.get(guardrailId) ?? 0) + 1)
+      notes.set(guardrailId, { guardrailId, text: guardrailNoteText(guardrailId, note) })
+    }
+  }
+
+  run.stage(STEP_COMPLETED, { stepIndex }, refs)
+
+  return await runSteps(run, request, config, policy, registry, now, {
+    stepIndex: stepIndex + 1,
+    prior: priorFrom(events),
+    head,
+    seq,
+    toolCalls,
+    guardrailRetries: used,
+    guardrailNotes: [...notes.values()],
+    replyRetries: replyRetriesFrom(events),
+  })
+}
+
+/**
+ * Runs the steps after `stepIndex`, from what the run's log says about the
+ * steps before it: the statements already restated, the calls asked for, and
+ * the guardrail and reply retries used.
+ *
+ * Recovery uses it to carry on a run whose step never got a model answer.
+ *
+ * @internal
+ */
+export async function runNextSteps(
+  run: RunWriter,
+  request: TurnRequest,
+  settings: StepSettings,
+  from: {
+    readonly events: readonly DurableEvent[]
+    readonly stepIndex: number
+    readonly head: NodeId | undefined
+    readonly seq: number
+  },
+): Promise<TurnResult> {
+  const { config, policy, registry, now } = settings
+  const retries = guardrailRetriesFrom(from.events)
+  return await runSteps(run, request, config, policy, registry, now, {
+    stepIndex: from.stepIndex,
+    prior: priorFrom(from.events),
+    head: from.head,
+    seq: from.seq,
+    toolCalls: toolCallsFrom(from.events),
+    guardrailRetries: retries.used,
+    guardrailNotes: retries.notes,
+    replyRetries: replyRetriesFrom(from.events),
+  })
 }
 
 /** What `answerCall` needs beyond the request. */

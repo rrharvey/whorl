@@ -59,6 +59,32 @@ const rows = (type: string, payload: unknown): { label: string; value: string }[
   eventFacts(type, payload, nameNode).map(({ label, value }) => ({ label, value }))
 
 describe('eventFacts', () => {
+  it('says what recovery did with a run and with each unfinished call', () => {
+    const payload = {
+      action: 'ended',
+      stepIndex: 2,
+      calls: [
+        {
+          toolCallId: 'call_1',
+          name: 'send_note',
+          reconciliation: 'unknown-outcome',
+          action: 'failed',
+        },
+        { toolCallId: 'call_2', name: 'forecast', reconciliation: 're-execute', action: 'failed' },
+      ],
+    }
+    expect(describeEvent('run.recovered', payload)).toBe('ended · 2 unfinished calls')
+    expect(describeEvent('run.recovered', { action: 'carried-on', calls: [] })).toBe('carried-on')
+    expect(rows('run.recovered', payload)).toEqual([
+      { label: 'action', value: 'ended' },
+      { label: 'stepIndex', value: '2' },
+      {
+        label: 'calls',
+        value: 'send_note: unknown-outcome, failed · forecast: re-execute, failed',
+      },
+    ])
+  })
+
   it('names the calls a started call ran beside, and how many could run at once', () => {
     const payload = {
       name: 'forecast',

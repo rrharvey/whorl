@@ -71,6 +71,7 @@ import {
   RUN_EVENT_VERSIONS,
   RUN_FAILED,
   RUN_PAUSED,
+  RUN_RECOVERED,
   GUARDRAIL_EVALUATED,
   RUN_STARTED,
   STEP_COMPLETED,
@@ -120,6 +121,8 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   [RUN_FAILED]: 'system',
   [RUN_CANCELLED]: 'system',
   [RUN_PAUSED]: 'system',
+  // A later process wrote it, after the one running the turn ended.
+  [RUN_RECOVERED]: 'system',
   [STEP_STARTED]: 'system',
   [STEP_COMPLETED]: 'system',
   [STEP_FAILED]: 'system',

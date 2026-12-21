@@ -876,6 +876,343 @@ readonly role: BlockRole;
 
 ***
 
+### CarryOn
+
+**`Stable`**
+
+What recovery needs to carry a run on: everything a turn takes except what
+[RecoverRunsRequest](#recoverrunsrequest) already names, plus a handler for calls whose
+outcome is unknown.
+
+#### Extends
+
+- `Omit`\<[`TurnRequest`](#turnrequest), 
+  \| `"driver"`
+  \| `"conversation"`
+  \| `"context"`
+  \| `"notifier"`
+  \| `"runId"`
+  \| `"parentRunId"`
+  \| `"eval"`\>
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`adapter`](#adapter-3)
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The name of the agent this run is, written on `run.started`. A run for a
+conversation bound to another agent is refused before anything is
+written, with the code `other-agent`. A conversation with no binding takes
+any agent, because the host decides what an unbound conversation counts as.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`agent`](#agent-3)
+
+##### assembly
+
+```ts
+readonly assembly: AssemblyConfig;
+```
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`assembly`](#assembly-2)
+
+##### blobStatementsOver?
+
+```ts
+readonly blobStatementsOver?: number;
+```
+
+Write a restated field's full statement to the conversation's blob store
+when its recorded value is larger than this many bytes. Unset means never,
+which is what every run got before this existed. A request body a tool's
+model call sends follows the same cutoff.
+
+What it buys is repetition across runs. A pointer amortizes a big value
+within one run, and no further — its `seq` only means anything inside one
+stream — so a conversation of many short turns writes the whole system
+prompt once per turn. Past the cutoff it writes a hash and a uri instead,
+and the blob is stored once for the conversation however many runs name it.
+
+The cost is that reading such a record needs a second fetch, and that the
+blob lives as long as the conversation does. Below the cutoff nothing
+changes: the value stays in the event, where one read finds it.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`blobStatementsOver`](#blobstatementsover-2)
+
+##### fulfiller?
+
+```ts
+readonly fulfiller?: ToolFulfiller;
+```
+
+Answers every tool call in place of the registry, and is what makes this
+run a replay of a recorded one. Absent for every normal turn.
+
+A tool that changes the world cannot run while this is set: the line that
+calls a handler sits in a branch this one returns before.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`fulfiller`](#fulfiller-2)
+
+##### ~~guardrail?~~
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`guardrail`](#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`guardrails`](#guardrails-2)
+
+##### hooks?
+
+```ts
+readonly hooks?: ProposalHookRegistry;
+```
+
+Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`hooks`](#hooks-3)
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+A value from the host for this turn, such as a database handle or the
+signed-in user's record. Every tool handler, hook and guardrail receives
+it as `host`. Whorl never writes it to the log, so a resume must pass it
+again.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`hostContext`](#hostcontext-4)
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless [stepSettings](#stepsettings-3) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`model`](#model-9)
+
+##### now?
+
+```ts
+readonly now?: () => number;
+```
+
+Injectable so tests get deterministic timestamps. Defaults to `Date.now`.
+
+###### Returns
+
+`number`
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`now`](#now-3)
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`policy`](#policy-2)
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`renderer`](#renderer-4)
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`replyRetries`](#replyretries-2)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](#stepsettings-3) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`replySchema`](#replyschema-5)
+
+##### sampling
+
+```ts
+readonly sampling: SamplingParams;
+```
+
+The sampling every step uses, unless [stepSettings](#stepsettings-3) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`sampling`](#sampling-7)
+
+##### signal?
+
+```ts
+readonly signal?: AbortSignal;
+```
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`signal`](#signal-4)
+
+##### sink?
+
+```ts
+readonly sink?: TransientSink;
+```
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`sink`](#sink-3)
+
+##### slots?
+
+```ts
+readonly slots?: object;
+```
+
+The run's declared slots, if it has any, and the resolvers their `ref` members need.
+
+###### declarations
+
+```ts
+readonly declarations: readonly SlotDeclaration[];
+```
+
+###### resolvers?
+
+```ts
+readonly resolvers?: ResolverRegistry;
+```
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`slots`](#slots-7)
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, the sampling and the tool choice for one step. Asked once
+per step, after the hooks and before assembly. Absent means every step
+runs with `model` and `sampling` and says nothing about tool choice.
+
+`resumeTurn` asks the same function for the steps after a suspension, with
+a context rebuilt from the log, so a host passes the same function to both.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`stepSettings`](#stepsettings-3)
+
+##### tools?
+
+```ts
+readonly tools?: ToolRegistry;
+```
+
+The handlers behind the declarations.
+
+When `assembly.tools` is left out, the registry's declarations are what the
+request offers — which is the shape a host wants nine times in ten. Setting
+both is for a host that offers a tool it cannot run here, such as a
+client-side one.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`tools`](#tools-10)
+
+##### unknownOutcome?
+
+```ts
+readonly unknownOutcome?: UnknownOutcomeHandler;
+```
+
+Absent means each `unknown-outcome` call fails, as it would if the run ended.
+
+***
+
 ### CaseSourcedEval
 
 **`Stable`**
@@ -3301,19 +3638,120 @@ readonly sampling: SamplingParams;
 
 ***
 
-### RecoverRequest
+### RecoveredCall
 
 **`Stable`**
 
-Settings for `recoverAbandonedRequests`.
+One unfinished call in a `run.recovered` event.
 
 #### Properties
+
+##### action
+
+```ts
+readonly action: RecoveredCallAction;
+```
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+##### reconciliation
+
+```ts
+readonly reconciliation: "retry" | "unknown-outcome" | "re-execute";
+```
+
+What the call's recorded declaration says about running it again.
+
+##### toolCallId
+
+```ts
+readonly toolCallId: ToolCallId;
+```
+
+***
+
+### RecoveredRun
+
+**`Stable`**
+
+One run recovery found left open, and what it did.
+
+#### Properties
+
+##### abandoned?
+
+```ts
+readonly abandoned?: AbandonedRequest;
+```
+
+The request recovery closed, when one was still open.
+
+##### action
+
+```ts
+readonly action: "ended" | "carried-on";
+```
+
+##### calls
+
+```ts
+readonly calls: readonly RecoveredCall[];
+```
+
+Each call that had started and never finished, and what recovery did with it.
+
+##### parentRunId?
+
+```ts
+readonly parentRunId?: RunId;
+```
+
+Set when the run is a sub-run, such as a compaction or a tool's own model call.
+
+##### result?
+
+```ts
+readonly result?: TurnResult;
+```
+
+How the run ended after recovery carried it on.
+
+##### runId
+
+```ts
+readonly runId: RunId;
+```
+
+***
+
+### RecoverRunsRequest
+
+**`Stable`**
+
+Settings for `recoverRuns`.
+
+#### Properties
+
+##### carryOn?
+
+```ts
+readonly carryOn?: CarryOn;
+```
+
+Carry on the conversation's active run instead of ending it. Every other
+run, and every sub-run, is ended either way.
 
 ##### context
 
 ```ts
 readonly context: CommandContext;
 ```
+
+Who is recovering. Each run's events name the event they follow as their cause.
 
 ##### conversation
 
@@ -4130,7 +4568,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`adapter`](#adapter-2)
+[`TurnRequest`](#turnrequest).[`adapter`](#adapter-3)
 
 ##### agent?
 
@@ -4145,7 +4583,7 @@ any agent, because the host decides what an unbound conversation counts as.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`agent`](#agent-2)
+[`TurnRequest`](#turnrequest).[`agent`](#agent-3)
 
 ##### assembly
 
@@ -4155,7 +4593,7 @@ readonly assembly: AssemblyConfig;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`assembly`](#assembly-1)
+[`TurnRequest`](#turnrequest).[`assembly`](#assembly-2)
 
 ##### blobStatementsOver?
 
@@ -4180,7 +4618,7 @@ changes: the value stays in the event, where one read finds it.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`blobStatementsOver`](#blobstatementsover-1)
+[`TurnRequest`](#turnrequest).[`blobStatementsOver`](#blobstatementsover-2)
 
 ##### context
 
@@ -4214,7 +4652,7 @@ readonly decision?: ToolCallDecision;
 
 A person's answer, for a run that waits for approval of a call. A yes
 runs the call here, and a no hands the model an error result that says
-the call was declined. Give this or [result](#result), never both.
+the call was declined. Give this or [result](#result-1), never both.
 
 ##### driver
 
@@ -4240,7 +4678,7 @@ calls a handler sits in a branch this one returns before.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`fulfiller`](#fulfiller-1)
+[`TurnRequest`](#turnrequest).[`fulfiller`](#fulfiller-2)
 
 ##### ~~guardrail?~~
 
@@ -4254,7 +4692,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`guardrail`](#guardrail-2)
+[`TurnRequest`](#turnrequest).[`guardrail`](#guardrail-3)
 
 ##### guardrails?
 
@@ -4269,7 +4707,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`guardrails`](#guardrails-1)
+[`TurnRequest`](#turnrequest).[`guardrails`](#guardrails-2)
 
 ##### hooks?
 
@@ -4281,7 +4719,7 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`hooks`](#hooks-2)
+[`TurnRequest`](#turnrequest).[`hooks`](#hooks-3)
 
 ##### hostContext?
 
@@ -4296,7 +4734,7 @@ again.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`hostContext`](#hostcontext-3)
+[`TurnRequest`](#turnrequest).[`hostContext`](#hostcontext-4)
 
 ##### model
 
@@ -4304,11 +4742,11 @@ again.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](#stepsettings-2) picks another for that step.
+The model every step calls, unless [stepSettings](#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`model`](#model-8)
+[`TurnRequest`](#turnrequest).[`model`](#model-9)
 
 ##### notifier?
 
@@ -4336,7 +4774,7 @@ Injectable so tests get deterministic timestamps. Defaults to `Date.now`.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`now`](#now-2)
+[`TurnRequest`](#turnrequest).[`now`](#now-3)
 
 ##### parentRunId?
 
@@ -4348,7 +4786,7 @@ Set on a sub-agent run — a compaction's own summarization turn, from `compactR
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`parentRunId`](#parentrunid-3)
+[`TurnRequest`](#turnrequest).[`parentRunId`](#parentrunid-4)
 
 ##### policy?
 
@@ -4362,7 +4800,7 @@ will not match the recorded one.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`policy`](#policy-1)
+[`TurnRequest`](#turnrequest).[`policy`](#policy-2)
 
 ##### renderer
 
@@ -4372,7 +4810,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`renderer`](#renderer-3)
+[`TurnRequest`](#turnrequest).[`renderer`](#renderer-4)
 
 ##### replyRetries?
 
@@ -4387,7 +4825,7 @@ retried.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`replyRetries`](#replyretries-1)
+[`TurnRequest`](#turnrequest).[`replyRetries`](#replyretries-2)
 
 ##### replySchema?
 
@@ -4396,7 +4834,7 @@ readonly replySchema?: ReplySchema;
 ```
 
 The shape every step's reply must take, as JSON, unless
-[stepSettings](#stepsettings-2) sets another for a step. Each renderer sends it with
+[stepSettings](#stepsettings-3) sets another for a step. Each renderer sends it with
 its provider's own field, the step's text reaches clients whole once
 checked, and the parsed value comes back as `reply`. A reply that misses
 fails the turn with `reply-invalid`, or `reply-refused` when the model
@@ -4404,7 +4842,7 @@ refused. Absent means free text.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`replySchema`](#replyschema-4)
+[`TurnRequest`](#turnrequest).[`replySchema`](#replyschema-5)
 
 ##### result?
 
@@ -4434,11 +4872,11 @@ The run to resume.
 readonly sampling: SamplingParams;
 ```
 
-The sampling every step uses, unless [stepSettings](#stepsettings-2) picks another for that step.
+The sampling every step uses, unless [stepSettings](#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`sampling`](#sampling-6)
+[`TurnRequest`](#turnrequest).[`sampling`](#sampling-7)
 
 ##### signal?
 
@@ -4448,7 +4886,7 @@ readonly signal?: AbortSignal;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`signal`](#signal-3)
+[`TurnRequest`](#turnrequest).[`signal`](#signal-4)
 
 ##### sink?
 
@@ -4458,7 +4896,7 @@ readonly sink?: TransientSink;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`sink`](#sink-2)
+[`TurnRequest`](#turnrequest).[`sink`](#sink-3)
 
 ##### slots?
 
@@ -4482,7 +4920,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`slots`](#slots-6)
+[`TurnRequest`](#turnrequest).[`slots`](#slots-7)
 
 ##### stepSettings?
 
@@ -4499,7 +4937,7 @@ a context rebuilt from the log, so a host passes the same function to both.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`stepSettings`](#stepsettings-2)
+[`TurnRequest`](#turnrequest).[`stepSettings`](#stepsettings-3)
 
 ##### toolCallId
 
@@ -4524,7 +4962,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`tools`](#tools-9)
+[`TurnRequest`](#turnrequest).[`tools`](#tools-10)
 
 ***
 
@@ -4650,6 +5088,41 @@ What the run waits for. `result` is a client-side tool's answer, after a
 `tool.call.started`. `approval` is a person's decision on a call that has
 not started. Left out on a log written before approvals existed, which
 means `result`.
+
+***
+
+### RunRecoveredPayload
+
+**`Stable`**
+
+What a `run.recovered` event carries: a later process found the run left
+open by a process that ended, and either ended it or carried it on.
+
+#### Properties
+
+##### action
+
+```ts
+readonly action: "ended" | "carried-on";
+```
+
+`ended` when recovery closed the run, `carried-on` when it ran the rest of the turn.
+
+##### calls
+
+```ts
+readonly calls: readonly RecoveredCall[];
+```
+
+Each call that had started and never finished, in the order the log started them.
+
+##### stepIndex
+
+```ts
+readonly stepIndex: number;
+```
+
+The last step the log shows the run starting, or -1 for none.
 
 ***
 
@@ -6065,7 +6538,7 @@ again.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](#stepsettings-2) picks another for that step.
+The model every step calls, unless [stepSettings](#stepsettings-3) picks another for that step.
 
 ##### notifier?
 
@@ -6129,7 +6602,7 @@ readonly replySchema?: ReplySchema;
 ```
 
 The shape every step's reply must take, as JSON, unless
-[stepSettings](#stepsettings-2) sets another for a step. Each renderer sends it with
+[stepSettings](#stepsettings-3) sets another for a step. Each renderer sends it with
 its provider's own field, the step's text reaches clients whole once
 checked, and the parsed value comes back as `reply`. A reply that misses
 fails the turn with `reply-invalid`, or `reply-refused` when the model
@@ -6147,7 +6620,7 @@ readonly runId?: RunId;
 readonly sampling: SamplingParams;
 ```
 
-The sampling every step uses, unless [stepSettings](#stepsettings-2) picks another for that step.
+The sampling every step uses, unless [stepSettings](#stepsettings-3) picks another for that step.
 
 ##### signal?
 
@@ -6592,6 +7065,7 @@ type DurableRunEvent =
   | RunFailed
   | RunCancelled
   | RunPaused
+  | RunRecovered
   | StepStarted
   | StepCompleted
   | StepFailed
@@ -7143,6 +7617,22 @@ add them to an old event later.
 
 ***
 
+### RecoveredCallAction
+
+```ts
+type RecoveredCallAction = "failed" | "rerun" | "answered";
+```
+
+**`Stable`**
+
+What recovery did with one call a crash left unfinished.
+
+- `failed`: the call got a failed result, and nothing ran again.
+- `rerun`: the call ran again, under the idempotency key it had before.
+- `answered`: the host's handler supplied the result.
+
+***
+
 ### RenderedPart
 
 ```ts
@@ -7341,6 +7831,18 @@ The payload a given type carries, read straight off the event union.
 
 ***
 
+### RunRecovered
+
+```ts
+type RunRecovered = RunScopedEvent<typeof RUN_RECOVERED, RunRecoveredPayload>;
+```
+
+**`Stable`**
+
+The `run.recovered` event.
+
+***
+
 ### RunStarted
 
 ```ts
@@ -7508,7 +8010,7 @@ bug in the host and propagates.
 
 #### Returns
 
-[`StepSettings`](#stepsettings-1)
+[`StepSettings`](#stepsettings-2)
 
 ***
 
@@ -7787,6 +8289,62 @@ Switch on `status` to narrow it.
 
 `Reply` = `unknown`
 
+***
+
+### UnknownOutcomeAnswer
+
+```ts
+type UnknownOutcomeAnswer = 
+  | {
+  kind: "result";
+  result: Pick<ToolResult, "content" | "isError">;
+}
+  | {
+  kind: "retry";
+}
+  | {
+  kind: "fail";
+};
+```
+
+**`Stable`**
+
+What a host's handler decides for a call whose effect may already have
+happened.
+
+- `result`: the host found out what happened, and this is the call's result.
+- `retry`: run the call again, under the key it had before.
+- `fail`: give the call a failed result that says the outcome is not known.
+
+***
+
+### UnknownOutcomeHandler
+
+```ts
+type UnknownOutcomeHandler = (call, runId) => 
+  | UnknownOutcomeAnswer
+| Promise<UnknownOutcomeAnswer>;
+```
+
+**`Stable`**
+
+Asked once for each `unknown-outcome` call of a run recovery carries on.
+
+#### Parameters
+
+##### call
+
+[`DanglingCall`](#danglingcall)
+
+##### runId
+
+[`RunId`](events.md#runid)
+
+#### Returns
+
+  \| [`UnknownOutcomeAnswer`](#unknownoutcomeanswer)
+  \| `Promise`\<[`UnknownOutcomeAnswer`](#unknownoutcomeanswer)\>
+
 ## Variables
 
 ### CONTEXT\_ASSEMBLED
@@ -7983,6 +8541,19 @@ The `model.response.failed` event type.
 
 ***
 
+### PROCESS\_ENDED
+
+```ts
+const PROCESS_ENDED: "process-ended" = 'process-ended';
+```
+
+**`Stable`**
+
+The code a run carries when recovery ends it after its process ended, and
+the code each of its unfinished calls fails with.
+
+***
+
 ### RUN\_CANCELLED
 
 ```ts
@@ -8042,6 +8613,18 @@ const RUN_PAUSED: "run.paused" = 'run.paused';
 **`Stable`**
 
 The `run.paused` event type.
+
+***
+
+### RUN\_RECOVERED
+
+```ts
+const RUN_RECOVERED: "run.recovered" = 'run.recovered';
+```
+
+**`Stable`**
+
+The `run.recovered` event type.
 
 ***
 
@@ -8583,32 +9166,37 @@ readonly [`DurableEvent`](events.md#durableevent)[]
 
 ***
 
-### recoverAbandonedRequests()
+### recoverRuns()
 
 ```ts
-function recoverAbandonedRequests(request): Promise<readonly AbandonedRequest[]>;
+function recoverRuns(request): Promise<readonly RecoveredRun[]>;
 ```
 
 **`Stable`**
 
-Finds every abandoned request under the conversation and closes each one.
-Returns what it closed.
+Finds every run under the conversation that a crash left open, and ends it
+or carries it on. Returns what it did, one entry per run.
 
 Call it when a host starts, after opening the conversation's writer and
-before running a turn there. Calling it again closes nothing twice, because
-a closed request's run has ended and is not found again. Calling it while
-another process is still running a turn in the same conversation ends that
-turn, so a host that shares a conversation across processes must not.
+before running a turn there. A paused run is left alone, because its process
+finished with it on purpose and a sweep for expired pauses covers it.
+Calling it again changes nothing, because every run it touched has ended or
+is running in this call. Calling it while another process is still running a
+turn in the same conversation ends that turn, so a host that shares a
+conversation across processes must not.
+
+Reads every run stream under the conversation once, and the conversation's
+own stream once, so it belongs at start-up and not in a loop.
 
 #### Parameters
 
 ##### request
 
-[`RecoverRequest`](#recoverrequest)
+[`RecoverRunsRequest`](#recoverrunsrequest)
 
 #### Returns
 
-`Promise`\<readonly [`AbandonedRequest`](#abandonedrequest)[]\>
+`Promise`\<readonly [`RecoveredRun`](#recoveredrun)[]\>
 
 ***
 
@@ -8680,7 +9268,7 @@ approval takes a `decision`, and a yes runs the call before the run goes on.
 
 ##### Schema
 
-`Schema` *extends* [`ReplySchema`](#replyschema-5) \| `undefined` = `undefined`
+`Schema` *extends* [`ReplySchema`](#replyschema-6) \| `undefined` = `undefined`
 
 #### Parameters
 
@@ -8712,7 +9300,7 @@ cap is what makes it cost a few dollars rather than a few hundred.
 
 ##### Schema
 
-`Schema` *extends* [`ReplySchema`](#replyschema-5) \| `undefined` = `undefined`
+`Schema` *extends* [`ReplySchema`](#replyschema-6) \| `undefined` = `undefined`
 
 #### Parameters
 
