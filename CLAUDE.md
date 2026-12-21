@@ -89,11 +89,13 @@ never heard of the host that asked for it.
   names any that are missing.
 - **Publishing** goes to the public npm registry, through trusted publishing from the
   workflow. Every package under `packages/` is published, and `examples/*` and the root stay `"private": true`.
-  Merging a version bump to `main` runs `.github/workflows/publish-packages.yml`, which publishes
-  with `pnpm publish` so `workspace:^` and `catalog:` become real ranges, then pushes the
-  `v<version>` tag. Never run `npm publish`, never publish by hand, and never push a
-  release tag by hand. A new package's first release needs a token, because npm can only
-  trust the workflow for a package that exists. CONTRIBUTING.md's "Releasing" section has the steps.
+  Merging a version bump to `main` runs `.github/workflows/publish-packages.yml`, which packs
+  with `pnpm pack` so `workspace:^` and `catalog:` become real ranges, stages the tarballs on
+  npm from a job that installs nothing, then pushes the `v<version>` tag. A maintainer
+  approves the staged versions on npmjs.com with 2FA. No npm token exists. Never run
+  `npm publish`, never publish or approve by hand for someone, never push a release tag by
+  hand, and pin every action to a full commit SHA. CONTRIBUTING.md's "Releasing" section has
+  the steps, including a new package's first release.
 
 ## Writing style
 

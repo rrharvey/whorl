@@ -1,0 +1,11 @@
+# Proposes new commit SHAs for the actions the workflows pin. The cooldown waits three
+# days after an action's release, so a compromised release has time to be caught before
+# a pull request offers it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
