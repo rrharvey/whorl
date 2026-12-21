@@ -137,6 +137,26 @@ export interface AssemblyConfig {
    */
   readonly toolConcurrency?: number
   /**
+   * How long one turn may spend working, in milliseconds. Time the run spends
+   * paused, waiting for an approval or a client-side tool, does not count.
+   * When it runs out, the run fails with the code `turn-timeout`. Left out,
+   * a turn has no time limit.
+   */
+  readonly turnTimeoutMs?: number
+  /**
+   * How long one model request may take, in milliseconds, with the adapter's
+   * own retries inside it. When it runs out, the run fails with the code
+   * `model-call-timeout`. Left out, a model request has no time limit.
+   */
+  readonly modelCallTimeoutMs?: number
+  /**
+   * How long one tool call may take, in milliseconds, when its tool sets no
+   * `timeoutMs` of its own. When it runs out, the call fails with the code
+   * `tool-timeout`, and the model reads the failure and the run goes on.
+   * Left out, a call has no time limit.
+   */
+  readonly toolTimeoutMs?: number
+  /**
    * How long a suspended call may wait when its declaration does not say.
    *
    * The middle of the three layers in `@rharvey/whorl/tools`: a tool's own
@@ -210,6 +230,9 @@ export interface ResolvedConfig {
   readonly tools: readonly ToolDeclaration[]
   readonly maxSteps: number
   readonly toolConcurrency: number
+  readonly turnTimeoutMs: number | undefined
+  readonly modelCallTimeoutMs: number | undefined
+  readonly toolTimeoutMs: number | undefined
   readonly defaultSuspensionTimeoutMs: number | undefined
   readonly budgetLimit: number
   readonly headroom: number
@@ -231,6 +254,19 @@ export interface ResolvedConfig {
   readonly keepNewestResults: ReadonlyMap<string, number>
   /** Empty when the agent declares no skills. */
   readonly skills: readonly SkillCatalogEntry[]
+}
+
+/**
+ * Throws a `TypeError` for a time limit that is not a positive, finite number
+ * of milliseconds. `undefined` means no limit and passes.
+ *
+ * @internal
+ */
+export function checkTimeLimit(field: string, ms: number | undefined): void {
+  if (ms === undefined) return
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) {
+    throw new TypeError(`${field} must be a positive number of milliseconds, got ${String(ms)}`)
+  }
 }
 
 /**
@@ -268,6 +304,9 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
   if (!Number.isInteger(toolConcurrency) || toolConcurrency < 1) {
     throw new TypeError(`toolConcurrency must be a positive integer, got ${toolConcurrency}`)
   }
+  for (const field of ['turnTimeoutMs', 'modelCallTimeoutMs', 'toolTimeoutMs'] as const) {
+    checkTimeLimit(field, config[field])
+  }
   const tools = config.tools ?? []
   const names = new Set(tools.map((tool) => tool.name))
   if (names.size !== tools.length) {
@@ -291,6 +330,9 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
     tools,
     maxSteps,
     toolConcurrency,
+    turnTimeoutMs: config.turnTimeoutMs,
+    modelCallTimeoutMs: config.modelCallTimeoutMs,
+    toolTimeoutMs: config.toolTimeoutMs,
     defaultSuspensionTimeoutMs: config.defaultSuspensionTimeoutMs,
     budgetLimit: config.budgetLimit,
     headroom,

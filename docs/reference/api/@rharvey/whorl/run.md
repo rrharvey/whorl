@@ -568,6 +568,16 @@ readonly maxSteps?: number;
 
 How many steps one turn may take. Defaults to MAX\_STEPS.
 
+##### modelCallTimeoutMs?
+
+```ts
+readonly modelCallTimeoutMs?: number;
+```
+
+How long one model request may take, in milliseconds, with the adapter's
+own retries inside it. When it runs out, the run fails with the code
+`model-call-timeout`. Left out, a model request has no time limit.
+
 ##### placementPolicy?
 
 ```ts
@@ -644,6 +654,28 @@ Declared configuration rather than a per-call argument, because the schemas
 enter the payload and so are covered by `renderedHash` — which makes them
 the same kind of thing as the system prompt, not the same kind of thing as
 the user's message.
+
+##### toolTimeoutMs?
+
+```ts
+readonly toolTimeoutMs?: number;
+```
+
+How long one tool call may take, in milliseconds, when its tool sets no
+`timeoutMs` of its own. When it runs out, the call fails with the code
+`tool-timeout`, and the model reads the failure and the run goes on.
+Left out, a call has no time limit.
+
+##### turnTimeoutMs?
+
+```ts
+readonly turnTimeoutMs?: number;
+```
+
+How long one turn may spend working, in milliseconds. Time the run spends
+paused, waiting for an approval or a client-side tool, does not count.
+When it runs out, the run fails with the code `turn-timeout`. Left out,
+a turn has no time limit.
 
 ***
 
@@ -3833,6 +3865,12 @@ earlier results, because the results are already in the conversation.
 readonly maxSteps: number;
 ```
 
+##### modelCallTimeoutMs
+
+```ts
+readonly modelCallTimeoutMs: number | undefined;
+```
+
 ##### placementPolicy
 
 ```ts
@@ -3875,6 +3913,18 @@ readonly toolConcurrency: number;
 
 ```ts
 readonly tools: readonly ToolDeclaration[];
+```
+
+##### toolTimeoutMs
+
+```ts
+readonly toolTimeoutMs: number | undefined;
+```
+
+##### turnTimeoutMs
+
+```ts
+readonly turnTimeoutMs: number | undefined;
 ```
 
 ***

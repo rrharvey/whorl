@@ -163,6 +163,16 @@ import {
 import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
 import { applyToolSlotWrites } from './tool-slots.js'
+import {
+  exceededLimit,
+  limitSignal,
+  limitTurn,
+  MODEL_CALL_TIMEOUT,
+  raceLimit,
+  raceModelLimit,
+  TimeLimitExceeded,
+  TOOL_TIMEOUT,
+} from './time-limit.js'
 import { checkSkillTools, LOAD_SKILL_TOOL, skillHeldTools } from './skills.js'
 import {
   resolveStepSettings,
@@ -546,6 +556,11 @@ export async function runTurn<Schema extends ReplySchema | undefined = undefined
     ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
   })
 
+  // The turn's clock starts here, once the run exists, and stops when this
+  // call returns, including when the run pauses. A resume starts it again
+  // with the time this part used.
+  const turnLimit = limitTurn(request.signal, config.turnTimeoutMs, 0)
+  const limited = withSignal(request, turnLimit.signal)
   try {
     run.stage(RUN_STARTED, {
       runKind: request.eval === undefined ? 'conversation' : 'eval',
@@ -556,7 +571,7 @@ export async function runTurn<Schema extends ReplySchema | undefined = undefined
     // The loop parses the reply with the request's own schema, so the value
     // has the type that schema gives it.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-    return (await runSteps(run, request, config, policy, registry, now, {
+    return (await runSteps(run, limited, config, policy, registry, now, {
       stepIndex: 0,
       prior: {},
       head: undefined,
@@ -564,8 +579,22 @@ export async function runTurn<Schema extends ReplySchema | undefined = undefined
       toolCalls: [],
     })) as TurnResult<ReplyOf<Schema>>
   } finally {
+    turnLimit.stop()
     await run.close()
   }
+}
+
+/**
+ * The request with `signal` in place of its own, which the turn's time limit
+ * wraps. Left as it was when there is no signal at all.
+ *
+ * @internal
+ */
+export function withSignal<Request extends { readonly signal?: AbortSignal }>(
+  request: Request,
+  signal: AbortSignal | undefined,
+): Request {
+  return signal === undefined ? request : { ...request, signal }
 }
 
 /** Where a step loop begins — step 0 with nothing prior for `runTurn`, mid-run for `resumeTurn`. */
@@ -676,6 +705,11 @@ export async function runSteps(
   const replyRetries = request.replyRetries ?? 0
 
   for (;;) {
+    // A turn that ran out of time while its tools ran stops here, before
+    // another step starts, so it writes no step it never ran.
+    const outOfTime = exceededLimit(request.signal)
+    if (outOfTime !== undefined) return await fail(outOfTime.code, outOfTime.message, head, false)
+
     if (stepIndex >= config.maxSteps) {
       return await fail(
         'max-steps',
@@ -941,8 +975,17 @@ export async function runSteps(
     // The count rides on the closing event so a reader scanning for slow calls
     // sees it without pairing up the retried rows.
     let retries = 0
+    const callLimit = limitSignal(
+      request.signal,
+      config.modelCallTimeoutMs,
+      () =>
+        new TimeLimitExceeded(
+          MODEL_CALL_TIMEOUT,
+          `the model request ran past its limit of ${config.modelCallTimeoutMs} ms`,
+        ),
+    )
     try {
-      response = await request.adapter.send(rendered, {
+      const sent = request.adapter.send(rendered, {
         onDelta: (delta) => {
           // A checked step's text reaches the client whole, after the check,
           // or the client would read words the check may still take back.
@@ -967,10 +1010,29 @@ export async function runSteps(
             refs,
           )
         },
-        ...(request.signal === undefined ? {} : { signal: request.signal }),
+        ...(callLimit.signal === undefined ? {} : { signal: callLimit.signal }),
       })
-    } catch (error) {
-      if (!(error instanceof ModelStreamError)) throw error
+      const raced = await raceModelLimit(sent, callLimit.signal)
+      if ('exceeded' in raced) {
+        // The adapter kept going past the limit and past the grace after it,
+        // so whatever it streamed is lost to the record.
+        throw new ModelStreamError(
+          raced.exceeded.code,
+          raced.exceeded.message,
+          { parts: [], deltaCount: 0 },
+          { retriable: false },
+        )
+      }
+      response = raced.value
+    } catch (caught) {
+      if (!(caught instanceof ModelStreamError)) throw caught
+      // A limit that fired reaches the adapter as a plain abort, which it
+      // reports as `cancelled`. The limit's own code says why.
+      const limit = exceededLimit(callLimit.signal)
+      const error =
+        limit === undefined
+          ? caught
+          : new ModelStreamError(limit.code, limit.message, caught.partial, { retriable: false })
       // On a checked step the user read none of the text, and nothing checked
       // it. The log keeps it tagged `internal`, out of every client's reach,
       // and the conversation gets none of it.
@@ -1004,6 +1066,8 @@ export async function runSteps(
         if (appended.ok) head = appended.head
       }
       return await fail(error.code, error.message, head, error.retriable)
+    } finally {
+      callLimit.stop()
     }
 
     const calls = response.toolCalls ?? []
@@ -1158,6 +1222,7 @@ export async function runSteps(
       host: request.hostContext,
       ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
+      ...(config.toolTimeoutMs === undefined ? {} : { toolTimeoutMs: config.toolTimeoutMs }),
       endingChecked: checksEndings(guardrails),
     }
     const callsDone = await runStepCalls(run, request, registry, calls, callOptions, {
@@ -1805,6 +1870,8 @@ export interface CallOptions {
   /** Set on a replay. Answers the call itself, so no handler is reached and none is needed. */
   readonly fulfiller?: ToolFulfiller
   readonly signal?: AbortSignal
+  /** The agent's limit on one call, for a tool that sets no `timeoutMs` of its own. */
+  readonly toolTimeoutMs?: number
   /** A guardrail checks endings, so an ending's text goes on the event tagged `internal`. */
   readonly endingChecked: boolean
   /** The host's value for this turn, handed to the handler as `host`. */
@@ -2002,27 +2069,64 @@ async function executeCall(
   path?: readonly ToolPathMessage[],
 ): Promise<Executed> {
   const at = options.now()
+  const limitMs = handler.timeoutMs ?? options.toolTimeoutMs
+  const callLimit = limitSignal(
+    options.signal,
+    limitMs,
+    () =>
+      new TimeLimitExceeded(
+        TOOL_TIMEOUT,
+        `the call to ${call.name} ran past its limit of ${limitMs} ms`,
+      ),
+  )
   let outcome: Executed['outcome']
   try {
-    const result = await handler.run(resolved.args, {
-      toolCallId: call.toolCallId,
-      idempotencyKey: resolved.key,
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
-      ...whoseCall(runId, options, path),
-    })
-    outcome = { result }
+    // Started inside an async function, so a handler that throws before it
+    // returns a promise still lands in the catch below.
+    const running = (async () =>
+      await handler.run(resolved.args, {
+        toolCallId: call.toolCallId,
+        idempotencyKey: resolved.key,
+        ...(callLimit.signal === undefined ? {} : { signal: callLimit.signal }),
+        ...whoseCall(runId, options, path),
+      }))()
+    const raced = await raceLimit(running, callLimit.signal)
+    outcome =
+      'exceeded' in raced ? { failure: timedOut(handler, raced.exceeded) } : { result: raced.value }
   } catch (error) {
-    const code = error instanceof ToolError ? error.code : 'tool-failed'
-    const message = error instanceof Error ? error.message : String(error)
-    outcome = {
-      failure: {
-        code,
-        message,
-        ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
-      },
+    // A handler that honors its signal throws an abort error of its own when
+    // a limit fires. The limit's code says why, not the handler's error.
+    const limit = exceededLimit(callLimit.signal)
+    if (limit !== undefined) {
+      outcome = { failure: timedOut(handler, limit) }
+    } else {
+      const code = error instanceof ToolError ? error.code : 'tool-failed'
+      const message = error instanceof Error ? error.message : String(error)
+      outcome = {
+        failure: {
+          code,
+          message,
+          ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
+        },
+      }
     }
+  } finally {
+    callLimit.stop()
   }
   return { outcome, durationMs: options.now() - at }
+}
+
+/**
+ * The failure a call records when a time limit stopped it: the call's own
+ * limit or the turn's. An effectful call may have changed something before
+ * it was stopped, so its message tells the model to check before it calls
+ * again.
+ */
+function timedOut(handler: ToolHandler, limit: TimeLimitExceeded): Failure {
+  const message = handler.declaration.effectful
+    ? `${limit.message}. It may still have finished, so check before calling it again`
+    : limit.message
+  return { code: limit.code, message, retriable: false }
 }
 
 /**

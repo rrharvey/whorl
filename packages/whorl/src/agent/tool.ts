@@ -27,6 +27,7 @@ import {
   type ArgumentsOf,
   type ToolInputSchema,
 } from './schema.js'
+import { checkTimeLimit } from '../run/policy.js'
 
 /**
  * What `run` may answer with. A plain string is shorthand for `{ content: string }`.
@@ -68,6 +69,13 @@ interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
   readonly needsApproval?:
     | boolean
     | ((args: ArgumentsOf<Schema>, context: ToolContext<HostContext>) => boolean | Promise<boolean>)
+  /**
+   * How long one call may take, in milliseconds. Wins over the agent's
+   * `toolTimeoutMs`. When it runs out, the call's signal aborts and the call
+   * fails with the code `tool-timeout`, which the model reads like any other
+   * tool error.
+   */
+  readonly timeoutMs?: number
   /**
    * Runs the call. `context.host` is the value the host passed for this turn,
    * typed by the tool's `HostContext` parameter.
@@ -198,6 +206,9 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
       : asks
   const approval = needsApproval === undefined || needsApproval === false ? {} : { needsApproval }
 
+  checkTimeLimit(`${spec.name}: timeoutMs`, spec.timeoutMs)
+  const limit = spec.timeoutMs === undefined ? {} : { timeoutMs: spec.timeoutMs }
+
   const keep = {
     ...(spec.keepNewestResults === undefined ? {} : { keepNewestResults: spec.keepNewestResults }),
     // Written only when true, so a tool that never asked carries no field.
@@ -221,6 +232,7 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
       },
       run,
       ...approval,
+      ...limit,
       ...(spec.evalSpec === undefined ? {} : { evalSpec: spec.evalSpec }),
     }
   }
@@ -236,6 +248,7 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
     },
     run,
     ...approval,
+    ...limit,
     ...(spec.evalSpec === undefined ? {} : { evalSpec: spec.evalSpec }),
   }
 }
