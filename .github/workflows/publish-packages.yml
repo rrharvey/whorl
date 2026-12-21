@@ -1,7 +1,8 @@
 # Stages every package under packages/ on the public npm registry.
 #
-# Merging a version bump to main releases it. `pnpm packages:version` sets the
-# bump. The tag v<version> marks a finished release, so a push whose tag already
+# Merging a release PR to main releases it. Feature and fix PRs leave the version
+# alone; a release PR, opened when the maintainer decides to release, sets it with
+# `pnpm packages:version`. The tag v<version> marks a finished release, so a push whose tag already
 # exists stages nothing. That covers a package.json change with no bump. Running
 # the workflow by hand from the Actions tab does everything except the upload,
 # the tag and the release, as a dry run.
@@ -153,6 +154,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only the release notes and the script that reads them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts
+          sparse-checkout-cone-mode: false
+
       - run: >-
           gh api "repos/$GITHUB_REPOSITORY/git/refs"
           -f "ref=refs/tags/v${{ needs.version.outputs.version }}"
@@ -160,8 +170,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # The release lists the pull requests merged since the version before it,
-      # so a host can read what changed. --notes-start-tag names that version,
+      # The release opens with this version's notes from CHANGELOG.md, written
+      # by hand in the release PR, then lists the pull requests merged since the
+      # version before it. --notes-start-tag names that version,
       # because GitHub would otherwise start from the newest earlier release, and
       # versions tagged before this step have none.
       - name: Create the GitHub release
@@ -174,7 +185,8 @@ jobs:
               sed 's|^refs/tags/||' | grep -vx "$tag" || true
             echo "$tag"
           } | sort -V | grep -B1 -x "$tag" | head -1)
-          args=(--repo "$GITHUB_REPOSITORY" --title "$tag" --generate-notes --verify-tag)
+          node scripts/packages.mjs notes "${{ needs.version.outputs.version }}" > "$RUNNER_TEMP/notes.md"
+          args=(--repo "$GITHUB_REPOSITORY" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes --verify-tag)
           if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then args+=(--notes-start-tag "$previous"); fi
           gh release create "$tag" "${args[@]}"
         env:

@@ -16,4 +16,10 @@ and stale version text. It cannot tell you a sentence is now wrong, so read the 
 
 ## Version
 
-<!-- Merging a version bump publishes. Say which bump this PR carries, or why it has none. -->
+<!--
+Leave the version alone: feature and fix PRs never change it. Releases are batched into a
+release PR that only the maintainer opens, which also writes the notes in CHANGELOG.md.
+Label a change to the public surface `breaking`.
+-->
+
+- [ ] No version change (or this is the release PR)

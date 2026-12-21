@@ -84,8 +84,10 @@ pnpm clean          # remove build output
   enforces its mechanical rules.
 - **Record a choice.** A change that settles a design question adds a short record in
   [`docs/decisions/`](./docs/decisions/README.md).
-- **Say which version bump it carries.** Merging a version bump publishes every package,
-  so the pull request template asks for it.
+- **Leave the version alone.** A feature or fix PR never changes the version. Merged work
+  waits on `main` until the maintainer cuts a release, so releases come in batches, not one
+  per PR. Label a PR that changes the public surface `breaking`, so it leads the next
+  release's notes.
 
 ## Add a package
 
@@ -150,12 +152,22 @@ new number to that schema's migrations, and test it by opening a database the pr
 version wrote ([`docs/storage.md`](./docs/storage.md),
 [`docs/postgres.md`](./docs/postgres.md)).
 
-To release, set the version, commit it, and merge it to `main`:
+Releases are batched. Feature and fix PRs merge to `main` with no version change, and the
+maintainer decides when the work collected there is worth a release. Then one release PR
+sets the version and writes the release notes:
 
 ```sh
-pnpm packages:version 0.2.0
-git commit -am "Release 0.2.0"
+pnpm packages:version 0.3.0   # also adds an empty "## 0.3.0" section to CHANGELOG.md
+# write the notes under "## 0.3.0" in CHANGELOG.md
+git commit -am "Release 0.3.0"
 ```
+
+Pick the bump from the PRs merged since the last release: any `breaking` label means a minor
+bump while the version starts with 0. The notes are for a host deciding whether to upgrade:
+what they gain, and what they must change, breaking changes first. A few short paragraphs is
+plenty, because the GitHub release lists every pull request under them. The workflow refuses
+to stage a version whose section in [`CHANGELOG.md`](./CHANGELOG.md) is empty. Merge the
+release PR to `main`.
 
 The merge starts
 [`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
@@ -171,8 +183,8 @@ npmjs.com, check that the versions came from the expected commit, and approve th
 two-factor authentication. If something looks wrong, reject it and bump the version again,
 because a version number cannot be staged twice.
 
-GitHub writes the release notes from the titles of the pull requests merged since the
-previous version, so a good PR title is the changelog entry.
+The GitHub release opens with the version's notes from `CHANGELOG.md`, then lists the titles of
+the pull requests merged since the previous version, so a good PR title still matters.
 [`.github/release.yml`](./.github/release.yml) groups them by each PR's label: `breaking`
 for a change a host must react to, `enhancement`, `bug` and `documentation`. No commit
 convention is needed. Running the workflow by hand from the Actions tab does everything
