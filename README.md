@@ -2,10 +2,11 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.29.0.** The packages are published privately to GitHub Packages, and never to
-> the public npm registry. The design and its current state are written down in
-> [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
-> is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
+> **Status: Whorl 0.1.0.** The packages are published to the public npm registry. While the
+> version starts with 0, a minor release may change the public surface. The design and its
+> current state are written down in [`docs/`](./docs). Start with
+> [`docs/start-here.md`](./docs/start-here.md) for what whorl is, and
+> [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
 
 The core premise is that the event log is the source of truth, not a side effect of it.
 Conversation state, audit records, metrics, and the client stream are all projections of
@@ -104,43 +105,11 @@ place a real deployment must change.
 [`docs/start-here.md`](./docs/start-here.md#open-issues) links the open issues for what is
 not built yet.
 
-## Installing from GitHub Packages
+## Installing
 
-Every package under `packages/` is published to GitHub Packages, as `@rrharvey/whorl`
-or `@rrharvey/whorl-<name>`. The packages are private. They are linked to this repo and
-share its visibility, so only an account that can read the repo can install them. None of
-them is on the public npm registry.
-
-A project that installs whorl needs one line in an `.npmrc` beside its `package.json`. It
-sends every `@rrharvey` package to GitHub:
-
-```ini
-@rrharvey:registry=https://npm.pkg.github.com
-```
-
-The token goes in the user-level `~/.npmrc`, not the project's. pnpm doesn't expand
-environment variables in credentials from a project `.npmrc`, because that file is
-committed and a changed registry line could send the secret elsewhere. It ignores the line
-with a warning and the install fails with a 401. In `~/.npmrc` it does expand them, so the
-token itself stays in the environment:
-
-```ini
-//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
-```
-
-`NODE_AUTH_TOKEN` must hold a token that can read packages. On a laptop, either use a
-classic personal access token with the `read:packages` scope, or add the scope to the `gh`
-CLI's login with `gh auth refresh -h github.com -s read:packages` and run
-`NODE_AUTH_TOKEN=$(gh auth token) pnpm install`. The name `NODE_AUTH_TOKEN` keeps the
-token away from the `gh` CLI, which reads `GITHUB_TOKEN` and would sign in with it.
-
-In a GitHub Actions workflow of another repo, `actions/setup-node` with
-`registry-url: https://npm.pkg.github.com` and `scope: '@rrharvey'` writes the auth line
-into a user-level `.npmrc` it points pnpm at, so nothing else is needed. Set
-`NODE_AUTH_TOKEN` to the job's own `secrets.GITHUB_TOKEN`. That works once each package's
-settings grant the repo read access, and the job needs `permissions: packages: read`.
-
-Then install what the host uses, the same way as any other package:
+Every package under `packages/` is published to the public npm registry, as
+`@rrharvey/whorl` or `@rrharvey/whorl-<name>`, so no token or `.npmrc` is needed.
+Install what the host uses:
 
 ```sh
 pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
@@ -151,49 +120,70 @@ pnpm add -D @rrharvey/whorl-devtools
 
 ## Releasing
 
-All the packages share one version and are released together, so a host always installs
-a set that was built and tested together. The version follows semantic versioning. A
-major bump (1.0.0 to 2.0.0) marks a change a host must react to. A minor bump (1.0.0 to
-1.1.0) adds something a host may use. A patch bump fixes something. Until the public
-launch, a minor bump may also change the public surface, and such a PR carries the
-`breaking` label so the change leads its release notes. The whorl packages
-depend on each other with ranges like `^1.0.0`, which accept minor and patch releases. So
-a host never mixes two major versions. A change to the storage schema is always a major
-release, and it ships with a migration that runs when the database opens: bump the
-driver's or stores' schema version, add one step for the new number to that schema's
-migrations, and test it by opening a database the previous version wrote
-([`docs/storage.md`](./docs/storage.md), [`docs/postgres.md`](./docs/postgres.md)).
+All the packages share one version and are released together, so a host always installs a
+set that was built and tested together. The version follows semantic versioning. While it
+starts with 0, as in 0.4.0, the public surface is still settling: a minor bump (0.4.0 to
+0.5.0) may change it, and a patch bump adds or fixes something without breaking a host. A PR
+that changes the public surface carries the `breaking` label so the change leads its release
+notes. The whorl packages depend on each other with ranges like `^0.4.0`, which accept only
+patch releases of 0.4, so a host never mixes two minor versions. From 1.0.0 the usual rules
+apply: a major bump for a change a host must react to, a minor bump for something new, a
+patch bump for a fix. A change to the storage schema always ships with a migration that runs
+when the database opens: bump the driver's or stores' schema version, add one step for the
+new number to that schema's migrations, and test it by opening a database the previous
+version wrote ([`docs/storage.md`](./docs/storage.md),
+[`docs/postgres.md`](./docs/postgres.md)).
 
 To release, set the version, commit it, and merge it to `main`:
 
 ```sh
-pnpm packages:version 1.1.0
-git commit -am "Release 1.1.0"
+pnpm packages:version 0.2.0
+git commit -am "Release 0.2.0"
 ```
 
-The merge starts [`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
-does nothing if the tag `v1.1.0` already exists, so a `package.json` change with no bump
-publishes nothing. Otherwise it checks that every package carries the version, runs
-`pnpm check`, builds the web UI, and runs `pnpm publish` on every package with the job's
-own `GITHUB_TOKEN`. Then it pushes the tag `v1.1.0` on the commit it built. Nobody pushes
-the tag by hand, so the tag cannot land on the wrong commit. Last, it creates a GitHub
-release for the tag. GitHub writes the release notes from the titles of the pull requests
-merged since the previous version, so a good PR title is the changelog entry.
-[`.github/release.yml`](./.github/release.yml) groups them by each PR's label: `breaking`
-for a change a host must react to, `enhancement`, `bug` and `documentation`. No commit
-convention is needed. If a run
-fails, rerun it from the Actions tab. It publishes only what is missing.
+The merge starts
+[`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
+does nothing if the tag `v0.2.0` already exists, so a `package.json` change with no bump
+publishes nothing. Otherwise it checks that every package carries the version, runs `pnpm
+check`, builds the web UI, and runs `pnpm publish` on every package. npm trusts the workflow
+by name (trusted publishing), so the upload signs in with a short-lived token GitHub issues
+to that run, and npm shows which commit built each version. Then it pushes the tag `v0.2.0`
+on the commit it built. Nobody pushes the tag by hand, so the tag cannot land on the wrong
+commit. Last, it creates a GitHub release for the tag. GitHub writes the release notes from
+the titles of the pull requests merged since the previous version, so a good PR title is the
+changelog entry. [`.github/release.yml`](./.github/release.yml) groups them by each PR's
+label: `breaking` for a change a host must react to, `enhancement`, `bug` and
+`documentation`. No commit convention is needed. If a run fails, rerun it from the Actions
+tab. It publishes only what is missing.
 
 `pnpm publish` replaces each `workspace:^` and `catalog:` range with a real version in the
 published `package.json`, so a host installs plain version ranges. Running the workflow by
 hand from the Actions tab does everything except the upload.
 
-Three guards keep the packages off the public npm registry. Each package's
-`publishConfig.registry` names GitHub Packages, and pnpm publishes there even when the
-command line names another registry. Each package's `prepublishOnly` script refuses a
-publish that npm runs, because npm lets `--registry` win and would also publish the
-`workspace:^` ranges as written. `pnpm lint` fails if a package loses either setting, or
-if an example or the workspace root loses `"private": true`.
+Each package's `publishConfig` names the npm registry, so a machine whose `.npmrc` sends
+`@rrharvey` elsewhere still publishes to npm, and sets `access` to `public`, because npm
+makes a new scoped package private otherwise. Each package's `prepublishOnly` script
+refuses a publish that npm runs, because npm would publish the `workspace:^` ranges as
+written. `pnpm lint` fails if a package loses any of these
+settings, or if an example or the workspace root loses `"private": true`.
+
+### A package's first release
+
+npm can only trust the workflow for a package that already exists. So the first release of
+a new package signs in with a token instead:
+
+1. On npmjs.com, create a granular access token with read and write access to
+   `@rrharvey` packages and "Bypass two-factor authentication" ticked, since the workflow
+   cannot answer a 2FA prompt. Store it as the repo's `NPM_TOKEN` Actions secret.
+2. Merge the version bump. The workflow publishes with the token.
+3. Make each package trust the workflow. With npm 11.15 or later, run this for each new
+   package:
+
+   ```sh
+   npm trust github @rrharvey/whorl --repo rrharvey/whorl --file publish-packages.yml --allow-publish
+   ```
+
+4. Delete the `NPM_TOKEN` secret and revoke the token. Later releases need neither.
 
 ## Getting started
 
@@ -263,7 +253,7 @@ package.json          name "@rrharvey/whorl-<name>", "type": "module", the versi
                       files ["dist"],
                       repository { type git, url git+https://github.com/rrharvey/whorl.git,
                                    directory packages/<name> },
-                      publishConfig { registry https://npm.pkg.github.com },
+                      publishConfig { access public, registry https://registry.npmjs.org/ },
                       exports "." -> { types: ./dist/index.d.ts, default: ./dist/index.js },
                       scripts: build "tsc --build", typecheck "tsc --project tsconfig.test.json",
                                prepublishOnly "node ../../scripts/packages.mjs guard-publish"

@@ -1365,7 +1365,7 @@ readonly model?: string;
 ##### outcome
 
 ```ts
-readonly outcome: "failed" | "abandoned" | "completed";
+readonly outcome: "failed" | "completed" | "abandoned";
 ```
 
 `abandoned`: the process that sent the request died, and recovery closed it later.
@@ -1840,7 +1840,7 @@ readonly model?: string;
 ##### outcome
 
 ```ts
-readonly outcome: "failed" | "cancelled" | "completed";
+readonly outcome: "failed" | "completed" | "cancelled";
 ```
 
 ##### parentRunId?

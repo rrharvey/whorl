@@ -121,7 +121,7 @@ answer(
 ```
 
 Answers a call to a client-side tool and carries the paused run on. Call
-it when a reply's `result.ok` is `'suspended'`, with the `runId` and
+it when a reply's `result.status` is `'suspended'`, with the `runId` and
 `toolCallId` that result names.
 
 ###### Parameters

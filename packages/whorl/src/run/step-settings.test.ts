@@ -173,7 +173,7 @@ describe('a turn with no step settings', () => {
         ]),
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     const recorded = await recipes(store, result.runId)
     expect(recorded.map((recipe) => recipe.model)).toStrictEqual(['base-model', 'base-model'])
     for (const recipe of recorded) expect(recipe).not.toHaveProperty('toolChoice')
@@ -197,7 +197,7 @@ describe('a turn with step settings', () => {
         },
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     expect(seen.map((step) => [step.stepIndex, step.toolCalls])).toStrictEqual([
       [0, []],
@@ -257,7 +257,7 @@ describe('a turn with step settings', () => {
               },
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(systems).toStrictEqual(['Pick a tool.', 'Answer in one sentence.'])
 
     const recorded = await recipes(store, result.runId)
@@ -281,7 +281,7 @@ describe('a turn with step settings', () => {
         stepSettings: () => ({ toolChoice: { kind: 'tool', name: 'clock' } }),
       }),
     )
-    expect(result).toMatchObject({ ok: false, code: 'tool-choice-not-offered' })
+    expect(result).toMatchObject({ status: 'failed', code: 'tool-choice-not-offered' })
     expect(adapter.sent).toHaveLength(0)
   })
 
@@ -290,7 +290,7 @@ describe('a turn with step settings', () => {
     const result = await runTurn(
       request(store, conversation, { stepSettings: () => ({ toolChoice: { kind: 'any' } }) }),
     )
-    expect(result).toMatchObject({ ok: false, code: 'tool-choice-not-offered' })
+    expect(result).toMatchObject({ status: 'failed', code: 'tool-choice-not-offered' })
   })
 
   it('asks again after a suspension, with the step index and calls rebuilt from the log', async () => {
@@ -311,7 +311,7 @@ describe('a turn with step settings', () => {
         stepSettings,
       }),
     )
-    if (suspended.ok !== 'suspended')
+    if (suspended.status !== 'suspended')
       throw new Error(`expected a suspension: ${JSON.stringify(suspended)}`)
 
     // A fresh process: nothing carried over in memory except the function.
@@ -323,7 +323,7 @@ describe('a turn with step settings', () => {
       result: { content: 'approved' },
       now: () => NOW + 1_000,
     })
-    expect(resumed.ok).toBe(true)
+    expect(resumed.status).toBe('completed')
 
     expect(seen.map((step) => [step.stepIndex, step.toolCalls])).toStrictEqual([
       [0, []],
@@ -370,7 +370,7 @@ describe('a turn with step settings', () => {
         },
       }),
     )
-    expect(result).toMatchObject({ ok: true, stepCount: 3 })
+    expect(result).toMatchObject({ status: 'completed', stepCount: 3 })
 
     expect(seen.map((step) => [step.stepIndex, step.toolCalls])).toStrictEqual([
       [0, []],
@@ -411,7 +411,7 @@ describe('a turn with step settings', () => {
         stepSettings: () => ({ toolChoice: { kind: 'auto' }, requireToolCall: true }),
       }),
     )
-    expect(result).toMatchObject({ ok: false, code: 'max-steps' })
+    expect(result).toMatchObject({ status: 'failed', code: 'max-steps' })
   })
 
   it('fails the step when it requires a call and turns tools off', async () => {
@@ -426,7 +426,7 @@ describe('a turn with step settings', () => {
         stepSettings: () => ({ toolChoice: { kind: 'none' }, requireToolCall: true }),
       }),
     )
-    expect(result).toMatchObject({ ok: false, code: 'tool-choice-not-offered' })
+    expect(result).toMatchObject({ status: 'failed', code: 'tool-choice-not-offered' })
     expect(adapter.sent).toHaveLength(0)
   })
 })
@@ -469,7 +469,7 @@ describe('a step that names its tools', () => {
         stepSettings: (step) => (step.stepIndex === 0 ? { tools: ['clock'] } : { tools: [] }),
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(offered).toStrictEqual([['clock'], []])
     const recorded = await recipes(store, result.runId)
     expect(JSON.stringify(recorded[0])).not.toContain('reads the forecast')
@@ -494,7 +494,7 @@ describe('a step that names its tools', () => {
         stepSettings: (step) => (step.stepIndex === 0 ? { tools: ['weather'] } : {}),
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(ran).toBe(0)
     const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
     const denied = events.find((event) => event.type === 'tool.call.denied')
@@ -513,7 +513,7 @@ describe('a step that names its tools', () => {
         stepSettings: () => ({ tools: ['weather'] }),
       }),
     )
-    expect(result).toMatchObject({ ok: false, code: 'tool-not-declared' })
+    expect(result).toMatchObject({ status: 'failed', code: 'tool-not-declared' })
     expect(adapter.sent).toHaveLength(0)
   })
 
@@ -528,6 +528,6 @@ describe('a step that names its tools', () => {
         stepSettings: () => ({ tools: ['weather'], toolChoice: { kind: 'tool', name: 'clock' } }),
       }),
     )
-    expect(result).toMatchObject({ ok: false, code: 'tool-choice-not-offered' })
+    expect(result).toMatchObject({ status: 'failed', code: 'tool-choice-not-offered' })
   })
 })

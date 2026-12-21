@@ -65,10 +65,7 @@ projection and rebuild it from the log, and the log wins every disagreement.
 ## Try it in five minutes
 
 You need [Node.js](https://nodejs.org) 24 or later, [pnpm](https://pnpm.io) 12 or later,
-an Anthropic API key, and a GitHub token that can read rrharvey's packages. The packages
-are published privately to GitHub Packages, never to the public npm registry. The
-README's [installing section](../README.md#installing-from-github-packages) shows the
-`.npmrc` lines you need.
+and an Anthropic API key. The packages are on the public npm registry.
 
 **1. Install the packages.**
 

@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl",
-  "version": "1.29.0",
+  "version": "0.1.0",
   "description": "An agent harness on an append-only event log: define an agent, run its turns, store, serve and score them",
   "license": "MIT",
   "repository": {
@@ -132,7 +132,8 @@
     }
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "build": "tsc --build",

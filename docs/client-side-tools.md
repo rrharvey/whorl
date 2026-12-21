@@ -81,7 +81,7 @@ client.subscribe((state) => {
 
 ## Answer it from a script or a test
 
-`startConversation` returns a reply whose `result.ok` is `'suspended'` when the run
+`startConversation` returns a reply whose `result.status` is `'suspended'` when the run
 pauses. `answer` takes the run id, the call id and the result, and carries the run on:
 
 <!-- docs-check setup
@@ -93,7 +93,7 @@ declare const provider: ModelProvider
 ```ts
 const chat = await startConversation(notes, provider)
 const paused = await chat.send('Delete my shopping note')
-if (paused.result.ok === 'suspended') {
+if (paused.result.status === 'suspended') {
   const reply = await chat.answer(paused.runId, paused.result.toolCallId, { content: 'yes' })
   console.log(reply.text)
 }

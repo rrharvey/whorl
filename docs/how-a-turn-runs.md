@@ -138,6 +138,17 @@ A turn also fails with `stale-head` when someone else moved the conversation whi
 model was answering. The [head](./glossary.md#head) is the message the conversation currently ends on. The
 answer has nowhere to go, and the loop records that and stops.
 
+## How a turn ends
+
+`runTurn` returns a result whose `status` says how the turn ended. Check `status` and
+TypeScript narrows the result to the fields that case carries.
+
+- **`'completed'`:** the answer is the conversation's new head, and `response` holds the
+  last model response.
+- **`'failed'`:** `code` and `message` say why, and `head` names the partial answer when
+  one reached the conversation.
+- **`'suspended'`:** the run waits on a client-side tool, named by `toolCallId`.
+
 ## Reading it back
 
 `/log` prints the run stream. `/verify` rebuilds each request from the log and checks it.
@@ -161,7 +172,7 @@ The chat example keeps its surface small. A turn can also:
   covers slots.
 - **Summarize old messages.** [Compaction](./glossary.md#compaction) runs as a [sub-run](./glossary.md#sub-run), a smaller run inside the turn
   with its own events and cost.
-- **Pause for a tool the host runs elsewhere.** `runTurn` returns `{ ok: 'suspended' }`
+- **Pause for a tool the host runs elsewhere.** `runTurn` returns `{ status: 'suspended' }`
   with the tool call's id, and `resumeTurn` continues when the answer arrives.
 - **Run read-only calls at once.** [Running tool calls at the same time](./running-tools-at-once.md)
   covers `concurrent` and `toolConcurrency`.

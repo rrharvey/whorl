@@ -196,7 +196,7 @@ describe('captureCase', () => {
       { text: 'here it is', parts: [answer] },
     ]
     const recorded = await recordRun(driver, script, registry)
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     const outcome = await captureCase({
       driver,
@@ -245,7 +245,7 @@ describe('captureCase', () => {
       },
     ])
     const recorded = await recordRun(driver, SEARCHED, registry)
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     const outcome = await captureCase({
       driver,

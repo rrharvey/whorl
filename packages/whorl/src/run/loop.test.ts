@@ -202,7 +202,7 @@ describe('a turn that works', () => {
     const { conversation, causedBy } = await asked(store)
     const result = await take(store, conversation, causedBy)
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(types(await runEvents(store, result))).toStrictEqual([
       'run.started',
       'step.started',
@@ -227,7 +227,7 @@ describe('a turn that works', () => {
     const { conversation, causedBy } = await asked(store)
     const result = await take(store, conversation, causedBy)
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     const markers = (await readStream(store, conversation.stream)).filter(
       (event) => event.type === 'run.status.changed',
     )
@@ -253,7 +253,7 @@ describe('a turn that works', () => {
       now: () => 1_770_000_000_000,
     })
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(types(await readStream(store, conversation.stream))).toStrictEqual([
       'message.appended',
       'message.appended',
@@ -270,8 +270,10 @@ describe('a turn that works', () => {
       ],
     })
     const result = await take(store, conversation, causedBy, { adapter })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     // Folded cold, from the log, by the same code a fresh process would run.
@@ -355,7 +357,7 @@ describe('a turn that works', () => {
     const { conversation, causedBy } = await asked(store)
     const result = await take(store, conversation, causedBy)
     // Seq 1 is the user message, 2 the run's `running` marker, 3 the answer.
-    expect(result.ok === true && result.seq).toBe(3)
+    expect(result.status === 'completed' && result.seq).toBe(3)
   })
 })
 
@@ -425,7 +427,7 @@ describe('a stream that breaks', () => {
     const { conversation, causedBy } = await asked(store)
     const result = await take(store, conversation, causedBy, { adapter: broken() })
 
-    expect(result.ok).toBe(false)
+    expect(result.status).toBe('failed')
     expect(types(await runEvents(store, result))).toStrictEqual([
       'run.started',
       'step.started',
@@ -436,7 +438,7 @@ describe('a stream that breaks', () => {
       'run.failed',
     ])
 
-    if (result.ok) throw new Error('the stream should have broken')
+    if (result.status !== 'failed') throw new Error('the stream should have broken')
     const head = result.head
     expect(head).toBeDefined()
     if (head === undefined) return
@@ -476,7 +478,7 @@ describe('a stream that breaks', () => {
     })
     const result = await take(store, conversation, causedBy, { adapter })
 
-    expect(result.ok).toBe(false)
+    expect(result.status).toBe('failed')
     // An empty assistant turn would be a message that never happened — only
     // the user message and the run's status markers land.
     expect(types(await readStream(store, conversation.stream))).toStrictEqual([
@@ -504,7 +506,7 @@ describe('a request the adapter retried', () => {
     })
     const result = await take(store, conversation, causedBy, { adapter })
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     const events = await runEvents(store, result)
     expect(types(events)).toStrictEqual([
       'run.started',
@@ -543,7 +545,7 @@ describe('a request the adapter retried', () => {
     })
     const result = await take(store, conversation, causedBy, { adapter })
 
-    expect(result.ok).toBe(false)
+    expect(result.status).toBe('failed')
     const events = await runEvents(store, result)
     const failed = events.find((event) => event.type === 'model.response.failed')
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -571,7 +573,7 @@ describe('the hard limit', () => {
     const { conversation, causedBy } = await asked(store, 'x'.repeat(400))
     const result = await take(store, conversation, causedBy, { assembly: { budgetLimit: 4 } })
 
-    if (result.ok) throw new Error('the limit should have stopped it')
+    if (result.status !== 'failed') throw new Error('the limit should have stopped it')
     expect(result.code).toBe('over-hard-limit')
     // The record of what we tried to send is worth more than the tidiness of
     // not writing one for a failed step.
@@ -614,7 +616,7 @@ describe('a head that moved', () => {
     }
     const result = await take(store, conversation, causedBy, { adapter, renderer: forking })
 
-    if (result.ok) throw new Error('the fork should have won')
+    if (result.status !== 'failed') throw new Error('the fork should have won')
     expect(result.code).toBe('stale-head')
     const events = types(await runEvents(store, result))
     expect(events).toContain('model.response.completed')
@@ -648,7 +650,7 @@ describe('the agent a run is', () => {
 
     const result = await take(store, conversation, sent.eventId, { agent: 'weather' })
 
-    expect(result).toMatchObject({ ok: false, code: OTHER_AGENT })
+    expect(result).toMatchObject({ status: 'failed', code: OTHER_AGENT })
     expect(await store.listStreams(SCOPE)).toStrictEqual([{ scope: 'conversation', ...SCOPE }])
   })
 })
@@ -664,7 +666,7 @@ describe('a deleted conversation', () => {
 
     const result = await take(store, conversation, causedBy)
 
-    expect(result.ok).toBe(false)
+    expect(result.status).toBe('failed')
     expect(result).toMatchObject({ code: CONVERSATION_DELETED })
     const streams = await store.listStreams(SCOPE)
     expect(streams).toStrictEqual([{ scope: 'conversation', ...SCOPE }])
@@ -686,7 +688,7 @@ describe('a deleted conversation', () => {
 
     const result = await take(store, conversation, causedBy, { adapter: deleteMidFlight })
 
-    expect(result).toMatchObject({ ok: false, code: CONVERSATION_DELETED })
+    expect(result).toMatchObject({ status: 'failed', code: CONVERSATION_DELETED })
     // The run's own stream still records why it stopped. That stream is going
     // too, but not until every registered reader has folded it.
     const events = await runEvents(store, result)
@@ -710,7 +712,7 @@ describe('assembly that cannot run', () => {
       assembly: { budgetLimit: 1000 },
     })
 
-    if (result.ok) throw new Error('there was nothing to assemble')
+    if (result.status !== 'failed') throw new Error('there was nothing to assemble')
     expect(result.code).toBe('empty-path')
     expect(types(await runEvents(store, result))).toStrictEqual([
       'run.started',
@@ -776,8 +778,10 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([handler]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     expect(result.stepCount).toBe(2)
@@ -831,8 +835,10 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([handler]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     expect(seen).toHaveLength(2)
@@ -873,8 +879,10 @@ describe('a turn with tools', () => {
         systemPrompt: { text: 'be brief', version: 'sp@7' },
       },
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const assembled = (await runEvents(store, result)).filter(
@@ -905,8 +913,10 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([handler]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const events = await runEvents(store, result)
@@ -932,8 +942,10 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([echoTool().handler]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const events = await runEvents(store, result)
@@ -965,8 +977,10 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([angry]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const events = await runEvents(store, result)
@@ -987,7 +1001,7 @@ describe('a turn with tools', () => {
       assembly: { budgetLimit: 100_000, maxSteps: 3 },
     })
 
-    if (result.ok) throw new Error('it should have given up')
+    if (result.status !== 'failed') throw new Error('it should have given up')
     expect(result.code).toBe('max-steps')
     expect(adapter.sent).toHaveLength(3)
   })
@@ -998,8 +1012,10 @@ describe('a turn with tools', () => {
     const result = await take(store, conversation, causedBy, {
       tools: toolRegistry([echoTool().handler]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const assembled = (await runEvents(store, result)).find(
@@ -1076,8 +1092,10 @@ describe('a tool result that ends the turn', () => {
       adapter,
       tools: toolRegistry([endingTool('That is not something I can help with.')]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     expect(adapter.sent).toHaveLength(1)
@@ -1144,7 +1162,7 @@ describe('a tool result that ends the turn', () => {
       adapter,
       tools: toolRegistry([handler]),
     })
-    if (result.ok !== true) throw new Error('the run should have completed')
+    if (result.status !== 'completed') throw new Error('the run should have completed')
 
     expect(adapter.sent).toHaveLength(1)
     expect(result.endedBy).toBe('call_end')
@@ -1174,7 +1192,7 @@ describe('a tool result that ends the turn', () => {
       assembly: { budgetLimit: 100_000, maxSteps: 1 },
     })
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
   })
 
   it('ends a replayed run the same way, when the fulfiller’s result carries the answer', async () => {
@@ -1192,7 +1210,7 @@ describe('a tool result that ends the turn', () => {
       tools: toolRegistry([echoTool().handler]),
       fulfiller,
     })
-    if (result.ok !== true) throw new Error('the run should have completed')
+    if (result.status !== 'completed') throw new Error('the run should have completed')
 
     expect(adapter.sent).toHaveLength(1)
     expect(result.endedBy).toBe('call_1')
@@ -1209,7 +1227,7 @@ describe('a tool result that ends the turn', () => {
       adapter,
       tools: toolRegistry([endingTool('unused')]),
     })
-    if (result.ok !== true) throw new Error('the run should have completed')
+    if (result.status !== 'completed') throw new Error('the run should have completed')
 
     expect(adapter.sent).toHaveLength(2)
     expect(result.endedBy).toBeUndefined()
@@ -1231,8 +1249,10 @@ describe('a turn with a fulfiller', () => {
       tools: toolRegistry([handler]),
       fulfiller,
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     // The same three events a live call writes, in the same order.
@@ -1276,8 +1296,10 @@ describe('a turn with a fulfiller', () => {
       tools: toolRegistry([handler]),
       fulfiller,
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     expect(calls).toStrictEqual([])
@@ -1307,8 +1329,10 @@ describe('a turn with a fulfiller', () => {
       tools: toolRegistry([handler]),
       fulfiller,
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     // A miss is an answer, not a reason to go and run the real thing.
@@ -1338,8 +1362,10 @@ describe('a turn with a fulfiller', () => {
       assembly: { budgetLimit: 100_000, tools: [CLIENT_ECHO] },
       fulfiller,
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const events = await runEvents(store, result)
@@ -1359,8 +1385,10 @@ describe('a turn with a fulfiller', () => {
       assembly: { budgetLimit: 100_000, tools: [ECHO] },
       fulfiller,
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const events = await runEvents(store, result)
@@ -1379,8 +1407,10 @@ describe('a turn with a fulfiller', () => {
       tools: toolRegistry([echoTool().handler]),
       fulfiller,
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     const events = await runEvents(store, result)
@@ -1414,8 +1444,10 @@ describe('a turn with no fulfiller', () => {
       adapter,
       tools: toolRegistry([handler]),
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     expect(calls).toHaveLength(1)
@@ -1447,8 +1479,10 @@ describe('a turn with no fulfiller', () => {
       adapter,
       assembly: { budgetLimit: 100_000, tools: [CLIENT_ECHO] },
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     // A client handed arguments it cannot parse can only wait out the
@@ -1472,8 +1506,10 @@ describe('a turn with no fulfiller', () => {
       adapter,
       assembly: { budgetLimit: 100_000, tools: [ECHO] },
     })
-    if (result.ok !== true) {
-      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    if (result.status !== 'completed') {
+      throw new Error(
+        result.status === 'failed' ? result.message : 'the run unexpectedly suspended',
+      )
     }
 
     // Two things are wrong at once — arguments that never parsed, and a tool
@@ -1581,7 +1617,7 @@ describe('a turn with a declared slot', () => {
       adapter,
       slots: { declarations: [OPEN_FILES] },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const events = await runEvents(store, result)
     const assembled = events.find((event) => event.type === 'context.assembled')
@@ -1660,7 +1696,7 @@ describe('pre-assembly hooks', () => {
       slots: { declarations: [OPEN_FILES] },
       hooks: proposalHookRegistry([hook]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(proposed?.ok).toBe(true)
 
     const events = await runEvents(store, result)
@@ -1717,7 +1753,7 @@ describe('pre-assembly hooks', () => {
       slots: { declarations: [RUN_FILES] },
       hooks: proposalHookRegistry([hook]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     // Reaches the actual rendered bytes, not just the recorded recipe.
     const body = new TextDecoder().decode(adapter.sent[0]?.body)
@@ -1745,7 +1781,7 @@ describe('pre-assembly hooks', () => {
       adapter: secondAdapter,
       slots: { declarations: [RUN_FILES] },
     })
-    expect(secondResult.ok).toBe(true)
+    expect(secondResult.status).toBe('completed')
     const secondBody = new TextDecoder().decode(secondAdapter.sent[0]?.body)
     expect(secondBody).not.toContain('run-scoped contents')
   })
@@ -1758,7 +1794,7 @@ describe('pre-assembly hooks', () => {
     const result = await take(store, conversation, causedBy, {
       hooks: proposalHookRegistry([hook]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const events = await runEvents(store, result)
     const assembled = events.find((event) => event.type === 'context.assembled')
@@ -1797,7 +1833,7 @@ describe('pre-assembly hooks', () => {
       slots: { declarations: [OPEN_FILES] },
       hooks: proposalHookRegistry([hook]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(proposed?.ok).toBe(true)
 
     const events = await runEvents(store, result)
@@ -1830,8 +1866,8 @@ describe('pre-assembly hooks', () => {
     const result = await take(store, conversation, causedBy, {
       hooks: proposalHookRegistry([hook]),
     })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
+    expect(result.status).toBe('failed')
+    if (result.status !== 'failed') return
     expect(result.code).toBe('proposal-hook-failed')
     expect(result.message).toContain('boom')
 
@@ -1888,7 +1924,7 @@ describe('pre-assembly hooks', () => {
       slots: { declarations: [SYSTEM_FILES] },
       hooks: proposalHookRegistry([adds, removes]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(removed?.ok).toBe(true)
 
     const events = await runEvents(store, result)
@@ -1932,7 +1968,7 @@ describe('pre-assembly hooks', () => {
       tools: toolRegistry([handler]),
       hooks: proposalHookRegistry([hook]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(outcome?.ok).toBe(true)
     if (outcome?.ok !== true) return
 
@@ -2008,7 +2044,7 @@ describe('pre-assembly hooks', () => {
       slots: { declarations: [TICKET], resolvers: resolverRegistry([ticketIndex]) },
       hooks: proposalHookRegistry([retrievalHook]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     // The very next `decide` call — this same step's, since the hook ran
     // before it — saw the pin and rendered it. No host code anywhere in this
@@ -2121,7 +2157,7 @@ describe('a full statement bigger than the blob cutoff', () => {
       assembly: { budgetLimit: 100_000, systemPrompt: { text: LONG_PROMPT, version: 'sp@7' } },
       blobStatementsOver: 100,
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const recipe = await assembledOf(store, result)
     expect(recipe.systemPrompt === undefined ? undefined : hasValue(recipe.systemPrompt)).toBe(true)
@@ -2197,7 +2233,7 @@ describe('restating a slot across steps', () => {
       slots: { declarations: [OPEN_FILES] },
       tools: toolRegistry([handler]),
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const steps = (await runEvents(store, result)).filter(
       (event) => event.type === 'context.assembled',

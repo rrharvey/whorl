@@ -267,7 +267,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   const now = request.now ?? Date.now
 
   const fail = (code: string, message: string): TurnFailed => ({
-    ok: false,
+    status: 'failed',
     runId: request.runId,
     code,
     message,

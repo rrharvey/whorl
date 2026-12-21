@@ -191,7 +191,7 @@ describe('a guardrail', () => {
       SAY('Rain by noon.'),
       guardrail(() => ({ verdict: 'allow' })),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(streamed).toStrictEqual([])
     const question = currentPath(await foldStream(store, { scope: 'conversation', ...SCOPE }))[0]
     expect(await evaluations(store, result.runId)).toStrictEqual([
@@ -242,7 +242,7 @@ describe('a guardrail', () => {
       SAY('See example.com for rain.'),
       guardrail(() => ({ verdict: 'replace', text: 'Rain by noon.', reasons: ['link'] })),
     )
-    if (result.ok !== true) throw new Error('the turn did not finish')
+    if (result.status !== 'completed') throw new Error('the turn did not finish')
     expect(said(result.response.parts)).toBe('Rain by noon.')
     expect(await answers(store)).toStrictEqual([{ text: 'Rain by noon.', initiator: 'system' }])
 
@@ -286,7 +286,7 @@ describe('a guardrail', () => {
         ]),
       },
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     // Step 0 was not covered, so its text streamed. Step 1's did not.
     expect(streamed).toHaveLength(1)
     expect(seen.map((input) => input.stepIndex)).toStrictEqual([1])
@@ -311,7 +311,7 @@ describe('a guardrail', () => {
         ]),
       },
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(seen[0]?.toolCalls.map((call) => call.name)).toStrictEqual(['forecast'])
     expect(
       (await evaluations(store, result.runId)).map((event) => event.toolCallIds),
@@ -329,7 +329,7 @@ describe('a guardrail', () => {
         throw new Error('the rules did not load')
       }),
     )
-    expect(result).toMatchObject({ ok: false, code: GUARDRAIL_FAILED })
+    expect(result).toMatchObject({ status: 'failed', code: GUARDRAIL_FAILED })
     expect(await answers(store)).toStrictEqual([])
     const [evaluated] = await evaluations(store, result.runId)
     expect(evaluated).toMatchObject({ verdict: 'error', durationMs: 0 })
@@ -347,7 +347,7 @@ describe('a guardrail', () => {
       },
       guardrail(() => ({ verdict: 'allow' })),
     )
-    expect(result.ok).toBe(false)
+    expect(result.status).toBe('failed')
     expect(await answers(store)).toStrictEqual([])
     const failed = (await runEvents(store, result.runId)).find(
       (event) => event.type === MODEL_RESPONSE_FAILED,
@@ -364,7 +364,7 @@ describe('a guardrail', () => {
         throw new Error('never asked')
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(await evaluations(store, result.runId)).toStrictEqual([])
   })
 })
@@ -395,7 +395,7 @@ describe('a list of guardrails', () => {
       seeing('first', seen, ALLOW),
       seeing('second', seen, ALLOW),
     ])
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(seen).toStrictEqual(['first: Rain by noon.', 'second: Rain by noon.'])
     expect((await evaluations(store, result.runId)).map((e) => e.guardrailId)).toStrictEqual([
       'first',
@@ -446,7 +446,7 @@ describe('a list of guardrails', () => {
       seeing('never', seen, ALLOW),
     ])
     expect(result).toMatchObject({
-      ok: false,
+      status: 'failed',
       code: GUARDRAIL_FAILED,
       message: 'the guardrail rules threw: the rules did not load',
     })
@@ -551,7 +551,7 @@ describe('a retry', () => {
       retryOnLink({ verdict: 'replace', text: 'Rain is likely.' }),
       { renderer: seen },
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     // Neither step streamed. The client only ever sees the checked reply.
     expect(streamed).toStrictEqual([])
     expect(await answers(store)).toStrictEqual([{ text: 'Rain by noon.', initiator: 'model' }])
@@ -595,7 +595,7 @@ describe('a retry', () => {
         return check.check(input)
       },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(seen).toStrictEqual([0, 1])
     expect(await answers(store)).toStrictEqual([{ text: 'Rain is likely.', initiator: 'system' }])
     const [, fell] = await evaluations(store, result.runId)
@@ -613,7 +613,7 @@ describe('a retry', () => {
       SAY('See example.com.'),
       retryOnLink({ verdict: 'allow' }, { maxRetries: 0 }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     // An allow fallback passes on the text the check was handed.
     expect(await answers(store)).toStrictEqual([{ text: 'See example.com.', initiator: 'model' }])
     expect((await evaluations(store, result.runId))[0]?.retry).toMatchObject({
@@ -633,7 +633,7 @@ describe('a retry', () => {
         ]),
       },
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     const [fell] = await evaluations(store, result.runId)
     expect(fell?.retry).toMatchObject({ outcome: 'fallback', fallbackReason: 'tool-calls' })
     expect((await answers(store)).map((answer) => answer.text)).toStrictEqual([
@@ -648,7 +648,7 @@ describe('a retry', () => {
       retryOnLink({ verdict: 'replace', text: 'Rain is likely.' }),
       { assembly: { budgetLimit: 100_000, maxSteps: 1 } },
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect((await evaluations(store, result.runId))[0]?.retry).toMatchObject({
       outcome: 'fallback',
       fallbackReason: 'max-steps',
@@ -666,7 +666,7 @@ describe('a retry', () => {
       { ...retryOnLink({ verdict: 'allow' }, { maxRetries: 0 }), id: 'retry-links' },
       seeing('after', seen, ALLOW),
     ])
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     // The check after the fallback still ran, on the edited text.
     expect(seen).toStrictEqual([
       'no-phones: See example.com. Call 555-0100.',
@@ -681,7 +681,7 @@ describe('a retry', () => {
       [SAY('See example.com.'), SAY('Rain by noon.')],
       [retryOnLink({ verdict: 'allow' }), seeing('after', seen, ALLOW)],
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(seen).toStrictEqual(['after: Rain by noon.'])
     expect(
       (await evaluations(store, result.runId)).map((e) => [e.stepIndex, e.guardrailId, e.verdict]),
@@ -700,7 +700,7 @@ describe('a retry', () => {
         { covers: (step) => step.stepIndex === 0 },
       ),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(await answers(store)).toStrictEqual([{ text: 'Rain is likely.', initiator: 'system' }])
   })
 
@@ -716,7 +716,7 @@ describe('a retry', () => {
         ]),
       },
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     const note = guardrailNoteText('no-links', TONE_NOTE)
     expect(requests.map(lastBlockText)).toStrictEqual(['will it rain in Oslo?', note, note])
     expect(await answers(store)).toContainEqual({ text: 'Rain by noon.', initiator: 'model' })
@@ -746,7 +746,8 @@ describe('a retry', () => {
     } = await take([SAY('See example.com.'), { ...SAY(''), toolCalls: [approveCall] }], check, {
       assembly,
     })
-    if (paused.ok !== 'suspended') throw new Error(`expected a pause: ${JSON.stringify(paused)}`)
+    if (paused.status !== 'suspended')
+      throw new Error(`expected a pause: ${JSON.stringify(paused)}`)
 
     const { renderer: seen, requests } = recording()
     const resumed = await resumeTurn({
@@ -764,7 +765,7 @@ describe('a retry', () => {
       result: { content: 'approved' },
       now: () => NOW + 1_000,
     })
-    expect(resumed.ok).toBe(true)
+    expect(resumed.status).toBe('completed')
     // The note is still in the request, and the one retry is spent, so the
     // second link falls back.
     expect(lastBlockText(requests[0])).toBe(guardrailNoteText('no-links', TONE_NOTE))
@@ -843,7 +844,7 @@ describe('checking a tool’s ending', () => {
       }),
       endingForecast('See example.com.'),
     )
-    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect(result).toMatchObject({ status: 'completed', endedBy: FORECAST_CALL.toolCallId })
     expect(seen).toStrictEqual([])
     expect(await evaluations(store, result.runId)).toStrictEqual([])
     expect((await completedEnding(store, result.runId))?.tags).toStrictEqual(['model-output'])
@@ -857,7 +858,7 @@ describe('checking a tool’s ending', () => {
       endingCheck(() => ({ verdict: 'allow' }), seen, { covers: () => false }),
       endingForecast('Rain by noon.'),
     )
-    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect(result).toMatchObject({ status: 'completed', endedBy: FORECAST_CALL.toolCallId })
     expect(seen.map((input) => [input.subject, input.fromToolCall, input.text])).toStrictEqual([
       ['ending', FORECAST_CALL.toolCallId, 'Rain by noon.'],
     ])
@@ -876,7 +877,7 @@ describe('checking a tool’s ending', () => {
       endingCheck(() => ({ verdict: 'replace', text: 'Rain is likely.', reasons: ['link'] })),
       endingForecast('See example.com.'),
     )
-    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect(result).toMatchObject({ status: 'completed', endedBy: FORECAST_CALL.toolCallId })
     expect((await answers(store)).at(-1)).toStrictEqual({
       text: 'Rain is likely.',
       initiator: 'system',
@@ -893,7 +894,7 @@ describe('checking a tool’s ending', () => {
       endingCheck(() => ({ verdict: 'replace', text: '' })),
       endingForecast('See example.com.'),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(result).not.toHaveProperty('endedBy')
     expect((await answers(store)).at(-1)).toStrictEqual({
       text: 'Rain by noon.',
@@ -912,7 +913,7 @@ describe('checking a tool’s ending', () => {
       })),
       { ...endingForecast('See example.com.'), renderer: seen },
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(lastBlockText(requests.at(-1))).toBe(guardrailNoteText('no-links', TONE_NOTE))
     const [retried] = await evaluations(store, result.runId)
     expect(retried).toMatchObject({
@@ -936,7 +937,7 @@ describe('checking a tool’s ending', () => {
       })),
       { ...endingForecast('See example.com.'), assembly: { budgetLimit: 100_000, maxSteps: 1 } },
     )
-    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect(result).toMatchObject({ status: 'completed', endedBy: FORECAST_CALL.toolCallId })
     expect((await evaluations(store, result.runId))[0]?.retry).toMatchObject({
       outcome: 'fallback',
       fallbackReason: 'max-steps',
@@ -951,7 +952,7 @@ describe('checking a tool’s ending', () => {
       { ...endingForecast('See example.com.'), assembly: { budgetLimit: 100_000, maxSteps: 1 } },
     )
     // The ending is gone and no step is left for the model to answer in.
-    expect(result).toMatchObject({ ok: false, code: 'max-steps' })
+    expect(result).toMatchObject({ status: 'failed', code: 'max-steps' })
   })
 
   it('fails the run when a check of an ending throws, and writes no answer', async () => {
@@ -963,7 +964,7 @@ describe('checking a tool’s ending', () => {
       endingForecast('See example.com.'),
     )
     expect(result).toMatchObject({
-      ok: false,
+      status: 'failed',
       code: GUARDRAIL_FAILED,
       message: 'the guardrail no-links threw: the rules did not load',
     })
@@ -993,7 +994,8 @@ describe('checking a tool’s ending', () => {
       store,
       conversation,
     } = await take({ ...SAY(''), toolCalls: [approveCall] }, check, { assembly })
-    if (paused.ok !== 'suspended') throw new Error(`expected a pause: ${JSON.stringify(paused)}`)
+    if (paused.status !== 'suspended')
+      throw new Error(`expected a pause: ${JSON.stringify(paused)}`)
 
     const resumed = await resumeTurn({
       driver: store,
@@ -1010,7 +1012,7 @@ describe('checking a tool’s ending', () => {
       result: { content: 'approved', endTurn: { text: 'Approved, see example.com.' } },
       now: () => NOW + 1_000,
     })
-    expect(resumed).toMatchObject({ ok: true, endedBy: approveCall.toolCallId })
+    expect(resumed).toMatchObject({ status: 'completed', endedBy: approveCall.toolCallId })
     expect((await completedEnding(store, paused.runId))?.tags).toStrictEqual(['internal'])
     // The check read the client's result on the path.
     const toolNode = seen.at(-1)?.path.find((node) => node.role === 'tool')

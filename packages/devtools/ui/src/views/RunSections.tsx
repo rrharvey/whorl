@@ -89,7 +89,7 @@ export interface RunAnswers {
 }
 
 export type ResumeOutcome = {
-  readonly ok: boolean
+  readonly status: 'completed' | 'failed' | 'suspended'
   readonly code?: string
   readonly message?: string
 }
@@ -803,7 +803,7 @@ function ResumePanel(props: {
         content: words,
         ...(isError() ? { isError: true } : {}),
       })
-      if (outcome.ok) setContent('')
+      if (outcome.status !== 'failed') setContent('')
       else setTrouble(outcome.message ?? outcome.code ?? 'refused')
     } catch (error) {
       setTrouble(error instanceof Error ? error.message : String(error))

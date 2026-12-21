@@ -84,15 +84,16 @@ never heard of the host that asked for it.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.
   Depend on siblings with `workspace:^`; take shared tool versions from the `catalog:` in
   `pnpm-workspace.yaml`, never a literal range. The `package.json` also carries the shared
-  version, `files`, `repository` with its `directory`, `publishConfig.registry`
-  (`https://npm.pkg.github.com`) and the `prepublishOnly` guard. `pnpm lint` names any
-  that are missing.
-- **Publishing** goes to GitHub Packages only, never the public npm registry. Every package
-  under `packages/` is published, and `examples/*` and the root stay `"private": true`.
+  version, `files`, `repository` with its `directory`, `publishConfig` (`access: "public"`,
+  `registry: "https://registry.npmjs.org/"`) and the `prepublishOnly` guard. `pnpm lint`
+  names any that are missing.
+- **Publishing** goes to the public npm registry, through trusted publishing from the
+  workflow. Every package under `packages/` is published, and `examples/*` and the root stay `"private": true`.
   Merging a version bump to `main` runs `.github/workflows/publish-packages.yml`, which publishes
   with `pnpm publish` so `workspace:^` and `catalog:` become real ranges, then pushes the
   `v<version>` tag. Never run `npm publish`, never publish by hand, and never push a
-  release tag by hand. README's "Releasing" section has the steps.
+  release tag by hand. A new package's first release needs a token, because npm can only
+  trust the workflow for a package that exists. README's "Releasing" section has the steps.
 
 ## Writing style
 

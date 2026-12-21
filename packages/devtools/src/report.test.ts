@@ -754,7 +754,7 @@ describe('runReport', () => {
         toolCallId: toToolCallId('call_approve'),
         result: { content: 'approved' },
       })
-      expect(resumed.ok).toBe(true)
+      expect(resumed.status).toBe('completed')
 
       const { report: run } = await report(driver, runId)
       expect(run.time.buckets.clientWait.ms).toBeGreaterThanOrEqual(5_000)

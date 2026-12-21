@@ -219,7 +219,7 @@ describe('calls whose tools set concurrent', () => {
       tools: [forecast],
     })
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(overlapped).toStrictEqual([true, true, true])
     expect(finished.at(-1)).toBe('call_1')
     expect(ofType(events, 'tool.call.completed').map((event) => event.toolCallId)).toStrictEqual([
@@ -328,7 +328,7 @@ describe('calls whose tools set concurrent', () => {
       tools: [ending],
     })
 
-    if (result.ok !== true) throw new Error('the run should have completed')
+    if (result.status !== 'completed') throw new Error('the run should have completed')
     expect(result.endedBy).toBe('call_1')
   })
 
@@ -346,7 +346,7 @@ describe('calls whose tools set concurrent', () => {
       tools: [forecast],
     })
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(ofType(events, 'tool.call.completed').map((event) => event.toolCallId)).toStrictEqual([
       'call_1',
     ])
@@ -393,7 +393,7 @@ describe('calls whose tools set concurrent', () => {
     })
     const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
 
-    expect(result.ok).toBe(false)
+    expect(result.status).toBe('failed')
     expect(ofType(events, 'tool.call.completed')).toHaveLength(2)
     expect(events.at(-1)?.type).toBe('run.failed')
     expect(reconcile(result.runId, events).dangling).toStrictEqual([])
@@ -520,7 +520,7 @@ describe('calls that run alone', () => {
       fulfiller,
     })
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(started(events).every((payload) => payload.batch === undefined)).toBe(true)
   })
 })

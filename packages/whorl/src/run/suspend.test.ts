@@ -150,7 +150,7 @@ describe('suspending on a client-side tool', () => {
 
     const result = await runTurn(baseRequest(store, conversation))
 
-    if (result.ok !== 'suspended')
+    if (result.status !== 'suspended')
       throw new Error(`expected a suspension: ${JSON.stringify(result)}`)
     const suspended = result
     expect(suspended.toolCallId).toBe(APPROVE_CALL.toolCallId)
@@ -209,7 +209,7 @@ describe('suspending on a client-side tool', () => {
       baseRequest(store, conversation, { adapter, assembly: { budgetLimit: 100_000 } }),
     )
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     const events = await runEvents(store, result.runId)
     const denied = events.find((event) => event.type === 'tool.call.denied')
     expect(denied?.payload).toMatchObject({ code: 'unknown-tool' })
@@ -240,7 +240,7 @@ describe('suspending on a client-side tool', () => {
       }),
     )
 
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     const events = await runEvents(store, result.runId)
     const denied = events.find((event) => event.type === 'tool.call.denied')
     expect(denied?.payload).toMatchObject({ code: 'unregistered-tool' })
@@ -253,7 +253,7 @@ describe('resuming a suspended run', () => {
       script ? [{ toolCalls: [APPROVE_CALL] }, script] : { toolCalls: [APPROVE_CALL] },
     )
     const result = await runTurn(baseRequest(store, conversation, { adapter }))
-    if (result.ok !== 'suspended') throw new Error(`setup failed: ${JSON.stringify(result)}`)
+    if (result.status !== 'suspended') throw new Error(`setup failed: ${JSON.stringify(result)}`)
     return { result, adapter }
   }
 
@@ -278,7 +278,7 @@ describe('resuming a suspended run', () => {
       now: () => NOW + 1_000,
     })
 
-    expect(resumed).toMatchObject({ ok: false, code: CONVERSATION_DELETED })
+    expect(resumed).toMatchObject({ status: 'failed', code: CONVERSATION_DELETED })
     // Refused before anything opened, so the run stream is untouched — no new
     // epoch, and not one more event on it.
     expect(await runEvents(store, suspended.runId)).toHaveLength(before)
@@ -299,8 +299,8 @@ describe('resuming a suspended run', () => {
       now: () => NOW + 1_000,
     })
 
-    expect(resumed.ok).toBe(true)
-    if (resumed.ok !== true) throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
+    expect(resumed.status).toBe('completed')
+    if (resumed.status !== 'completed') throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
     expect(resumed.stepCount).toBe(2)
 
     const events = await runEvents(store, suspended.runId)
@@ -356,7 +356,7 @@ describe('resuming a suspended run', () => {
       result: { content: 'declined', endTurn: { text: 'Nothing was approved.' } },
       now: () => NOW + 1_000,
     })
-    if (resumed.ok !== true) throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
+    if (resumed.status !== 'completed') throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
 
     expect(adapter.sent).toHaveLength(1)
     expect(resumed.stepCount).toBe(1)
@@ -405,7 +405,7 @@ describe('resuming a suspended run', () => {
     ])
     const adapter = fakeModel([{ toolCalls: [local, APPROVE_CALL] }, {}])
     const suspended = await runTurn(baseRequest(store, conversation, { adapter, tools }))
-    if (suspended.ok !== 'suspended') throw new Error('setup failed')
+    if (suspended.status !== 'suspended') throw new Error('setup failed')
 
     const resumed = await resumeTurn({
       ...baseRequest(store, conversation, { adapter, tools }),
@@ -414,7 +414,7 @@ describe('resuming a suspended run', () => {
       result: { content: 'approved', endTurn: { text: 'Approved.' } },
       now: () => NOW + 1_000,
     })
-    if (resumed.ok !== true) throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
+    if (resumed.status !== 'completed') throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
 
     expect(adapter.sent).toHaveLength(1)
     expect(resumed.endedBy).toBe('call_local')
@@ -445,8 +445,8 @@ describe('resuming a suspended run', () => {
       now: () => NOW + 1_000,
     })
 
-    expect(resumed.ok).toBe(false)
-    if (resumed.ok !== false) throw new Error('expected a rejection')
+    expect(resumed.status).toBe('failed')
+    if (resumed.status !== 'failed') throw new Error('expected a rejection')
     expect(resumed.code).toBe('stale-head')
 
     const events = await runEvents(store, suspended.runId)
@@ -464,7 +464,7 @@ describe('resuming a suspended run', () => {
         assembly: { budgetLimit: 100_000, tools: [shortTimeout] },
       }),
     )
-    if (result.ok !== 'suspended') throw new Error('setup failed')
+    if (result.status !== 'suspended') throw new Error('setup failed')
 
     const resumed = await resumeTurn({
       ...baseRequest(store, conversation, {
@@ -476,8 +476,8 @@ describe('resuming a suspended run', () => {
       now: () => NOW + 2_000,
     })
 
-    expect(resumed.ok).toBe(false)
-    if (resumed.ok !== false) throw new Error('expected a rejection')
+    expect(resumed.status).toBe('failed')
+    if (resumed.status !== 'failed') throw new Error('expected a rejection')
     expect(resumed.code).toBe('expired')
 
     // The run is over, and its own stream is the only place that says so —
@@ -508,7 +508,7 @@ describe('resuming a suspended run', () => {
         assembly,
       }),
     )
-    if (result.ok !== 'suspended') throw new Error('setup failed')
+    if (result.status !== 'suspended') throw new Error('setup failed')
 
     const expire = async (): Promise<TurnResult> =>
       resumeTurn({
@@ -519,7 +519,7 @@ describe('resuming a suspended run', () => {
         now: () => NOW + 2_000,
       })
 
-    expect((await expire()).ok).toBe(false)
+    expect((await expire()).status).toBe('failed')
 
     // What a client polling for the run's state now sees. Before the run
     // stream carried the outcome this said "still paused on that call", so a
@@ -532,7 +532,7 @@ describe('resuming a suspended run', () => {
     // the same call twice. Nothing checks for a duplicate — there is simply no
     // suspension left to find.
     const again = await expire()
-    if (again.ok !== false) throw new Error('expected a rejection')
+    if (again.status !== 'failed') throw new Error('expected a rejection')
     expect(again.code).toBe('not-paused')
 
     const expiries = (await readStream(store, conversation.stream)).filter(
@@ -556,7 +556,7 @@ describe('sweeping for suspensions nobody answered', () => {
         assembly,
       }),
     )
-    if (result.ok !== 'suspended') throw new Error('setup failed')
+    if (result.status !== 'suspended') throw new Error('setup failed')
     return { conversation, runId: result.runId, toolCallId: result.toolCallId }
   }
 

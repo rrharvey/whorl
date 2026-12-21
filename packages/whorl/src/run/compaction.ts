@@ -297,12 +297,11 @@ export async function compactRange(
     hooks: NO_HOOKS,
     policy: summarizationPolicy(request, fromIndex, toIndex),
   })
-  // `!== true` rather than `!result.ok`: `'suspended'` is truthy, and a
-  // suspended child is not a completed one either — it never offers a tool
+  // A suspended child is not a completed one either. It never offers a tool
   // to suspend on, so this should not happen, but a defensive check here is
   // cheaper than a summary node minted from a run that never actually finished.
-  if (result.ok !== true) {
-    return result.ok === false
+  if (result.status !== 'completed') {
+    return result.status === 'failed'
       ? { ok: false, code: result.code, message: result.message }
       : {
           ok: false,

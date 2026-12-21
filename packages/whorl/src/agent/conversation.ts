@@ -83,7 +83,7 @@ export interface AgentConversation {
   send(text: string): Promise<AgentReply>
   /**
    * Answers a call to a client-side tool and carries the paused run on. Call
-   * it when a reply's `result.ok` is `'suspended'`, with the `runId` and
+   * it when a reply's `result.status` is `'suspended'`, with the `runId` and
    * `toolCallId` that result names.
    */
   answer(runId: RunId, toolCallId: ToolCallId, result: ToolResult): Promise<AgentReply>
@@ -98,7 +98,7 @@ function randomKey(): SecretHashKey {
 }
 
 function textOf(writer: ConversationWriter, result: TurnResult): string {
-  if (result.ok !== true) return ''
+  if (result.status !== 'completed') return ''
   const node = writer.tree.nodes.get(result.head)
   return (node?.parts ?? [])
     .map((part) => (part.kind === 'inline' && typeof part.data === 'string' ? part.data : ''))

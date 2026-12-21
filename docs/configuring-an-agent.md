@@ -481,7 +481,7 @@ import { startConversation } from '@rrharvey/whorl'
 
 const chat = await startConversation(notesAgent, provider)
 const reply = await chat.send('Add milk to my list')
-if (reply.result.ok !== true) console.error(reply.result)
+if (reply.result.status !== 'completed') console.error(reply.result)
 await chat.close()
 ```
 
