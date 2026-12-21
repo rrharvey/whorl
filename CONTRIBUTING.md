@@ -152,46 +152,77 @@ git commit -am "Release 0.2.0"
 The merge starts
 [`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
 does nothing if the tag `v0.2.0` already exists, so a `package.json` change with no bump
-publishes nothing. Otherwise it checks that every package carries the version, runs `pnpm
-check`, builds the web UI, and runs `pnpm publish` on every package. npm trusts the workflow
-by name (trusted publishing), so the upload signs in with a short-lived token GitHub issues
-to that run, and npm shows which commit built each version. Then it pushes the tag `v0.2.0`
-on the commit it built. Nobody pushes the tag by hand, so the tag cannot land on the wrong
-commit. Last, it creates a GitHub release for the tag. GitHub writes the release notes from
-the titles of the pull requests merged since the previous version, so a good PR title is the
-changelog entry. [`.github/release.yml`](./.github/release.yml) groups them by each PR's
-label: `breaking` for a change a host must react to, `enhancement`, `bug` and
-`documentation`. No commit convention is needed. If a run fails, rerun it from the Actions
-tab. It publishes only what is missing.
+releases nothing. Otherwise a build job checks that every package carries the version, runs
+`pnpm check`, builds the web UI, and packs every package. A separate publish job stages the
+packed tarballs on npm. Then the workflow pushes the tag `v0.2.0` on the commit it built and
+creates a GitHub release for it. Nobody pushes the tag by hand, so the tag cannot land on the
+wrong commit.
 
-`pnpm publish` replaces each `workspace:^` and `catalog:` range with a real version in the
-published `package.json`, so a host installs plain version ranges. Running the workflow by
-hand from the Actions tab does everything except the upload.
+A staged version is not installable yet. To release it, open the Staged Packages tab on
+npmjs.com, check that the versions came from the expected commit, and approve the batch with
+two-factor authentication. If something looks wrong, reject it and bump the version again,
+because a version number cannot be staged twice.
 
-Each package's `publishConfig` names the npm registry, so a machine whose `.npmrc` sends
-`@rharvey` elsewhere still publishes to npm, and sets `access` to `public`, because npm
-makes a new scoped package private otherwise. Each package's `prepublishOnly` script
-refuses a publish that npm runs, because npm would publish the `workspace:^` ranges as
-written. `pnpm lint` fails if a package loses any of these
-settings, or if an example or the workspace root loses `"private": true`.
+GitHub writes the release notes from the titles of the pull requests merged since the
+previous version, so a good PR title is the changelog entry.
+[`.github/release.yml`](./.github/release.yml) groups them by each PR's label: `breaking`
+for a change a host must react to, `enhancement`, `bug` and `documentation`. No commit
+convention is needed. Running the workflow by hand from the Actions tab does everything
+except the upload, the tag and the release.
 
-### A package's first release
+### Why a release needs two steps
 
-npm can only trust the workflow for a package that already exists. So the first release of
-a new package signs in with a token instead:
+The workflow is built so that a stolen credential or a bad dependency cannot ship a version
+on its own.
 
-1. On npmjs.com, create a granular access token with read and write access to
-   `@rharvey` packages and "Bypass two-factor authentication" ticked, since the workflow
-   cannot answer a 2FA prompt. Store it as the repo's `NPM_TOKEN` Actions secret.
-2. Merge the version bump. The workflow publishes with the token.
-3. Make each package trust the workflow. With npm 11.15 or later, run this for each new
-   package:
+- No npm token exists. npm trusts the workflow by name (trusted publishing), only in the
+  repository's `npm` environment, which only `main` can deploy to. The upload signs in with
+  a short-lived token GitHub issues to that run, and npm shows which commit built each
+  version (provenance).
+- The trust allows staging only. A version goes live when a maintainer approves it with
+  2FA, so a run someone tampered with can stage a bad version but cannot release it.
+- Install, checks and build run in a job that cannot get an npm token. The publish job
+  installs nothing and runs no package scripts.
+- Every action is pinned to a commit SHA, the release uses no dependency cache, and
+  checkout keeps no git token. [`.github/dependabot.yml`](./.github/dependabot.yml) proposes
+  new pins after a three-day wait.
+
+`pnpm pack` replaces each `workspace:^` and `catalog:` range with a real version in the
+packed `package.json`, so a host installs plain version ranges. Each package's
+`publishConfig` names the npm registry, so a machine whose `.npmrc` sends `@rharvey`
+elsewhere still publishes to npm, and sets `access` to `public`, because npm makes a new
+scoped package private otherwise. Each package's `prepublishOnly` script refuses a publish
+that npm runs, because npm would publish the `workspace:^` ranges as written. `pnpm lint`
+fails if a package loses any of these settings, or if an example or the workspace root
+loses `"private": true`.
+
+### A new package's first release
+
+npm can only trust the workflow for a package that already exists, so a maintainer creates
+a new package by releasing its first version from their own machine. No token is involved.
+
+1. Run `npm login` (npm 11.15 or later), which signs in through the browser with 2FA.
+2. On an up-to-date `main` with the version bump, build and stage the new package. pnpm
+   turns its `workspace:^` ranges into versions:
 
    ```sh
-   npm trust github @rharvey/whorl --repo rrharvey/whorl --file publish-packages.yml --allow-publish
+   pnpm install && pnpm build
+   pnpm --filter @rharvey/whorl-<name> stage publish --no-git-checks
    ```
 
-4. Delete the `NPM_TOKEN` secret and revoke the token. Later releases need neither.
+3. Approve the stage on npmjs.com. Rejecting it would delete the new package again. This
+   first version has no provenance, because it was not built by the workflow.
+4. Make the package trust the workflow, for staging only, and refuse tokens:
+
+   ```sh
+   npm trust github @rharvey/whorl-<name> --repo rrharvey/whorl --file publish-packages.yml --env npm --allow-stage-publish --yes
+   npm access set mfa=publish @rharvey/whorl-<name>
+   ```
+
+   A trust that no run uses within two days expires, so the next release should follow soon.
+
+5. Merge the version bump. The workflow skips any version already on npm, stages the rest,
+   and pushes the tag.
 
 ## Report a bug or ask a question
 

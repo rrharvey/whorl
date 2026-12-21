@@ -1,32 +1,37 @@
-# Publishes every package under packages/ to the public npm registry.
+# Stages every package under packages/ on the public npm registry.
 #
-# Merging a version bump to main publishes. `pnpm packages:version` sets the
+# Merging a version bump to main releases it. `pnpm packages:version` sets the
 # bump. The tag v<version> marks a finished release, so a push whose tag already
-# exists publishes nothing. That covers a package.json change with no bump. The
-# workflow pushes the tag itself, after the upload, so the tag always names the
-# commit it built, and then creates a GitHub release whose notes list the pull
-# requests merged since the previous version. Running the workflow by hand from
-# the Actions tab does everything except the upload, the tag and the release, as
-# a dry run.
+# exists stages nothing. That covers a package.json change with no bump. Running
+# the workflow by hand from the Actions tab does everything except the upload,
+# the tag and the release, as a dry run.
 #
-# npm trusts this workflow by name (trusted publishing), so the upload signs in
-# with a short-lived token that GitHub issues to this run, and no npm token is
-# stored in the repo. npm also records which commit and workflow built each
-# version (provenance). npm can only trust a workflow for a package that already
-# exists, so the very first upload of a package needs the NPM_TOKEN secret
-# instead. CONTRIBUTING.md's "Releasing" section has the steps.
-name: Publish packages and create release
+# The upload stages each version. A staged version is not installable until a
+# maintainer approves it on npmjs.com with two-factor authentication, so a run
+# that someone tampered with can stage a bad version but cannot release one.
+#
+# npm trusts this workflow by name, and only in the `npm` environment, which
+# only main can deploy to (trusted publishing). The upload signs in with a
+# short-lived token that GitHub issues to this run, so no npm token is stored
+# anywhere, and npm records which commit and workflow built each version
+# (provenance). CONTRIBUTING.md's "Releasing" section has the steps.
+#
+# Every action is pinned to a full commit SHA, so a moved tag cannot change the
+# code a release runs. Dependabot proposes new pins.
+name: Stage packages and create release
 
 on:
   push:
     branches: [main]
-    paths: ['packages/*/package.json']
+    paths:
+      - 'packages/*/package.json'
+      - '.github/workflows/publish-packages.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Two bumps merged close together publish one after the other, never at once.
+# Two bumps merged close together stage one after the other, never at once.
 concurrency:
   group: publish-packages
   cancel-in-progress: false
@@ -38,49 +43,45 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       released: ${{ steps.version.outputs.released }}
+      pnpm: ${{ steps.version.outputs.pnpm }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # `pnpm packages:check` in the publish job fails if the packages disagree,
-      # so any one of them gives the version.
+      # `pnpm packages:check` in the build job fails if the packages disagree,
+      # so any one of them gives the version. The pnpm version comes from
+      # package.json's packageManager, for the publish job, which has no checkout.
       - id: version
         run: |
           version=$(jq -r .version packages/whorl/package.json)
           tag=$(git ls-remote --tags origin "refs/tags/v$version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "released=$([ -n "$tag" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "pnpm=$(jq -r '.packageManager | sub("^pnpm@"; "") | sub("\\+.*$"; "")' package.json)" >> "$GITHUB_OUTPUT"
 
-  publish:
-    name: Check, build and publish packages
+  # Every install, check and build step runs here, where no step can ask GitHub
+  # for a token that npm accepts. The job hands the publish job finished
+  # tarballs and nothing else.
+  build:
+    name: Check, build and pack packages
     needs: version
     if: github.event_name == 'workflow_dispatch' || needs.version.outputs.released == 'false'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # Lets pnpm ask GitHub for the short-lived token that trusted publishing
-      # signs in with, and sign the provenance record.
-      id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Installs the pnpm version pinned in package.json's packageManager.
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      # No dependency cache: a cache that another workflow wrote could put code
+      # into a release.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-
-      # A package's first upload signs in with NPM_TOKEN, because npm can only
-      # trust this workflow for a package that already exists. With no secret
-      # set, nothing is written and pnpm signs in through trusted publishing.
-      - name: Sign in with NPM_TOKEN when it is set
-        run: |
-          if [ -n "$NPM_TOKEN" ]; then
-            echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" >> ~/.npmrc
-          fi
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
 
@@ -93,15 +94,54 @@ jobs:
       # bundle with its own build, and its ui/dist/ ships in whorl-devtools.
       - run: pnpm --filter @rharvey/whorl-devtools build:ui
 
-      # pnpm publish rewrites workspace:^ and catalog: ranges to real
-      # versions in each published package.json. It skips a package whose
-      # version is already in the registry, so rerunning a failed job
-      # publishes only what is missing. --no-git-checks lets a dry run start
-      # from any branch.
-      - name: Publish every package to npm
+      # pnpm pack rewrites workspace:^ and catalog: ranges to real versions in
+      # each packed package.json.
+      - run: pnpm --recursive --filter './packages/*' pack --pack-destination "$RUNNER_TEMP/tarballs"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarballs
+          path: ${{ runner.temp }}/tarballs/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that can get an npm token. It runs no repository code and
+  # installs no dependency: it stages the tarballs the build job packed.
+  publish:
+    name: Stage packages on npm
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      # Lets pnpm ask GitHub for the short-lived token that trusted publishing
+      # signs in with, and sign the provenance record.
+      id-token: write
+    steps:
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ needs.version.outputs.pnpm }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tarballs
+          path: tarballs
+
+      # Each tarball's package.json names the npm registry and public access.
+      # --ignore-scripts runs nothing from the package itself. A version that is
+      # already live on npm is skipped, so a rerun stages only what is missing.
+      - name: Stage every package on npm
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then dry_run=; else dry_run=--dry-run; fi
-          pnpm --recursive --filter './packages/*' publish --no-git-checks $dry_run
+          for tarball in tarballs/*.tgz; do
+            name=$(tar -xzOf "$tarball" package/package.json | jq -r .name)
+            version=$(tar -xzOf "$tarball" package/package.json | jq -r .version)
+            if curl -sf "https://registry.npmjs.org/${name/\//%2f}/$version" > /dev/null; then
+              echo "$name@$version is already on npm, skipped"
+              continue
+            fi
+            pnpm stage publish "$tarball" --ignore-scripts --provenance $dry_run
+          done
 
   # A separate job, so no install or build step ever holds a token that can write
   # to the repo. A tag pushed with GITHUB_TOKEN starts no other workflow.

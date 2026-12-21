@@ -93,3 +93,4 @@ below. Link the record from the page that describes the behavior.
 | [0057](./0057-exports-carry-a-stability-tier.md)                         | Exports carry a stability tier: stable, advanced or internal                |
 | [0058](./0058-older-databases-are-migrated-in-place.md)                  | Older databases are migrated in place when they open                        |
 | [0059](./0059-packages-are-published-to-npm.md)                          | Packages are published to the public npm registry                           |
+| [0060](./0060-releases-are-staged-and-approved.md)                       | Releases are staged on npm and approved with 2FA                            |

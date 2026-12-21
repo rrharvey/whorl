@@ -18,8 +18,9 @@ an organization that account cannot publish to, so the GitHub owner name could n
 
 - npm trusts the workflow by name (trusted publishing), so no npm token is stored, and each
   version records the commit and workflow that built it.
-- npm can only trust a workflow for a package that exists, so a package's first release
-  signs in with a token held in the `NPM_TOKEN` secret, which is deleted afterwards.
+- npm can only trust a workflow for a package that exists. How a new package gets created
+  without a token, and how a release is approved, is in
+  [0060](./0060-releases-are-staged-and-approved.md).
 - Each package's `publishConfig` names the npm registry and `access: "public"`, because npm
   makes a new scoped package private otherwise.
 - The version restarts at 0.1.0. While it starts with 0, a minor release may change the
