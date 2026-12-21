@@ -17,6 +17,8 @@ export {
 export { type ArchiveOutcome } from './archive.js'
 export { type DeleteOutcome } from './deletion.js'
 export {
+  listRuns,
+  runTrace,
   type EventEnvelope,
   type TraceEntry,
   type RunTrace,

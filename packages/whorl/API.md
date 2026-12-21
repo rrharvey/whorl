@@ -125,6 +125,7 @@ Stable. Imported from `@rharvey/whorl/events`. The [reference page](../../docs/r
 Advanced. Imported from `@rharvey/whorl/events/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/events/advanced.md) has the full comments.
 
 - interface `Actor`: Kind plus principal — used for the actor that resolved a suspended call.
+- function `decodeEvent(bytes: Uint8Array): ParseResult<WhorlEvent>`: Reads bytes back into an event, or reports why it could not.
 - function `encodeEvent(event: WhorlEvent): Uint8Array`: Turns an event into the bytes the log stores.
 - function `eventId(value: string): EventId`: Checks a string and returns it as an event id.
 - type `EventStream`: Which stream an event goes on: its run's, its conversation's, or either.
@@ -250,10 +251,13 @@ Stable. Imported from `@rharvey/whorl/log`. The [reference page](../../docs/refe
 
 Advanced. Imported from `@rharvey/whorl/log/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/log/advanced.md) has the full comments.
 
+- interface `AsyncStreamFold`: A fold that sometimes has to wait, such as one that reads a blob before it can say what an event comes to.
 - function `blobHash(uri: string): `${string}:${string}` | undefined`: The hash back out of a blob uri, or `undefined` for anything that is not one.
 - function `blobUri(hash: `${string}:${string}`): string`: The address of a blob inside its conversation's namespace.
+- function `createProjection(config: ProjectionConfig<TRecord>): Projection`: Creates a projection from a fold and a store.
 - function `migrationsToRun(migrations: readonly SchemaMigration<Connection>[], found: number, current: number, where: string): readonly SchemaMigration<Connection>[]`: The migrations that take a database at `found` to `current`, in the order they must run.
 - function `openWriter(driver: StorageDriver, stream: StreamId, options?: WriterOptions): Promise<LogWriter>`: Opens a stream and returns a writer positioned after its durable tail.
+- interface `ProjectionConfig`: What a projection needs: the driver, the shared hub, its store, its name, and how to fold a stream.
 - interface `SchemaMigration`: One step that moves a schema from `version - 1` to `version`.
 - interface `StreamFold`: One stream's fold.
 - function `streamKey(stream: StreamId): string`: A stable string for one stream, for drivers that key rows or name files by it.
@@ -593,6 +597,7 @@ Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../.
 - class `AssemblyError`: Something about the input assembly cannot honestly render.
 - const `CHARS_4: Estimator`: `whorl/chars-4`: byte length divided by four.
 - const `DEFAULT_POLICY_VERSION: 8`: The default policy's version.
+- function `endsRun(event: { type: string }): boolean`: Whether this event ends the run whose stream it is on.
 - function `evict(groups: readonly Group[], fixedCost: number, target: number): EvictionResult`: Drops whole groups, oldest first, until the total fits under `target`.
 - interface `EvictionResult`: What dropping old turns to fit the budget kept and dropped.
 - interface `ExpiredSuspensionQuery`: Which conversation to look in for suspended tool calls past their timeout.
@@ -746,6 +751,7 @@ Stable. Imported from `@rharvey/whorl/metrics`. The [reference page](../../docs/
 Advanced. Imported from `@rharvey/whorl/metrics/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/metrics/advanced.md) has the full comments.
 
 - function `createMetricsFold(start: StreamStart, options: MetricsFoldOptions): Promise<StreamFold<MetricsRecord>>`: Builds the fold for one stream.
+- const `DEFAULT_METRICS_READER: "metrics"`: The reader name the metrics reader saves its position under, unless given another.
 - interface `MetricsFoldOptions`: Settings for `createMetricsFold`.
 - interface `TokenSums`: The four token counts, summed.
 - function `totalUp(records: readonly MetricsRecord[], query: TotalsQuery): MetricsTotals`: Adds up whichever rows the query selects.

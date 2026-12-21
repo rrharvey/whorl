@@ -7,5 +7,6 @@
  */
 
 export { createMetricsFold, type MetricsFoldOptions } from './fold.js'
+export { DEFAULT_METRICS_READER } from './projection.js'
 export { totalUp } from './store.js'
 export { type TokenSums } from './host-cost.js'

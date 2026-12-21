@@ -96,6 +96,18 @@ readonly inputTokens: number;
 readonly outputTokens: number;
 ```
 
+## Variables
+
+### DEFAULT\_METRICS\_READER
+
+```ts
+const DEFAULT_METRICS_READER: "metrics" = 'metrics';
+```
+
+**`Advanced`**
+
+The reader name the metrics reader saves its position under, unless given another.
+
 ## Functions
 
 ### createMetricsFold()

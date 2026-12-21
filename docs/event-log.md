@@ -160,6 +160,12 @@ or gets a security review before it ships. The review asks three questions:
 2. Does it ever copy a whole payload into a record it stores?
 3. Does the place it writes to strip content to the same standard as the projection?
 
+A host that needs a view Whorl does not ship can build its own projection with
+`createProjection` from `@rharvey/whorl/log/advanced`. The host supplies a fold and a
+store. Whorl follows each stream, saves the reader's position, and holds a conversation's
+deletion until the reader has caught up. Pass `endsRun` as `endsStream`, so the projection
+lets go of a run's stream once the run has ended.
+
 ## Where next
 
 - [`events-reference.md`](./events-reference.md): the fields every event carries.

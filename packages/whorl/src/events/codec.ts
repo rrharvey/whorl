@@ -42,7 +42,7 @@ export function encodeEvent(event: WhorlEvent): Uint8Array {
  * thrown error, in the same `{ ok: false, issues }` shape a failed envelope
  * check uses.
  *
- * @internal
+ * @advanced
  */
 export function decodeEvent(bytes: Uint8Array): ParseResult<WhorlEvent> {
   let parsed: unknown

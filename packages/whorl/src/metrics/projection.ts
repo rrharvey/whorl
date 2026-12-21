@@ -35,7 +35,7 @@ import type { MetricsStore } from './store.js'
 /**
  * The reader name the metrics reader saves its position under, unless given another.
  *
- * @internal
+ * @advanced
  */
 export const DEFAULT_METRICS_READER = 'metrics'
 

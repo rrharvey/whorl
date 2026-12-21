@@ -52,6 +52,34 @@ The name of any event type in [EVENT\_TYPES](../events.md#event_types).
 
 ## Functions
 
+### decodeEvent()
+
+```ts
+function decodeEvent(bytes): ParseResult<WhorlEvent>;
+```
+
+**`Advanced`**
+
+Reads bytes back into an event, or reports why it could not.
+
+Never throws. A projection reads through the whole log in order to build up
+its state, and one bad record must not crash that process partway through.
+So malformed bytes and malformed JSON come back as issues instead of a
+thrown error, in the same `{ ok: false, issues }` shape a failed envelope
+check uses.
+
+#### Parameters
+
+##### bytes
+
+`Uint8Array`
+
+#### Returns
+
+[`ParseResult`](../events.md#parseresult)\<[`WhorlEvent`](../events.md#whorlevent)\>
+
+***
+
 ### encodeEvent()
 
 ```ts

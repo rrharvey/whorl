@@ -18,6 +18,7 @@ export {
   systemRegion,
   type SystemRegionInput,
 } from './default.js'
+export { endsRun } from './events.js'
 export { evict, type EvictionResult, type Group } from './evict.js'
 export { appendGuardrailNotes, guardrailNoteText } from './guardrail-note.js'
 export {
