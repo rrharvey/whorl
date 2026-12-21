@@ -95,3 +95,4 @@ below. Link the record from the page that describes the behavior.
 | [0059](./0059-packages-are-published-to-npm.md)                          | Packages are published to the public npm registry                           |
 | [0060](./0060-releases-are-staged-and-approved.md)                       | Releases are staged on npm and approved with 2FA                            |
 | [0062](./0062-a-call-that-needs-approval-pauses-before-it-starts.md)     | A call that needs approval pauses the run before it starts                  |
+| [0065](./0065-the-http-host-is-same-origin-by-default.md)                | The HTTP host is same-origin by default, and names the origins it allows    |

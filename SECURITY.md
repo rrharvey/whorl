@@ -25,9 +25,11 @@ users.
 - **The dev tools have no sign-in.** `whorl-dev` listens on `127.0.0.1` unless told
   otherwise, and anyone who can reach its port can read and change every conversation.
   Never bind it to a public address ([#27](https://github.com/rrharvey/whorl/issues/27)).
-- **The HTTP host allows any origin.** Its CORS headers send
-  `Access-Control-Allow-Origin: *`, so browsers send no cookies with its requests. A host
-  that signs users in with cookies across origins puts its own CORS layer in front.
+- **`allowedOrigins: '*'` opens the HTTP host to every website.** The host is
+  same-origin only by default. With `'*'`, a page on any site can call it, so use it only
+  when callers prove who they are with a token. Never combine it with
+  `insecureLocalDevIdentity()`, which would let any website the user has open read and
+  change conversations. A list of origins is the choice for cookies.
 - **The secret key guards dropped secrets.** Whorl keeps only a keyed hash of content
   tagged `secret`. Anyone with the key and a copy of the log can test guesses against
   those values, so keep the key out of the database, out of git and in a secret store.

@@ -121,11 +121,28 @@ and checks nothing. It is for a laptop, behind localhost, and its name says so.
 one local developer, so it needed no resolver.
 
 The host answers browser preflight requests and unknown paths before the resolver runs.
-Its cross-origin (CORS) headers allow any origin and list `Authorization` and
-`Whorl-Protocol`. Browsers never attach cookies to a request answered with a `*` origin,
-so a host that authenticates with cookies across origins needs its own CORS layer in
-front. [`SECURITY.md`](../SECURITY.md) lists this limit with the others a host should know
-before it serves real users.
+
+## Which pages can call the host
+
+By default only pages served from the host's own origin can call it from a browser. The
+host sends no cross-origin (CORS) headers, so a browser refuses a page on any other site.
+That default keeps a host on localhost safe, because a website the user has open cannot
+reach it ([0065](./decisions/0065-the-http-host-is-same-origin-by-default.md)).
+
+The `allowedOrigins` option on `createHttpHost` opens the host to other pages:
+
+- **A list of origins**, such as `['https://app.example.com']`, lets those pages in with
+  cookies. The host names the caller's origin back with `Access-Control-Allow-Credentials:
+true`. Use it when callers sign in with cookies.
+- **`'*'`** lets a page on any origin in, and the browser sends no cookies. Use it when
+  callers prove who they are with a token in the `Authorization` header.
+
+Each entry is a plain origin: a scheme, a host and an optional port. An entry with a path,
+or one that is not a URL, throws a `TypeError` when the host is created. Every answer to
+a host with a list carries `Vary: Origin`, so a cache never hands one origin's answer to
+another. The headers a page may send include `Authorization` and `Whorl-Protocol`.
+[`SECURITY.md`](../SECURITY.md) lists the limits a host should know before it serves real
+users.
 
 ## How big a request can be
 
