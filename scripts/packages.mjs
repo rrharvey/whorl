@@ -85,6 +85,16 @@ function check(tag) {
     if (manifest.scripts?.prepublishOnly !== GUARD) {
       problems.push(`${dir}: scripts.prepublishOnly must be "${GUARD}"`)
     }
+    // npm shows the README on the package's page and cannot follow a link
+    // relative to the repository, so every link in it is a full URL.
+    const readme = join(ROOT, dir, 'README.md')
+    if (!existsSync(readme)) {
+      problems.push(`${dir}: add a README.md, which npm shows on the package's page`)
+    } else if (/\]\(\.{1,2}\/|(?:src|href)="\.{1,2}\//.test(readFileSync(readme, 'utf8'))) {
+      problems.push(
+        `${dir}: README.md links by a relative path, which breaks on npm; use a full URL`,
+      )
+    }
     if (typeof manifest.version !== 'string' || !SEMVER.test(manifest.version)) {
       problems.push(`${dir}: version ${manifest.version} is not x.y.z`)
     }

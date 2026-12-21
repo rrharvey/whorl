@@ -109,8 +109,12 @@ tsconfig.json         extends ../../tsconfig.base.json; rootDir src, outDir dist
                       add types ["node"] if the package imports node: builtins
 tsconfig.test.json    extends ./tsconfig.json with noEmit + composite:false, exclude []
                       (this is what type-checks the tests)
+README.md             what the package does, how to install it, a short example; npm shows
+                      it on the package's page, so every link is a full URL
 src/index.ts
 ```
+
+The core package's README is the repository README with full URLs. Update both together.
 
 Then add a reference to it in the root [`tsconfig.json`](./tsconfig.json) so `tsc --build`
 picks it up, depend on siblings with `"workspace:^"`, and pull shared tools from the
