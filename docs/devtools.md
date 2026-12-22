@@ -310,7 +310,5 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 
 ## Open issues
 
-- Auth beyond loopback ([#27](https://github.com/rrharvey/whorl/issues/27))
 - Missing dev tools views, promote to case, and annotate ([#64](https://github.com/rrharvey/whorl/issues/64))
 - Review [skill](./glossary.md#skill) for the CLI ([#65](https://github.com/rrharvey/whorl/issues/65))
-- Request diff in the CLI ([#79](https://github.com/rrharvey/whorl/issues/79))

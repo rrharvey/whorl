@@ -113,7 +113,7 @@ and audit work for any slot.
   of a set slot's members reach the request, newest first. Every write still stays in the
   log and is replayed on every step.
 - **`onRemoved` is not read.** Assembly renders no marker where a member was
-  ([#53](https://github.com/rrharvey/whorl/issues/53)).
+  removed.
 - **`trust` and `position`** are covered in
   [`slot-content-trust.md`](./slot-content-trust.md) and
   [`default-assembly-policy.md`](./default-assembly-policy.md).

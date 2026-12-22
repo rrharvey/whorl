@@ -167,10 +167,6 @@ needs. The [API reference](./reference/api/README.md) has a page per entry.
 
 ## Open issues
 
-- Match tiers for replay: [#56](https://github.com/rrharvey/whorl/issues/56),
-  [#57](https://github.com/rrharvey/whorl/issues/57)
-- Miss policies for replay: [#58](https://github.com/rrharvey/whorl/issues/58),
-  [#59](https://github.com/rrharvey/whorl/issues/59)
 - Model judges for evals: [#60](https://github.com/rrharvey/whorl/issues/60)
 - Content checks on run output: [#61](https://github.com/rrharvey/whorl/issues/61)
 - Experiment totals miss [sub-run](./glossary.md#sub-run) spend: [#47](https://github.com/rrharvey/whorl/issues/47)

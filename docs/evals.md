@@ -256,12 +256,6 @@ latency scorers on a replay measure Whorl, not your tools.
 
 - Experiment totals miss [sub-run](./glossary.md#sub-run) spend ([#47](https://github.com/rrharvey/whorl/issues/47))
 - Reading stored reference outputs ([#55](https://github.com/rrharvey/whorl/issues/55))
-- `matcher` tier ([#56](https://github.com/rrharvey/whorl/issues/56)) and `positional`
-  tier ([#57](https://github.com/rrharvey/whorl/issues/57))
-- `simulate` ([#58](https://github.com/rrharvey/whorl/issues/58)) and `live`
-  ([#59](https://github.com/rrharvey/whorl/issues/59)) miss policies
 - Model-graded scorers ([#60](https://github.com/rrharvey/whorl/issues/60))
 - Content checks on final output ([#61](https://github.com/rrharvey/whorl/issues/61))
-- Taint-aware scoring ([#62](https://github.com/rrharvey/whorl/issues/62))
-- Pinning the assembly date ([#67](https://github.com/rrharvey/whorl/issues/67))
 - Hand-authored eval cases ([#68](https://github.com/rrharvey/whorl/issues/68))
