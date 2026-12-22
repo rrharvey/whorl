@@ -10,7 +10,7 @@
  * prompt is the delta most worth a shortcut.
  */
 
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl/log'
 import {
   replayRun,
   taintOf,
@@ -86,6 +86,7 @@ export async function editPrompt(
   into: ConversationScope,
   context: Omit<CommandContext, 'causedBy'>,
   prompt: { readonly text: string; readonly version: string },
+  notifier?: LogNotifier,
 ): Promise<ReplayResult> {
   return runReplay(
     driver,
@@ -94,6 +95,7 @@ export async function editPrompt(
       source,
       into,
       context,
+      ...(notifier === undefined ? {} : { notifier }),
     },
   )
 }

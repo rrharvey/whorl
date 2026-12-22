@@ -38,7 +38,7 @@ import {
 } from '@rharvey/whorl/conversation'
 import { DEFAULT_UPLOAD_MEDIA_TYPES } from '@rharvey/whorl/http'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
-import { LocalLogNotifier, StreamHub } from '@rharvey/whorl/log'
+import { LocalLogNotifier, StreamHub, type LogNotifier } from '@rharvey/whorl/log'
 import type { PriceSheet } from '@rharvey/whorl/metrics'
 import type { AnyScorer } from '@rharvey/whorl/eval'
 import { readStream, type Renderer, type ToolCallDecision } from '@rharvey/whorl/run'
@@ -65,6 +65,7 @@ import {
   type HostRecordsProvider,
 } from './host-records.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
+import { createRunLog, type RunLogLine } from './run-log.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import {
   ConversationWriters,
@@ -135,6 +136,13 @@ export interface DevtoolsServerOptions {
    * so only the host can say what to call it. Omit it and the UI shows ids.
    */
   readonly labelTenant?: TenantLabeler
+  /**
+   * Called with one readable line for each turn, model call and tool call this
+   * server runs, for a terminal. Lines never hold a message's text, and a
+   * failure's line holds its error message. Omit it and the server prints
+   * nothing about runs, which suits a server mounted inside an application.
+   */
+  readonly log?: (line: RunLogLine) => void
 }
 
 /**
@@ -217,7 +225,17 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
   // that is the case it is for: the local loop, where `whorl-dev` is both the
   // thing writing and the thing watching. A database some other process writes
   // is noticed by the hub's own poll instead, a second or two later.
-  const notifier = new LocalLogNotifier()
+  const local = new LocalLogNotifier()
+  const runLog =
+    options.log === undefined
+      ? undefined
+      : createRunLog({
+          driver,
+          hub: () => hub(),
+          write: options.log,
+          ...(options.prices === undefined ? {} : { prices: options.prices }),
+        })
+  const notifier: LogNotifier = runLog?.notifier(local) ?? local
 
   // Opened on the first message sent, not at startup: a server nobody writes
   // through never opens a writer, which is what keeps the read-only case
@@ -625,7 +643,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       if (options.host === undefined)
         throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
       const body = await readJsonBody(req)
-      writeJson(res, 200, await handleReplay(driver, options.host, body))
+      writeJson(res, 200, await handleReplay(driver, options.host, body, notifier))
       return true
     }
 
@@ -760,6 +778,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       // the connection being answered and its watch starting.
       for (const res of liveTails) res.destroy()
       liveTails.clear()
+      runLog?.close()
       await openHub?.close()
       openHub = undefined
 
@@ -854,7 +873,12 @@ function asReplayBody(value: unknown): ReplayRequestBody {
   }
 }
 
-async function handleReplay(driver: StorageDriver, host: HostOptions, body: unknown) {
+async function handleReplay(
+  driver: StorageDriver,
+  host: HostOptions,
+  body: unknown,
+  notifier: LogNotifier,
+) {
   const parsed = asReplayBody(body)
   const source = {
     scope: {
@@ -873,9 +897,9 @@ async function handleReplay(driver: StorageDriver, host: HostOptions, body: unkn
     principal: principalId(parsed.principal),
   }
   if (parsed.prompt !== undefined) {
-    return editPrompt(driver, host, source, into, context, parsed.prompt)
+    return editPrompt(driver, host, source, into, context, parsed.prompt, notifier)
   }
-  return runReplay(driver, host, { source, into, context })
+  return runReplay(driver, host, { source, into, context, notifier })
 }
 
 async function handleSendMessage(

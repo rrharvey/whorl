@@ -72,6 +72,8 @@ full cost and time. The sections after the table cover both.
 `whorl-dev` starts a web server and a web UI. While you develop, it is your agent's
 client. You type in the browser, and the answer arrives on the same screen that shows
 every event the turn wrote. Each run gets a line with its outcome, tokens, cost and time.
+The terminal prints [a line for each step](./devtools.md#what-the-terminal-prints) as well,
+so you can see a turn fail without opening the browser.
 
 The inspector is the column beside the chat that shows every run as an outline. It shows
 the record's own field names and values, with nothing summarized away. Each step opens

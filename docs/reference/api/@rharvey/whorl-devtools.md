@@ -587,6 +587,27 @@ readonly labelTenant?: TenantLabeler;
 Names a tenant for the screen. A tenant id is a stand-in the host issued,
 so only the host can say what to call it. Omit it and the UI shows ids.
 
+##### log?
+
+```ts
+readonly log?: (line) => void;
+```
+
+Called with one readable line for each turn, model call and tool call this
+server runs, for a terminal. Lines never hold a message's text, and a
+failure's line holds its error message. Omit it and the server prints
+nothing about runs, which suits a server mounted inside an application.
+
+###### Parameters
+
+###### line
+
+[`RunLogLine`](#runlogline)
+
+###### Returns
+
+`void`
+
 ##### prices?
 
 ```ts
@@ -1011,6 +1032,41 @@ Off the run's `run.started`: `conversation` or `eval`.
 ```ts
 readonly startedAt?: number;
 ```
+
+***
+
+### RunLogLine
+
+**`Stable`**
+
+One line about a run, for a terminal.
+
+#### Properties
+
+##### at
+
+```ts
+readonly at: number;
+```
+
+When it happened, from the event itself, in epoch milliseconds.
+
+##### level
+
+```ts
+readonly level: "error" | "warn" | "info";
+```
+
+`error` for a failed run, model call or tool call. `warn` for something
+that slows or changes a run, such as a retry. `info` for the rest.
+
+##### text
+
+```ts
+readonly text: string;
+```
+
+The line, with no time and no newline.
 
 ***
 

@@ -29,6 +29,7 @@ major release.
 - re-export `RunAddress`
 - function `runCli(argv: readonly string[], deps: CliDeps): Promise<CliResult>`: Runs one `whorl` command and returns its exit code and output.
 - interface `RunListing`: One run in a list: when it started and ended, its kind, agent and outcome.
+- interface `RunLogLine`: One line about a run, for a terminal.
 - re-export `RunTaint`
 - type `TenantLabeler`: Names a tenant for a person reading the dev tools.
 - interface `TenantListing`: One tenant in a list, with the host's label and when it was last active.

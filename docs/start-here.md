@@ -104,7 +104,8 @@ crash.
 
 **3. Serve it.** Run `pnpm exec whorl-dev` and open the address it prints, which is
 `http://127.0.0.1:4319` by default. Chat with the agent there, and watch the events it
-records as you go.
+records as you go. The terminal prints a line for each step too, and says why when one
+fails.
 
 **4. Look at what you got.** `data/agent.db` now holds every event. Beside it,
 `data/agent.db.secret-key` holds a development key Whorl generated on the first run.
