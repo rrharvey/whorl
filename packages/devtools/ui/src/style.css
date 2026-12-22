@@ -1305,7 +1305,9 @@ button:disabled {
 
 .chat-body {
   min-width: 0;
-  max-width: 100%;
+  /* Wider than its column by the 8px it hangs out on each side, so a
+     selected message's outline sits evenly around its text. */
+  max-width: calc(100% + 16px);
   padding: 2px 8px;
   margin: 0 -8px;
   border-radius: var(--radius);
@@ -1327,7 +1329,12 @@ button:disabled {
   font-size: 13px;
 }
 
-.chat-msg.selected .chat-body,
+/* Drawn inside the box. A message reaches the edge of the scrolling pane, which
+   cuts off anything outside it. */
+.chat-msg.selected .chat-body {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .chat-card.selected {
   box-shadow: 0 0 0 1px var(--accent);
 }
