@@ -234,8 +234,8 @@ npm can only trust the workflow for a package that already exists, so a maintain
 a new package by releasing its first version from their own machine. No token is involved.
 
 1. Run `npm login` (npm 11.15 or later), which signs in through the browser with 2FA.
-2. On an up-to-date `main` with the version bump, build and stage the new package. pnpm
-   turns its `workspace:^` ranges into versions:
+2. Check out the release PR's branch, which has the version bump, before the PR is merged.
+   Build and stage the new package. pnpm turns its `workspace:^` ranges into versions:
 
    ```sh
    pnpm install && pnpm build
@@ -244,17 +244,23 @@ a new package by releasing its first version from their own machine. No token is
 
 3. Approve the stage on npmjs.com. Rejecting it would delete the new package again. This
    first version has no provenance, because it was not built by the workflow.
-4. Make the package trust the workflow, for staging only, and refuse tokens:
+4. Make the package refuse tokens:
 
    ```sh
-   npm trust github @rharvey/whorl-<name> --repo rrharvey/whorl --file publish-packages.yml --env npm --allow-stage-publish --yes
    npm access set mfa=publish @rharvey/whorl-<name>
    ```
 
-   A trust that no run uses within two days expires, so the next release should follow soon.
-
-5. Merge the version bump. The workflow skips any version already on npm, stages the rest,
+5. Merge the release PR. The workflow skips any version already on npm, stages the rest,
    and pushes the tag.
+6. Just before you merge the next release PR, make the package trust the workflow, for
+   staging only:
+
+   ```sh
+   npm trust github @rharvey/whorl-<name> --repo rrharvey/whorl --file publish-packages.yml --env npm --allow-stage-publish --yes
+   ```
+
+   npm drops a new trust that no run publishes with inside two days. This release skips the
+   package, so a trust made now would expire unused.
 
 ## Report a bug or ask a question
 

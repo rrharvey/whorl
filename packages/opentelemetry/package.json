@@ -1,6 +1,6 @@
 {
   "name": "@rharvey/whorl-opentelemetry",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "OpenTelemetry tracing for AI agents built with Whorl: a span for each run, model call and tool call",
   "keywords": [
     "agent-framework",

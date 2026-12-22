@@ -3,6 +3,57 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.4.0
+
+**Breaking:** a diagnostics trace record now carries only an error's code, because an error
+message can quote a reply or whatever a tool wrote. Set `revealErrorMessages: true` on
+`createDiagnosticsReader` to send messages again. `FailureDetail.message` is now optional.
+
+These also look different after you upgrade. Stored conversations read as before.
+
+- `sampling` is now `modelSettings`.
+- The browser now receives the arguments of client-side tools and of tools with
+  `needsApproval`, which 0.3 hid. Set `showArguments: false` on a tool to keep them hidden.
+- An agent with no `systemPromptVersion` is labeled with a hash of its prompt, where 0.3 wrote
+  `agent@1`. Old records keep their label.
+- `whorl-dev` prints several lines at startup, so a script that read the old single line needs
+  a change.
+
+New packages:
+
+- **React.** `@rharvey/whorl-react` has `useConversation` for a chat page and
+  `useConversationList` for the list of past conversations beside it.
+- **OpenTelemetry.** `@rharvey/whorl-opentelemetry` sends each turn, model call and tool call
+  to a tracing service. Conversation text stays out.
+
+New in the other packages:
+
+- **Conversation history and access.** The HTTP host lists a user's past conversations, and
+  `canAccess` on `createHttpHost` decides who may open each one. Without it, users who share a
+  tenant can still open each other's conversations if they have the id.
+- **Approvals in the browser.** A waiting call survives a dropped connection, and Stop works
+  while a run waits. `cancelActiveRun` answers `ok: false` when the run could not be stopped.
+- **Provider options.** `modelSettings.providerOptions` sends settings only one provider has.
+  `Effort` gains `minimal`.
+- **Labels from content.** Prompts, skills and price sheets take their version from their
+  content when you leave it out. `whorl-dev` warns when a hook, resolver, guardrail or
+  hand-labeled prompt changed under the same version.
+- **Metrics and audit on the HTTP host.** Pass `projections` to `createHttpHost` and it runs
+  them for you.
+- **A line per turn in `whorl-dev`.** It prints each turn, model call and tool call with its
+  time, tokens and cost. `--quiet` keeps only problems. It also fails a turn whose
+  `stepSettings` or resolver gives two different answers to the same question.
+- **Dev tools.** New colors, Approve and Decline buttons for a waiting run, and time spent
+  waiting for a person no longer counts as active time.
+
+Fixed:
+
+- A tool that returns a plain object sent the model the word "undefined". The model now reads
+  the object as JSON, and a tool that returns nothing no longer ends the turn with an error.
+- A tenant whose id contains a colon could reach another tenant's open conversation.
+- Text no longer shows through the highlighted row in the inspector, and the outline around a
+  selected reply is no longer cut off.
+
 ## 0.3.1
 
 Nothing breaks and no behavior changes. A host that keeps its own view of the log can now
