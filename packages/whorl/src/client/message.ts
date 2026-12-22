@@ -58,11 +58,42 @@ export interface ClientMessageNode {
   readonly fromToolCall?: ToolCallId
 }
 
-function projectToolCall(call: ToolCall, revealTags: ReadonlySet<ContentTag>): ClientToolCall {
+const ARGUMENT_TAG: ContentTag = 'tool-io'
+const ARGUMENT_TAGS: ReadonlySet<ContentTag> = new Set([ARGUMENT_TAG])
+
+/**
+ * A call's arguments as a client may see them. They reach a client twice, on
+ * `tool.call.requested` and on the assistant message, and both go through
+ * here, so the two never disagree.
+ *
+ * A tool that shows its arguments shows the ones tagged `tool-io` and nothing
+ * more restricted. A host that also tagged a call `internal` or `secret` meant
+ * to withhold it, so any other tag the client may not see keeps it hidden.
+ *
+ * @internal
+ */
+export function projectArguments(
+  call: Pick<ToolCall, 'name' | 'arguments'>,
+  revealTags: ReadonlySet<ContentTag>,
+  showArguments: ((toolName: string) => boolean) | undefined,
+): ClientContent {
+  const { tags } = call.arguments
+  const shown =
+    tags.includes(ARGUMENT_TAG) &&
+    tags.every((tag) => tag === ARGUMENT_TAG || revealTags.has(tag)) &&
+    showArguments?.(call.name) === true
+  return projectContent(call.arguments, shown ? ARGUMENT_TAGS : revealTags)
+}
+
+function projectToolCall(
+  call: ToolCall,
+  revealTags: ReadonlySet<ContentTag>,
+  showArguments: ((toolName: string) => boolean) | undefined,
+): ClientToolCall {
   return {
     toolCallId: call.toolCallId,
     name: call.name,
-    arguments: projectContent(call.arguments, revealTags),
+    arguments: projectArguments(call, revealTags, showArguments),
   }
 }
 
@@ -75,13 +106,15 @@ function projectReasoning(
 
 /**
  * Turns a stored message node into what a client may see. Content whose tags
- * are not in `revealTags` arrives redacted.
+ * are not in `revealTags` arrives redacted, except the arguments of a tool
+ * `showArguments` answers `true` for.
  *
  * @internal
  */
 export function projectMessageNode(
   node: MessageNode,
   revealTags: ReadonlySet<ContentTag> = DEFAULT_REVEAL_TAGS,
+  showArguments?: (toolName: string) => boolean,
 ): ClientMessageNode {
   return {
     nodeId: node.nodeId,
@@ -94,7 +127,9 @@ export function projectMessageNode(
       : { reasoning: projectReasoning(node.reasoning, revealTags) }),
     ...(node.toolCalls === undefined
       ? {}
-      : { toolCalls: node.toolCalls.map((call) => projectToolCall(call, revealTags)) }),
+      : {
+          toolCalls: node.toolCalls.map((call) => projectToolCall(call, revealTags, showArguments)),
+        }),
     ...(node.toolCallId === undefined ? {} : { toolCallId: node.toolCallId }),
     ...(node.isError === undefined ? {} : { isError: node.isError }),
     ...(node.fromToolCall === undefined ? {} : { fromToolCall: node.fromToolCall }),

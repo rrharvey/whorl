@@ -601,6 +601,8 @@ Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../.
 
 - function `appendGuardrailNotes(blocks: readonly Block[], notes: readonly GuardrailNote[]): readonly Block[]`: The blocks with the run's notes added as one user block at the end.
 - class `AssemblyError`: Something about the input assembly cannot honestly render.
+- function `cancelPausedRun(request: CancelPausedRunRequest): Promise<boolean>`: Ends a run that is paused on a client-side tool or on an approval.
+- interface `CancelPausedRunRequest`: What stopping a paused run needs.
 - const `CHARS_4: Estimator`: `whorl/chars-4`: byte length divided by four.
 - const `DEFAULT_POLICY_VERSION: 8`: The default policy's version.
 - function `endsRun(event: { type: string }): boolean`: Whether this event ends the run whose stream it is on.
@@ -1003,7 +1005,7 @@ Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/
 - class `AccessDeniedError`: Any route — `403 {error: 'access-denied'}`.
 - interface `ActiveRun`: The run currently answering in a conversation, as the browser client sees it.
 - interface `BranchPoint`: Where a branch started, and why: an edit, regenerate, retry or fork.
-- interface `CancelResult`: Whether a cancel request reached a running run.
+- interface `CancelResult`: Whether the run was stopped, or had already ended.
 - interface `ClientState`: Everything the browser client knows about one conversation at a moment: the connection, the messages, and the active run.
 - interface `ConversationClient`: A browser-side handle on one conversation.
 - interface `ConversationClientOptions`: Settings for createConversationClient.

@@ -85,7 +85,8 @@ not ask, because `run` refuses it anyway.
 ## Decide in the browser
 
 The browser client's `activeRun.pausedFor` says what a paused run waits for. When it is
-`approval`, `pendingToolCalls` holds the call's name and arguments to show the person.
+`approval`, `pendingToolCalls` holds the call's name and arguments to show the person. The
+call stays there through a dropped connection.
 Send the answer with `decideToolCall`:
 
 <!-- docs-check setup
@@ -99,7 +100,8 @@ client.subscribe((state) => {
   const run = state.activeRun
   if (run?.pausedFor !== 'approval' || run.pausedToolCallId === undefined) return
   const call = state.pendingToolCalls.find((pending) => pending.toolCallId === run.pausedToolCallId)
-  const yes = window.confirm(`Let the assistant run ${call?.name ?? 'this tool'}?`)
+  const args = call?.arguments?.kind === 'inline' ? call.arguments.data : '(not shown)'
+  const yes = window.confirm(`Let the assistant run ${call?.name ?? 'this tool'}? ${args}`)
   void client.decideToolCall(
     run.pausedToolCallId,
     yes ? { approved: true } : { approved: false, reason: 'Not now.' },
@@ -109,6 +111,27 @@ client.subscribe((state) => {
 
 A client in another language posts to `POST /runs/:id/tool-decision`, which
 [`client-protocol.md`](./client-protocol.md#following-a-run) describes.
+
+The person can also stop the run in place of deciding. `cancelActiveRun` ends it, and the
+call never runs. The model reads on its next turn that the run was stopped.
+
+## Choose what the person sees
+
+A tool with `needsApproval` sends its arguments to the browser, because nobody can approve
+a call they cannot read. They are the arguments on the log, the same ones the tool runs
+with. The model wrote them, so show them as text and never as HTML.
+
+`showArguments` on the tool overrides that. Set it to `false` when the arguments hold
+something the person must not see, and have the page say what it can. Set it to `true` on a
+tool that needs no approval to let the page show what it is doing.
+
+- **Everyone who may read the conversation sees the arguments**, and not only the person
+  who decides. [`canAccess`](./access-control.md) says who that is.
+- **Every call to the tool is treated alike.** When `needsApproval` is a function, the
+  calls it lets through show their arguments too.
+- **A change covers old conversations**, because the host reads the setting each time it
+  sends an event.
+- **Results stay hidden**, and so do arguments tagged `internal` or `secret`.
 
 ## Decide from a script or a test
 
@@ -158,3 +181,5 @@ refuses a `decision`, each with code `wrong-answer`.
 
 [Record 0062](./decisions/0062-a-call-that-needs-approval-pauses-before-it-starts.md)
 gives the reasons behind these choices, including why a decision is not signed.
+[Record 0075](./decisions/0075-people-see-the-arguments-they-answer-for.md) covers what the
+person sees.

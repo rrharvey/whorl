@@ -19,7 +19,7 @@ import {
 import { ModelStreamError } from '../run/model.js'
 import type { ToolDeclaration } from '../tools/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createConversationClient, type ClientState, type ConversationClient } from './client.js'
 import { IDENTITY_HEADERS, startHost, startRefusingHost } from './protocol.test-support.js'
 import { listConversations } from './transport.js'
@@ -308,6 +308,102 @@ describe('createConversationClient', () => {
     await second.answerToolCall(APPROVE_CALL.toolCallId, { content: 'yes' })
     await waitFor(() => second.getState().activeRun?.finished === true, 10_000)
     await waitFor(() => first.getState().activeRun?.finished === true, 10_000)
+  })
+
+  it('keeps the call a run waits on through a dropped connection', async () => {
+    const client = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'approved, thanks' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    await client.sendMessage('please approve')
+    await waitFor(() => client.getState().activeRun?.pausedToolCallId === APPROVE_CALL.toolCallId)
+    await waitFor(() => client.getState().connectionStatus === 'live')
+    const before = client.getState().pendingToolCalls
+    expect(before).toHaveLength(1)
+
+    const { states } = statesOf(client)
+    opened.at(-1)?.server.closeAllConnections()
+    await waitFor(() => states.some((state) => state.connectionStatus === 'reconnecting'))
+    await waitFor(() => client.getState().connectionStatus === 'live')
+    for (const state of states) expect(state.pendingToolCalls).toStrictEqual(before)
+
+    await client.answerToolCall(APPROVE_CALL.toolCallId, { content: 'yes' })
+    await waitFor(() => client.getState().activeRun?.finished === true)
+    expect(client.getState().pendingToolCalls).toHaveLength(0)
+  })
+
+  it('stops waiting when another tab answers the call', async () => {
+    let step = 0
+    const hang = hangingAdapter()
+    const first = await setup({
+      // The run is still working after the answer, so nothing but the answer
+      // can be what ends the wait.
+      adapter: {
+        providerId: 'fake',
+        send(request, options) {
+          step += 1
+          const model = step === 1 ? scriptedAdapter([{ toolCalls: [APPROVE_CALL] }]) : hang
+          return model.send(request, options)
+        },
+      },
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    await first.sendMessage('please approve')
+    const second = openAnotherClient()
+    await waitFor(
+      () => second.getState().activeRun?.pausedToolCallId === APPROVE_CALL.toolCallId,
+      10_000,
+    )
+    await waitFor(() => second.getState().pendingToolCalls.length === 1, 10_000)
+
+    await second.answerToolCall(APPROVE_CALL.toolCallId, { content: 'yes' })
+    await waitFor(() => first.getState().activeRun?.pausedToolCallId === undefined, 10_000)
+    expect(first.getState().activeRun).toMatchObject({ finished: false, pausedFor: undefined })
+  })
+
+  it('stops a run that waits for the user, and takes the next message', async () => {
+    const client = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'hello again' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    await client.sendMessage('please approve')
+    await waitFor(() => client.getState().activeRun?.pausedToolCallId === APPROVE_CALL.toolCallId)
+
+    expect(await client.cancelActiveRun()).toStrictEqual({ ok: true })
+    await waitFor(() => client.getState().activeRun?.finished === true)
+    expect(client.getState().activeRun?.pausedToolCallId).toBeUndefined()
+    await waitFor(() => client.getState().pendingToolCalls.length === 0)
+    // Pressing Stop again is harmless, because the run has ended.
+    expect(await client.cancelActiveRun()).toStrictEqual({ ok: true })
+
+    await waitFor(() => client.getState().messages.at(-1)?.role === 'tool')
+    await client.sendMessage('something else')
+    await waitFor(() => client.getState().messages.at(-1)?.role === 'assistant')
+    expect(client.getState().messages.map((message) => message.role)).toStrictEqual([
+      'user',
+      'assistant',
+      'tool',
+      'user',
+      'assistant',
+    ])
+  })
+
+  it('says so when the host cannot stop a run that is still open', async () => {
+    const client = await setup({ adapter: hangingAdapter() })
+    await client.sendMessage('hello')
+    const real = globalThis.fetch
+    // A host on another machine is running it: this one has no such live run.
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      input.endsWith('/cancel')
+        ? Promise.resolve(Response.json({ error: 'not-running' }, { status: 404 }))
+        : real(input, init),
+    )
+    try {
+      await waitFor(async () => (await client.cancelActiveRun()).reason !== 'unknown')
+      expect(await client.cancelActiveRun()).toStrictEqual({ ok: false, reason: 'not-running' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('the client adopts the real head on a 409, so an immediate retry succeeds', async () => {

@@ -1847,7 +1847,7 @@ readonly reason: string;
 
 **`Stable`**
 
-Whether a cancel request reached a running run.
+Whether the run was stopped, or had already ended.
 
 #### Properties
 
@@ -1862,6 +1862,10 @@ readonly ok: boolean;
 ```ts
 readonly reason?: "not-running" | "unknown";
 ```
+
+Set when `ok` is false. `not-running`: the run has not ended, and the host
+could not stop it, because another process is running it or a crash left
+it open. `unknown`: the host has no such run.
 
 ***
 
@@ -1913,6 +1917,9 @@ The current path's messages — the primary view most consumers want.
 ```ts
 readonly pendingToolCalls: readonly ToolCallProgress[];
 ```
+
+The active run's tool calls that have no result yet, including one that
+waits for the user. They stay through a dropped connection.
 
 ##### streamingText
 
@@ -1983,6 +1990,9 @@ answerToolCall(toolCallId, result): Promise<void>;
 ```ts
 cancelActiveRun(): Promise<CancelResult>;
 ```
+
+Stops the active run, whether it is working or waiting for the user. A
+call it waits on gets an error result, so the next message can follow.
 
 ###### Returns
 

@@ -81,6 +81,10 @@ export interface ClientState {
   /** The full tree, for advanced/branch UI. */
   readonly tree: ConversationTree
   readonly activeRun: ActiveRun | undefined
+  /**
+   * The active run's tool calls that have no result yet, including one that
+   * waits for the user. They stay through a dropped connection.
+   */
   readonly pendingToolCalls: readonly ToolCallProgress[]
   /** The active run's answer, accumulated from deltas, until the durable message supersedes it. */
   readonly streamingText: string | undefined
@@ -100,12 +104,17 @@ export interface ClientState {
 }
 
 /**
- * Whether a cancel request reached a running run.
+ * Whether the run was stopped, or had already ended.
  *
  * @stable
  */
 export interface CancelResult {
   readonly ok: boolean
+  /**
+   * Set when `ok` is false. `not-running`: the run has not ended, and the host
+   * could not stop it, because another process is running it or a crash left
+   * it open. `unknown`: the host has no such run.
+   */
   readonly reason?: 'not-running' | 'unknown'
 }
 
@@ -151,6 +160,10 @@ export interface ConversationClient {
     toolCallId: ToolCallId,
     decision: { readonly approved: boolean; readonly reason?: string },
   ): Promise<void>
+  /**
+   * Stops the active run, whether it is working or waiting for the user. A
+   * call it waits on gets an error result, so the next message can follow.
+   */
   cancelActiveRun(): Promise<CancelResult>
   /** A pure local read over the already-held tree — no server round trip. */
   viewPath(node: NodeId): readonly ClientMessageNode[]
@@ -162,6 +175,14 @@ const RUN_COMPLETED = 'run.completed'
 const RUN_FAILED = 'run.failed'
 const RUN_CANCELLED = 'run.cancelled'
 const RUN_STATUS_CHANGED = 'run.status.changed'
+
+/** The events that end a pause, because the call it waited on was answered. */
+const CALL_SETTLED: ReadonlySet<string> = new Set([
+  'tool.call.authorized',
+  'tool.call.denied',
+  'tool.call.completed',
+  'tool.call.failed',
+])
 
 /** What a `run.status.changed` event on the conversation stream says. */
 interface RunStatusMarker {
@@ -329,6 +350,16 @@ export function createConversationClient(options: ConversationClientOptions): Co
       }
     }
 
+    // Another tab or device answered the call. Its outcome follows `run.paused`
+    // on the run's own stream, so it always arrives after the pause it ends.
+    if (
+      CALL_SETTLED.has(event.type) &&
+      event.toolCallId !== undefined &&
+      event.toolCallId === activeRun?.pausedToolCallId
+    ) {
+      activeRun = { ...activeRun, pausedToolCallId: undefined, pausedFor: undefined }
+    }
+
     if (
       (event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED) &&
       activeRun !== undefined &&
@@ -350,11 +381,9 @@ export function createConversationClient(options: ConversationClientOptions): Co
   }
 
   const subscription = transport.subscribe({
-    onConnecting() {
+    onConnecting(watchedRunId) {
       connectionStatus = connectionStatus === 'connecting' ? 'connecting' : 'reconnecting'
-      // Deltas have no `seq` and are never replayed on reconnect — anything
-      // provisional from the last connection can't be trusted.
-      folded = resetProvisional(folded)
+      folded = resetProvisional(folded, watchedRunId)
       emit()
     },
     onCaughtUp() {
@@ -447,11 +476,11 @@ export function createConversationClient(options: ConversationClientOptions): Co
       return { ok: true }
     } catch (error) {
       if (!(error instanceof RunNotRunningError)) throw error
-      // `cancel`'s 404 conflates "finished," "never existed," and "a
-      // different process" — disambiguate with `GET /runs/:id`.
+      // The 404 covers a run that finished, one that never existed, and one the
+      // host cannot reach. The run's own state tells them apart.
       try {
-        await transport.getRunState(run.runId)
-        return { ok: true }
+        const state = await transport.getRunState(run.runId)
+        return state.finished ? { ok: true } : { ok: false, reason: 'not-running' }
       } catch (innerError) {
         if (innerError instanceof NoSuchRunError) return { ok: false, reason: 'unknown' }
         throw innerError

@@ -20,6 +20,9 @@ users.
   before you go live.
 - **`canAccess` guards the HTTP routes only.** Code that opens the storage driver, and the
   tools your agent runs, reach what your server can reach. A tool checks its own caller.
+- **A browser sees the arguments of tools a person answers for.** Those are client-side
+  tools and tools with `needsApproval`. Everyone who may read the conversation receives
+  them. Set `showArguments: false` on a tool whose arguments they must not see.
 - **The identity resolver sees only the method, URL and headers.** It cannot read the
   body, the client certificate or the socket, so authentication must travel in a header
   such as `Authorization` ([#39](https://github.com/rrharvey/whorl/issues/39)).

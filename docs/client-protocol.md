@@ -10,7 +10,7 @@ reference client, and the rules here are the ones it follows.
 
 The contract has three parts, all in
 [`packages/whorl/protocol/`](../packages/whorl/protocol). A JSON Schema describes
-every [event](./glossary.md#event), frame, and HTTP body. Seven fixtures record whole conversations as a client
+every [event](./glossary.md#event), frame, and HTTP body. Eight fixtures record whole conversations as a client
 sees them, with the state the reference client is in at chosen points. A fixture schema
 describes the fixture files. A Swift or Kotlin client proves it conforms by replaying
 the fixtures and matching every [checkpoint](./glossary.md#checkpoint).
@@ -18,7 +18,7 @@ the fixtures and matching every [checkpoint](./glossary.md#checkpoint).
 The core rules, up front. Every request names protocol version 1 in a `Whorl-Protocol`
 header. The client builds its message tree from durable events alone.
 Token [deltas](./glossary.md#delta) show the answer early, may be dropped, and never replay, so a client throws
-away everything provisional on each new connection. The client saves one position per
+away streamed text on each new connection. The client saves one position per
 stream, read from each event's own `seq`, and sends both when it reconnects. It drops a
 second copy of any event id. Every write names the [head](./glossary.md#head) the client believes is current,
 and a stale one gets a 409 with the real head. Unknown event types and unknown fields
@@ -30,7 +30,7 @@ get ignored.
 | ----------------------------- | ------------------------------------------------------------------------------ |
 | `client-protocol.schema.json` | Client events, SSE frames, stream parameters, HTTP request and response bodies |
 | `fixture.schema.json`         | The shape of a fixture file                                                    |
-| `fixtures/*.json`             | Seven recorded conversations with checkpoints                                  |
+| `fixtures/*.json`             | Eight recorded conversations with checkpoints                                  |
 
 The schema uses JSON Schema draft 2020-12. Its root validates one client event. Every
 other shape sits under `$defs` by name: `SseFrame`, `StreamQuery`, `StaleHead`, and so on.
@@ -140,9 +140,8 @@ when the event arrives. Events in older logs carry no `toolCallId`.
 The host's [projection](./glossary.md#projection) drops everything else before it reaches the stream. The prompt
 [recipe](./glossary.md#recipe) (`context.assembled`), the request record (`model.request.started`), provider
 retries, [slot](./glossary.md#slot) writes, and the deletion mark never go out. Neither do reasoning deltas or
-partial tool arguments. Tool arguments are tagged `tool-io` and redacted by default, and a
-delta carries no tags to redact by, so `toClientEvent` keeps argument deltas off the
-stream entirely.
+partial tool arguments. Most tools' arguments are withheld, and a delta carries no tags to
+redact by, so `toClientEvent` keeps argument deltas off the stream entirely.
 
 `toClientEvent` builds each payload from a list of named fields, and drops any other
 field whatever tags a host reveals.
@@ -155,8 +154,9 @@ Content rides events as a list of parts, and each part's `kind` says where its b
 An `inline` part holds them in `data`, a `ref` part points at a stored [blob](./glossary.md#blob) by `uri`, and
 a `redacted` part means the host withheld them. All three carry `mediaType`, `bytes`,
 `hash`, and `tags`. By default a client
-sees the user's words and the model's output, and every tool argument and tool result
-arrives redacted. So does the `endTurn` text on `tool.call.completed` while a guardrail
+sees the user's words and the model's output, and every tool result arrives redacted. A
+call's arguments arrive `inline` when a person has to answer it, or when its tool sets
+`showArguments`, and redacted otherwise. So does the `endTurn` text on `tool.call.completed` while a guardrail
 checks endings, because it is tagged `internal` until the check passes. [`content-parts.md`](./content-parts.md) has the [tags](./glossary.md#tag).
 
 ## Building the tree
@@ -219,7 +219,7 @@ the last marker before `caught-up`, so a long history does not set off one recon
 old run.
 
 A run ends with `run.completed` or `run.failed`. A cancelled run ends with `run.failed`
-and code `cancelled`. Once the run ends, the client stops watching it.
+and code `cancelled`, whether it was working or paused. Once the run ends, the client stops watching it.
 
 A client-side tool pauses the run, and so does a call that needs a person's approval.
 `run.paused` names the call, and a `paused` marker names it on the conversation stream.
@@ -231,6 +231,15 @@ Both carry `waitingFor`, which says what the run waits for:
   with `POST /runs/{runId}/tool-decision`, as `decision` with `approved` and an optional
   `reason`. A yes runs the call on the host. A no writes `tool.call.denied` with code
   `declined` ([`approving-tool-calls.md`](./approving-tool-calls.md)).
+
+Someone else may answer first, from another tab or device. The call's
+`tool.call.authorized`, `denied`, `completed` or `failed` then arrives on the run stream
+after `run.paused`, and the run waits for nothing.
+
+A user may also stop the run in place of answering, with `POST /runs/{runId}/cancel`. The
+client sends `conversationId`, because the host finds a paused run only through its
+conversation. The waiting call gets a tool message with `isError`, and then
+`tool.call.denied` or `tool.call.failed` with code `cancelled`.
 
 A log written before approvals existed has no `waitingFor`, which means `result`. Either
 way the run resumes on the same stream.
@@ -248,9 +257,12 @@ and the host sends only what is newer. The rules:
 - **Drop the second copy of an id.** Delivery is at-least-once, so a resend is legal.
   The positions already stop most replays, so the reference client remembers only the
   last 1,024 ids.
-- **Throw away everything provisional on every new connection, the first one included.**
-  Deltas never replay. Text streamed before the drop may have missed pieces, and the
-  pieces sent while the client was away are gone.
+- **Throw away streamed text on every new connection, the first one included.** Deltas
+  never replay. Text streamed before the drop may have missed pieces, and the pieces sent
+  while the client was away are gone.
+- **Keep the pending tool calls of the run you still watch.** They come from durable
+  events, and the host sends nothing from before the run position again, so a call thrown
+  away would never come back. Throw away the calls of a run you stop watching.
 
 After a reconnect, streamed text restarts at whatever delta arrives next, so a client may
 show only the end of an answer until the message lands. A `deltaIndex` above 0 on the
@@ -268,8 +280,8 @@ first delta for an anchor tells the client it joined part way.
 | `POST /conversations/{id}/deletion`     | `reason`                                                                   | 200 `seq`                                                              | no         |
 | `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`                                   | 202 `runId`                                                            | no         |
 | `POST /runs/{runId}/tool-decision`      | `conversationId`, `toolCallId`, `decision`                                 | 202 `runId`                                                            | no         |
+| `POST /runs/{runId}/cancel`             | optional `conversationId`                                                  | 202 `runId`                                                            | no         |
 | `GET /conversations`                    | optional `agent`, `archived`, `limit`, `cursor`                            | 200 `conversations`, and optional `nextCursor`                         | no         |
-| `POST /runs/{runId}/cancel`             | none                                                                       | 202 `runId`                                                            | no         |
 | `GET /runs/{runId}?conversationId={id}` | none                                                                       | 200 `runId`, `finished`, `pausedToolCallId`, and optional `waitingFor` | no         |
 | `POST /conversations/{id}/blobs`        | none                                                                       | 201 `uri`, `mediaType`, `bytes`, `hash`, and optional `name`           | no         |
 
@@ -330,7 +342,7 @@ the deletion from the 410 its next write gets.
 ## What a client must and must not assume
 
 A client must follow the rules above: send the version, ignore what it does not know,
-drop duplicate ids, build the tree from durable events, reset provisional state on each
+drop duplicate ids, build the tree from durable events, reset streamed text on each
 connection, and handle 409 and 410. It treats `ref` content as something to fetch and
 `redacted` content as present but withheld.
 
@@ -357,6 +369,7 @@ checkpoint. `protocol-fixtures.test.ts` does this with whorl/browser's own code.
 | `tool-ends-turn`     | A tool result that ends the run with the host's text, after one model call   |
 | `branch-and-switch`  | An edit that forks the tree, then a switch back, all from a replay           |
 | `reconnect-mid-run`  | Two drops while streaming, lost and dropped deltas, and a duplicate frame    |
+| `drop-while-paused`  | A drop while a call waits for approval, then a stop in place of an answer    |
 | `interrupted-stream` | A cancel mid-answer, leaving an assistant message marked `interrupted`       |
 | `deletion`           | A deletion mid-run, with a silent stream and a run failed for that reason    |
 

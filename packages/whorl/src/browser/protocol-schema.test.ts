@@ -379,6 +379,18 @@ function recordedTurns(): Promise<Recording[]> {
         answer('tool-result', answered, 'RunAccepted')
       },
     ),
+    // An approval the user stops in place of answering.
+    record(
+      [{ toolCalls: [asks('call_approve', 'approve')] }],
+      { assembly: { budgetLimit: 100_000, tools: [APPROVE] } },
+      async ({ host, runId: run, answer, live }) => {
+        await live.waitFor((frames) =>
+          frames.some((raw) => JSON.stringify(parseSseFrame(raw)?.data).includes('"paused"')),
+        )
+        const stopped = await post(host.baseUrl, `/runs/${run}/cancel`, { conversationId: 'c1' })
+        answer('cancel', stopped, 'RunAccepted')
+      },
+    ),
     // A cancel while the model streams, then the writes the tree takes.
     record(
       [{ deltas: ['Once ', 'upon'], hang: true }, { deltas: ['A'] }],

@@ -37,8 +37,11 @@ import { createResumeState } from './resume.js'
 const RECONNECT_DELAY_MS = 250
 
 export interface SubscribeHandlers {
-  /** Fires before every physical connection attempt, first one included. */
-  onConnecting(): void
+  /**
+   * Fires before every physical connection attempt, first one included, with
+   * the run that connection watches.
+   */
+  onConnecting(watchedRunId: string | undefined): void
   /** Fires once per physical connection, once catch-up is complete. */
   onCaughtUp(): void
   onEvent(event: ClientEvent): void
@@ -315,7 +318,10 @@ export function createTransport(options: TransportOptions): Transport {
     },
 
     async cancelRun(runId) {
-      const { status, body } = await post(`/runs/${runId}/cancel`, undefined)
+      // The conversation says where a paused run's log is. A running one needs only its id.
+      const { status, body } = await post(`/runs/${runId}/cancel`, {
+        conversationId: options.conversationId,
+      })
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
       if (status === 202) return body as CancelAccepted
       if (status === 404 && errorBody(body) === 'not-running') throw new RunNotRunningError(runId)
@@ -356,10 +362,10 @@ export function createTransport(options: TransportOptions): Transport {
       async function connectOnce(): Promise<void> {
         const controller = new AbortController()
         currentAbort = controller
-        handlers.onConnecting()
+        const query = resume.query()
+        handlers.onConnecting(query.runId)
 
         const params = new URLSearchParams()
-        const query = resume.query()
         if (query.runId !== undefined) params.set('runId', query.runId)
         if (query.sinceConversationSeq !== undefined) {
           params.set('sinceConversationSeq', String(query.sinceConversationSeq))
