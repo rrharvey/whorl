@@ -18,6 +18,8 @@
  */
 
 import type { NormalizedUsage } from '../run/index.js'
+import { contentLabel } from '../run/content.js'
+import { canonicalize } from '../tools/canonicalize.js'
 import type { CostBreakdown, CostFigure } from './record.js'
 
 /**
@@ -91,7 +93,12 @@ export interface MeteredSpend {
  * @stable
  */
 export interface PriceSheetSpec {
-  readonly version: string
+  /**
+   * Leave it out and the version is the start of a hash of the currency, prices
+   * and meters, such as `sha256:9f2c41d07ab3`, so it changes when a price does.
+   * The order the prices are listed in does not count.
+   */
+  readonly version?: string
   /** Defaults to `USD`. */
   readonly currency?: string
   /** Keyed `providerId/model`, matched exactly. */
@@ -112,9 +119,12 @@ export interface PriceSheetSpec {
 export function staticPriceSheet(spec: PriceSheetSpec): PriceSheet {
   const prices = new Map(Object.entries(spec.prices))
   const meters = new Map(Object.entries(spec.meters ?? {}))
+  const currency = spec.currency ?? 'USD'
   return {
-    version: spec.version,
-    currency: spec.currency ?? 'USD',
+    version:
+      spec.version ??
+      contentLabel(canonicalize({ currency, prices: spec.prices, meters: spec.meters ?? {} })),
+    currency,
     priceFor: (providerId, model) => prices.get(`${providerId}/${model}`),
     priceForMeter: (meter) => meters.get(meter),
   }

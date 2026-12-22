@@ -4421,8 +4421,10 @@ readonly slotBlockPosition: SlotBlockPosition;
 ##### systemPrompt
 
 ```ts
-readonly systemPrompt: SystemPrompt | undefined;
+readonly systemPrompt: Required<SystemPrompt> | undefined;
 ```
+
+Its version is always filled in, from the text when the host gave none.
 
 ##### toolConcurrency
 
@@ -6111,13 +6113,16 @@ The system prompt text, with a version that is recorded on each `context.assembl
 readonly text: string;
 ```
 
-##### version
+##### version?
 
 ```ts
-readonly version: string;
+readonly version?: string;
 ```
 
-Lands on `context.assembled` as `systemPromptVersion`.
+Lands on `context.assembled` as `systemPromptVersion`. Leave it out and the
+label is the start of the text's hash, such as `sha256:9f2c41d07ab3`, so it
+changes whenever the text does. Set it for a prompt built from a template,
+where every user would otherwise get a label of their own.
 
 ***
 

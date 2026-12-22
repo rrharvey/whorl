@@ -59,7 +59,7 @@ describe('createAgent', () => {
     expect(config.hostOptions.assembly.budgetLimit).toBe(200_000)
     expect(config.hostOptions.assembly.systemPrompt).toEqual({
       text: 'be terse',
-      version: 'agent@1',
+      version: expect.stringMatching(/^sha256:[0-9a-f]{12}$/u),
     })
   })
 

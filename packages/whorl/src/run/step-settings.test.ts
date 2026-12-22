@@ -276,6 +276,19 @@ describe('a turn with step settings', () => {
     ])
   })
 
+  it("labels a step's own prompt from its text when the step gave no version", async () => {
+    const { store, conversation } = await asked()
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter: fakeModel(),
+        stepSettings: () => ({ systemPrompt: { text: 'Answer in one sentence.' } }),
+      }),
+    )
+    expect((await recipes(store, result.runId))[0]?.systemPromptVersion).toMatch(
+      /^sha256:[0-9a-f]{12}$/u,
+    )
+  })
+
   it('fails the step, before any model call, when the named tool is not offered', async () => {
     const { store, conversation } = await asked()
     const adapter = fakeModel()

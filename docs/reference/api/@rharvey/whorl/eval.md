@@ -2656,7 +2656,8 @@ The recipe fields off the run's last `context.assembled`.
 The last one rather than every one, because a recipe check asks "was this run
 configured the way the experiment declared", and the answer that matters is
 the one that was still in force at the end. The restated values —
-`systemPrompt`, `tools`, `slots` — are not here, being content.
+`systemPrompt`, `tools`, `slots` — are not here, being content. The prompt's
+hash is, because it shows a changed prompt without showing the text.
 
 #### Properties
 
@@ -2818,6 +2819,16 @@ setting.
 ```ts
 readonly slotOrderingVersions: readonly string[];
 ```
+
+##### systemPromptHash?
+
+```ts
+readonly systemPromptHash?: `${string}:${string}`;
+```
+
+The hash of the prompt's text. Two runs that disagree here had different
+prompts, even when a hand-written version was never bumped. Absent when the
+run had no system prompt.
 
 ##### systemPromptVersion?
 

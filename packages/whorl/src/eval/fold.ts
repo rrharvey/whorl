@@ -433,6 +433,8 @@ function recipeOf(payload: ContextAssembledPayload): RecipeSummary {
     ...(payload.systemPromptVersion === undefined
       ? {}
       : { systemPromptVersion: payload.systemPromptVersion }),
+    // The hash is on the record whether the step stated the text or pointed back at it.
+    ...(payload.systemPrompt === undefined ? {} : { systemPromptHash: payload.systemPrompt.hash }),
     reducerVersion: payload.reducerVersion,
     rendererVersion: payload.rendererVersion,
     budgetEstimatorVersion: payload.budgetEstimatorVersion,

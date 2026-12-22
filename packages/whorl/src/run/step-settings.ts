@@ -16,7 +16,7 @@
  */
 
 import type { MessageNode } from '../conversation/index.js'
-import { AssemblyError, type SystemPrompt } from './policy.js'
+import { AssemblyError, labeledPrompt, type SystemPrompt } from './policy.js'
 import type { OfferedTool, ModelSettings, ToolChoice } from './render.js'
 import { resolveReplySchema, type ReplySchema, type ResolvedReplySchema } from './reply.js'
 
@@ -139,7 +139,7 @@ export interface ResolvedStepSettings<T extends { readonly name: string } = Offe
   readonly toolChoice: ToolChoice | undefined
   readonly requireToolCall: boolean
   /** Undefined when the step keeps the assembly's own prompt. */
-  readonly systemPrompt: SystemPrompt | undefined
+  readonly systemPrompt: Required<SystemPrompt> | undefined
   /** The tools this step offers, in the run's order: all of them unless the step named some. */
   readonly tools: readonly T[]
   /** Whether the step offers fewer tools than the run declares, so a call to any other is denied. */
@@ -219,7 +219,7 @@ export function resolveStepSettings<T extends { readonly name: string } = Offere
     modelSettings: chosen.modelSettings ?? turn.modelSettings,
     toolChoice,
     requireToolCall,
-    systemPrompt: chosen.systemPrompt,
+    systemPrompt: labeledPrompt(chosen.systemPrompt),
     tools,
     named: named !== undefined || tools.length < declared.length,
     replySchema: resolvedReply,

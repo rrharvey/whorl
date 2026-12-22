@@ -628,7 +628,11 @@ What the model is told about who it is. Recorded on every turn, with its version
 readonly systemPromptVersion?: string;
 ```
 
-Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
+A label for the prompt, recorded on every turn. Leave it out and Whorl uses
+the start of the text's hash, such as `sha256:9f2c41d07ab3`, which changes
+whenever the text does. A label you write yourself is recorded as it is, so
+bump it when the text changes. Write your own when the prompt is built from
+a template, where every user would otherwise get a label of their own.
 
 ##### toolConcurrency?
 
@@ -1555,7 +1559,11 @@ What the model is told about who it is. Recorded on every turn, with its version
 readonly systemPromptVersion?: string;
 ```
 
-Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
+A label for the prompt, recorded on every turn. Leave it out and Whorl uses
+the start of the text's hash, such as `sha256:9f2c41d07ab3`, which changes
+whenever the text does. A label you write yourself is recorded as it is, so
+bump it when the text changes. Write your own when the prompt is built from
+a template, where every user would otherwise get a label of their own.
 
 ###### Inherited from
 
@@ -2117,15 +2125,18 @@ providers put the tool list at the front of the request, so the step
 after a load that turns tools on pays full price for the whole request
 once. A tool two skills name is offered when either one is loaded.
 
-##### version
+##### version?
 
 ```ts
-readonly version: string;
+readonly version?: string;
 ```
 
-Bump it whenever the instructions change. It goes on the `<skill>` tag, so
-the record shows which text the model read, and a skill loaded at an older
-version loads again.
+It goes on the `<skill>` tag, so the record shows which text the model
+read, and a skill loaded at an older version loads again. Leave it out and
+Whorl uses the start of a hash of the instructions and the file list, such
+as `sha256:9f2c41d07ab3`, so an edited skill loads again by itself. The
+hash does not cover what is inside the reference files. A version you write
+yourself needs a bump whenever the instructions change.
 
 ***
 

@@ -17,6 +17,7 @@
  */
 
 import { type SkillCatalogEntry } from '../run/index.js'
+import { contentLabel } from '../run/content.js'
 import {
   keptSkillLoads,
   LOAD_SKILL_TOOL,
@@ -72,11 +73,14 @@ export interface Skill {
   /** One line in the catalog. The model reads it to decide when to load the skill. */
   readonly description: string
   /**
-   * Bump it whenever the instructions change. It goes on the `<skill>` tag, so
-   * the record shows which text the model read, and a skill loaded at an older
-   * version loads again.
+   * It goes on the `<skill>` tag, so the record shows which text the model
+   * read, and a skill loaded at an older version loads again. Leave it out and
+   * Whorl uses the start of a hash of the instructions and the file list, such
+   * as `sha256:9f2c41d07ab3`, so an edited skill loads again by itself. The
+   * hash does not cover what is inside the reference files. A version you write
+   * yourself needs a bump whenever the instructions change.
    */
-  readonly version: string
+  readonly version?: string
   /** Returns the skill's full text. Called each time the model loads the skill. */
   readonly instructions: () => string | Promise<string>
   /** Reference files the instructions may point the model to. */
@@ -124,8 +128,11 @@ export function checkSkills(skills: readonly Skill[], skillLimit: number): void 
     ) {
       issues.push(`${label}: the description must be 1 to 1024 characters`)
     }
-    if (typeof skill.version !== 'string' || skill.version.trim() === '') {
-      issues.push(`${label}: the version must be a non-empty string`)
+    if (
+      skill.version !== undefined &&
+      (typeof skill.version !== 'string' || skill.version.trim() === '')
+    ) {
+      issues.push(`${label}: the version, when given, must be a non-empty string`)
     }
     if (typeof skill.instructions !== 'function') {
       issues.push(`${label}: instructions must be a function that returns the skill's text`)
@@ -224,15 +231,20 @@ function loadSkillTool(skills: readonly Skill[], skillLimit: number): ToolHandle
           isError: true,
         }
       }
+      // A skill with no version is labeled from its text, so that text has to
+      // be read before anything can say whether this version is loaded.
+      const read = async (): Promise<string> => withFileList(skill, await skill.instructions())
+      const unlabeled = skill.version === undefined ? await read() : undefined
+      const version = skill.version ?? contentLabel(unlabeled ?? '')
       // An error result, so it takes no kept place and cannot push the skill
       // it points at out of the newest loads.
-      if (isLoaded(context.path, skill, skillLimit)) {
+      if (isLoaded(context.path, skill.name, version, skillLimit)) {
         return {
           content: `The skill ${skill.name} is already loaded. Its instructions are in an earlier ${LOAD_SKILL_TOOL} result in this conversation.`,
           isError: true,
         }
       }
-      return markSkill(skill.name, skill.version, withFileList(skill, await skill.instructions()))
+      return markSkill(skill.name, version, unlabeled ?? (await read()))
     },
   })
 }
@@ -257,8 +269,13 @@ function withFileList(skill: Skill, instructions: string): string {
  * reports as loaded is one the model can still see. A load that has fallen out
  * of the newest ones may be trimmed, so the skill loads again.
  */
-function isLoaded(path: readonly ToolPathMessage[], skill: Skill, skillLimit: number): boolean {
-  const opening = skillOpening(skill.name, skill.version)
+function isLoaded(
+  path: readonly ToolPathMessage[],
+  name: string,
+  version: string,
+  skillLimit: number,
+): boolean {
+  const opening = skillOpening(name, version)
   return keptSkillLoads(path, skillLimit).some((text) => text.startsWith(opening))
 }
 

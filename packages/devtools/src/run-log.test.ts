@@ -261,6 +261,7 @@ describe('what the dev server says about a run', () => {
   it.each([
     ['as it was', {}],
     ['with an edited prompt', { prompt: { text: 'Be kind.', version: 'v2' } }],
+    ['with an edited prompt and no version', { prompt: { text: 'Be kind.' } }],
   ])('prints a replay %s, and calls it one', async (_, body) => {
     const post = await serve(hostWith(scriptedModel([{ text: 'one' }, { text: 'two' }])))
     const sent = await post(MESSAGES, HELLO)

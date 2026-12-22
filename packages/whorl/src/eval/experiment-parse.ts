@@ -127,6 +127,7 @@ const KNOB_ELSEWHERE: Readonly<Record<string, string>> = {
   slots: 'set slotDeclarations',
   toolSchemaVersions: 'the schema versions come from the tools offered, so set assembly.tools',
   systemPromptVersion: 'the version comes with the prompt, so set assembly.systemPrompt',
+  systemPromptHash: 'the hash comes from the prompt text, so set assembly.systemPrompt',
 }
 
 /** Recipe fields with no knob anywhere in this build, and what each one actually is. */
@@ -275,10 +276,14 @@ function checkAssembly(value: unknown, at: string, issues: string[]): void {
   const prompt = value['systemPrompt']
   if (prompt !== undefined) {
     if (!isRecord(prompt)) {
-      issues.push(`${at}assembly.systemPrompt must be an object with text and version`)
+      issues.push(
+        `${at}assembly.systemPrompt must be an object with text, and a version if you want your own label`,
+      )
     } else {
       checkText(prompt['text'], `${at}assembly.systemPrompt.text`, issues)
-      checkText(prompt['version'], `${at}assembly.systemPrompt.version`, issues)
+      if (prompt['version'] !== undefined) {
+        checkText(prompt['version'], `${at}assembly.systemPrompt.version`, issues)
+      }
     }
   }
   const tools = value['tools']

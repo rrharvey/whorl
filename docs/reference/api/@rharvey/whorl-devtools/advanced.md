@@ -1283,7 +1283,7 @@ On a tool result: whether the tool marked it as an error.
 ##### kind
 
 ```ts
-readonly kind: "data" | "media" | "text" | "tool-call" | "tool-result";
+readonly kind: "text" | "data" | "media" | "tool-call" | "tool-result";
 ```
 
 ##### name?

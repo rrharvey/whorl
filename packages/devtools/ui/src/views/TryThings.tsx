@@ -123,7 +123,9 @@ export function TryThings(props: { readonly scope: Scope; readonly runId: string
           },
           into: { conversationId: into().trim() },
           principal: principal().trim(),
-          ...(text.length > 0 && version.length > 0 ? { prompt: { text, version } } : {}),
+          ...(text.length > 0
+            ? { prompt: { text, ...(version.length > 0 ? { version } : {}) } }
+            : {}),
         }
         const result = await postReplay(request)
         setState({ phase: 'done', value: result })
@@ -154,7 +156,7 @@ export function TryThings(props: { readonly scope: Scope; readonly runId: string
         <span class="micro-label">Prompt version</span>
         <input
           type="text"
-          placeholder="prompt version (required if editing)"
+          placeholder="prompt version (leave blank to label it from the text)"
           value={promptVersion()}
           onInput={(event) => setPromptVersion(event.currentTarget.value)}
         />

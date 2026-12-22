@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openConversation } from '@rharvey/whorl/conversation'
 import { JsonlDiagnosticSink } from '@rharvey/whorl/diagnostics'
-import { inlineText, runTurn } from '@rharvey/whorl/run'
+import { inlineText, readStream, runTurn, type ContextAssembledPayload } from '@rharvey/whorl/run'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { runId as toRunId } from '@rharvey/whorl/events'
+import { conversationId as toConversationId, runId as toRunId } from '@rharvey/whorl/events'
 import { createHostRecorder } from '@rharvey/whorl/metrics'
 import { runCli } from './cli.js'
 import { hostRecordsFrom } from './host-records.js'
@@ -43,6 +43,58 @@ describe('runCli', () => {
       await driver.close()
     }
   }
+
+  it.each([
+    ['labels an edited prompt from its text', [], /^sha256:[0-9a-f]{12}$/u],
+    ['keeps the version given for an edited prompt', ['--prompt-version', 'v2'], /^v2$/u],
+  ])('replay %s', async (_, flags, expected) => {
+    await seed()
+    const driver = new SqliteDriver({ path: dbPath })
+    const recorded = await recordTurn(driver, scriptedModel([{ text: 'again' }]), 'hello')
+    await driver.close()
+    const replayed = await runCli(
+      [
+        'replay',
+        recorded,
+        '--db',
+        dbPath,
+        '--conversation',
+        SCOPE.conversationId,
+        '--into',
+        'conv_replay',
+        '--principal',
+        'dev',
+        '--prompt-text',
+        'Be kind.',
+        ...flags,
+      ],
+      {
+        host: {
+          renderer: jsonRenderer,
+          adapter: scriptedModel([{ text: 'hi' }]),
+          model: 'fake-model',
+          modelSettings: MODEL_SETTINGS,
+          assembly: { budgetLimit: 100_000 },
+          secretHashKey: SECRET_HASH_KEY,
+        },
+      },
+    )
+    expect(replayed.exitCode).toBe(0)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const { result } = JSON.parse(replayed.stdout) as { result: { runId: string } }
+    const reopened = new SqliteDriver({ path: dbPath })
+    const events = await readStream(reopened, {
+      scope: 'run',
+      ...SCOPE,
+      conversationId: toConversationId('conv_replay'),
+      runId: toRunId(result.runId),
+    })
+    await reopened.close()
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(recipe.systemPromptVersion).toMatch(expected)
+  })
 
   /** A run suspended on a client-side tool with no registered handler. */
   async function seedSuspended(): Promise<string> {

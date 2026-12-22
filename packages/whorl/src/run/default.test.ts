@@ -1241,6 +1241,15 @@ describe('restating the system prompt', () => {
     expect(recipe.systemPromptVersion).toBe('sp@3')
   })
 
+  it('labels a prompt with no version from the start of its hash', () => {
+    const { recipe } = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')]),
+      config({ systemPrompt: { text: 'be brief' } }),
+    )
+    expect(recipe.systemPromptVersion).toMatch(/^sha256:[0-9a-f]{12}$/u)
+    expect(HASH.startsWith(recipe.systemPromptVersion ?? 'none')).toBe(true)
+  })
+
   it('restates in full when the text changed, whatever the cadence says', () => {
     const recipe = recipeAt(1, prior({ hash: systemPromptHash('something else') }))
     expect(recipe.systemPrompt).toStrictEqual({ value: 'be brief', hash: HASH })

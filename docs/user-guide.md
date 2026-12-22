@@ -18,9 +18,10 @@ Once the agent runs, you can add:
 3. **A guardrail**, so your code checks each reply before the user sees it.
 4. **A skill**, so the model can load long instructions only when a task needs them.
 
-Each of these pieces carries a version number. Whorl records that number next to
-everything the piece does, so you can tell runs of old code from runs of new code. The
-last section lists which versions to bump and when.
+Each of these pieces has a version. Whorl records it next to everything the piece does,
+so you can tell runs of old code from runs of new code. Whorl works out the version of a
+prompt or a skill from its text. You write the version of anything that is code. The last
+section lists which is which.
 
 Each section ends with a link to the page that covers its topic in full. If you want to
 know what Whorl is and why it keeps everything in one [log](./glossary.md#log), read
@@ -59,19 +60,13 @@ import { defineAgent } from '@rharvey/whorl'
 export const agent = defineAgent({
   model: 'claude-sonnet-5',
   systemPrompt: 'You help people plan trips. Ask where they are going before suggesting anything.',
-  systemPromptVersion: 'trips@1',
   modelSettings: { maxOutputTokens: 16_000, effort: 'medium' },
 })
 ```
 
-Set these two fields from the start:
-
-- **`systemPromptVersion`** labels your prompt. Whorl records it on every turn, so later
-  you can tell conversations with the old prompt from ones with the new prompt. Change it
-  whenever you change the prompt text. If you leave it out, it is `agent@1`.
-- **`modelSettings`** sets how long a reply may be and how hard the model thinks. The default is
-  4,096 tokens at low effort, and the model's thinking uses up part of those tokens. An
-  agent that writes long answers or thinks hard needs more.
+Set `modelSettings` from the start. It sets how long a reply may be and how hard the model thinks. The default is
+4,096 tokens at low effort, and the model's thinking uses up part of those tokens. An
+agent that writes long answers or thinks hard needs more.
 
 [`configuring-an-agent.md`](./configuring-an-agent.md#what-a-definition-holds) lists every
 other field, such as `maxSteps`, `stepSettings` and `budgetLimit`.
@@ -115,6 +110,9 @@ The first run creates two files:
   content, so a record can still prove what a message said after the message itself is
   deleted. A lost key cannot be rebuilt, and nobody can check those fingerprints without
   it. [`secret-key.md`](./secret-key.md) says how to keep it safe.
+
+An agent with a hook, resolver or guardrail also gets `data/agent.db.versions.json`, which
+[`whorl-dev` uses to notice a forgotten version bump](./devtools.md#when-a-version-was-not-bumped).
 
 While `whorl-dev` runs, chat with the agent only through its web page. Whorl lets only one
 program at a time write to a [conversation](./glossary.md#conversation). If a second program ran turns against the same
@@ -367,7 +365,6 @@ skills: [
   {
     name: 'visa-rules', // lowercase letters, digits and hyphens
     description: 'How to answer when someone asks whether they need a visa.',
-    version: '1', // bump when the text changes
     instructions: () => readFile('skills/visa-rules.md', 'utf8'),
   },
 ],
@@ -382,21 +379,38 @@ A skill can hold back tools until it loads, at some cost to the cache.
 
 Read next: [`skills.md`](./skills.md).
 
-## Versions to bump
+## Versions
 
-Every piece of your code that changes what the model sees or what the user gets has a
-version. Whorl records it next to what the piece did, so you can tell a [run](./glossary.md#run) of the old
-code from a run of the new code. Bump a piece's version whenever you change how it
-behaves:
+Every piece that changes what the model sees or what the user gets has a version. Whorl
+records it next to what the piece did, so you can tell a [run](./glossary.md#run) of the old one from a run
+of the new one.
+
+Leave the version out for text and prices. Whorl then uses the start of the content's
+hash, such as `sha256:9f2c41d07ab3`, so an edit always gets a new label and you have
+nothing to remember:
 
 | Piece         | Field                 | Where Whorl records it                                 |
 | ------------- | --------------------- | ------------------------------------------------------ |
 | System prompt | `systemPromptVersion` | Every turn                                             |
-| Hook          | `version`             | The `context.assembled` record of each step it ran in  |
-| Resolver      | `version`             | The `context.assembled` record of each step it ran in  |
-| Guardrail     | `version`             | Every `guardrail.evaluated` event                      |
 | Skill         | `version`             | The `<skill>` tag, each time the model loads the skill |
 | Price sheet   | `version`             | Every cost figure. Whorl computes cost when you ask.   |
+
+You can still write your own, such as `trips@2`, and Whorl records it as written. Do that
+when your prompt is built from a template, or every user gets a label of their own. Then
+bump it yourself when the wording changes.
+
+Always write the version for code, and bump it when the code behaves differently. Whorl
+cannot see what a function calls, so it cannot tell when a change matters:
+
+| Piece     | Field     | Where Whorl records it                                |
+| --------- | --------- | ----------------------------------------------------- |
+| Hook      | `version` | The `context.assembled` record of each step it ran in |
+| Resolver  | `version` | The `context.assembled` record of each step it ran in |
+| Guardrail | `version` | Every `guardrail.evaluated` event                     |
+
+`whorl-dev` warns at start when one of these functions, or a prompt you labeled yourself,
+changed and kept its version. It compares only the function's own text, so it misses a
+change in a helper the function calls.
 
 ## After it works
 
