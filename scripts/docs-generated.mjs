@@ -198,6 +198,7 @@ const PACKAGE_FOLDERS = {
   anthropic: '@rharvey/whorl-anthropic',
   openai: '@rharvey/whorl-openai',
   postgres: '@rharvey/whorl-postgres',
+  opentelemetry: '@rharvey/whorl-opentelemetry',
   devtools: '@rharvey/whorl-devtools',
   testing: '@rharvey/whorl-testing',
 }

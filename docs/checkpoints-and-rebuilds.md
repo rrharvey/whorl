@@ -131,6 +131,8 @@ every deletion, which is the safe direction.
   on purpose. A default could not tell that host from one that forgot its projections.
 - **Register only readers that save checkpoints.** Diagnostics and the client stream keep
   none, and registering one would hold up every deletion in the [tenant](./glossary.md#tenant).
+- **Leave the OpenTelemetry reader out.** It saves checkpoints and stores no records, so a
+  deletion has nothing to wait for.
 - **To retire a reader, remove it from the register.** Deletion stops waiting for it at
   once. The reader itself keeps running until you stop it.
 - **Never reuse a retired name.** The new reader would resume from the old one's

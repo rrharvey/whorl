@@ -103,17 +103,18 @@ OpenRouter ([`docs/openai-compatible-hosts.md`](./docs/openai-compatible-hosts.m
 
 ## Packages
 
-All six packages are released together under one version, so any set you install was
+All seven packages are released together under one version, so any set you install was
 built and tested together.
 
-| Package                                            | What it gives you                                                   |
-| -------------------------------------------------- | ------------------------------------------------------------------- |
-| [`@rharvey/whorl`](./packages/whorl)               | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
-| [`@rharvey/whorl-anthropic`](./packages/anthropic) | Claude models through the Anthropic SDK                             |
-| [`@rharvey/whorl-openai`](./packages/openai)       | OpenAI models, and any host that copies OpenAI's API                |
-| [`@rharvey/whorl-postgres`](./packages/postgres)   | Storage on Postgres                                                 |
-| [`@rharvey/whorl-devtools`](./packages/devtools)   | The `whorl-dev` command and its web UI                              |
-| [`@rharvey/whorl-testing`](./packages/testing)     | Test kits for writing your own storage driver                       |
+| Package                                                    | What it gives you                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`@rharvey/whorl`](./packages/whorl)                       | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
+| [`@rharvey/whorl-anthropic`](./packages/anthropic)         | Claude models through the Anthropic SDK                             |
+| [`@rharvey/whorl-openai`](./packages/openai)               | OpenAI models, and any host that copies OpenAI's API                |
+| [`@rharvey/whorl-postgres`](./packages/postgres)           | Storage on Postgres                                                 |
+| [`@rharvey/whorl-opentelemetry`](./packages/opentelemetry) | Each run, model call and tool call sent to OpenTelemetry            |
+| [`@rharvey/whorl-devtools`](./packages/devtools)           | The `whorl-dev` command and its web UI                              |
+| [`@rharvey/whorl-testing`](./packages/testing)             | Test kits for writing your own storage driver                       |
 
 ## Project status
 

@@ -25,7 +25,9 @@ Three rules keep diagnostics safe to turn on:
   size, hash and tags, never its bytes. The destination is often another company's
   service.
 
-Whorl decides what is worth reporting. You decide where it goes.
+Whorl decides what is worth reporting. You decide where it goes. If that place is a
+tracing service that accepts OpenTelemetry, [the OpenTelemetry reader](./opentelemetry.md)
+sends it each run, model call and tool call, with nothing for you to translate.
 
 ## Setting it up
 
@@ -112,6 +114,8 @@ can change in a point release.
   short time are what protect users there. Retention is your policy.
 - **A restart leaves a gap.** A diagnostics reader that was down misses what happened
   meanwhile. That fits a best-effort view with short retention.
+  [The OpenTelemetry reader](./opentelemetry.md) saves its place, so it sends what finished
+  while it was down.
 
 ## Decisions behind this page
 
