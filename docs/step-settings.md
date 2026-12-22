@@ -38,6 +38,12 @@ resumed run calls it again with the same values, so a function that read a clock
 counter of its own would make different choices after a pause, with nothing on the
 record to say why.
 
+`whorl-dev` checks this while you develop. It calls the function twice on every step, and
+when the two answers differ it fails the step with `unstable-step-settings` and names the
+settings that changed. It catches an answer that changes on every call, such as a random
+pick. It cannot catch one that changes once a minute. Other hosts call the function once
+and check nothing.
+
 ## Forcing a tool call
 
 `toolChoice` is an object whose `kind` is one of:

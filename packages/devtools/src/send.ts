@@ -55,6 +55,7 @@ import {
 import type { ToolResult } from '@rharvey/whorl/tools'
 import type { ApplyResult, BranchReason, CommandContext } from '@rharvey/whorl/conversation'
 import { agentRunConfig, type HostOptions } from './host.js'
+import { checkingAnswers } from './unstable.js'
 
 /**
  * The writers this server has open, one per conversation, kept for the life of
@@ -308,7 +309,7 @@ export async function sendMessage(
     // message caused. `causedBy` is the message itself, which is what ties
     // the run to the row above it in the stream.
     context: { ...context, initiator: 'system', causedBy: asked.eventId },
-    ...agentRunConfig(host),
+    ...checkingAnswers(agentRunConfig(host)),
     // The run's own events are most of what a live screen is waiting for, so
     // it gets the same notifier the conversation writer has.
     ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
@@ -355,7 +356,7 @@ export async function resumeSuspendedCall(
     driver,
     conversation,
     context,
-    ...agentRunConfig(host),
+    ...checkingAnswers(agentRunConfig(host)),
     ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
     runId: target,
     toolCallId,
