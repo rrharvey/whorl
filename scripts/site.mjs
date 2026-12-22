@@ -26,7 +26,7 @@ const BORROWED = {
   'devtools-dark.png': 'docs/images/devtools-dark.png',
   'whorl.svg': 'packages/devtools/ui/public/whorl.svg',
 }
-const OWN = ['index.html', 'style.css', 'copy.js', 'fonts']
+const OWN = ['index.html', 'style.css', 'copy.js', 'fonts', 'screens']
 
 function build() {
   rmSync(DIST, { recursive: true, force: true })
@@ -62,7 +62,7 @@ function check() {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
 
   const links = [
-    ...[...html.matchAll(/\b(?:href|src|content)="([^"]+)"/g)]
+    ...[...html.matchAll(/\b(?:href|src|srcset|content)="([^"]+)"/g)]
       .filter(([attribute, link]) => !attribute.startsWith('content') || link.startsWith(HOME))
       .map(([, link]) => link),
     ...[...css.matchAll(/url\('([^']+)'\)/g)].map(([, link]) => link),

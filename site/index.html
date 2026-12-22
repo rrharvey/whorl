@@ -3,17 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Whorl: see exactly what the model saw</title>
+    <title>Whorl: understand everything your agent does</title>
     <meta
       name="description"
-      content="A TypeScript framework for building AI agents, with dev tools that show exactly what the model saw."
+      content="A TypeScript framework for building AI agents. See why an agent acted, how long it took and what it cost, while you build it and once it’s live."
     />
     <meta name="theme-color" content="#347433" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Whorl" />
     <meta
       property="og:description"
-      content="A TypeScript framework for building AI agents, with dev tools that show exactly what the model saw."
+      content="A TypeScript framework for building AI agents. See why an agent acted, how long it took and what it cost, while you build it and once it’s live."
     />
     <meta property="og:url" content="https://whorl.rharv.com/" />
     <meta property="og:image" content="https://whorl.rharv.com/devtools-dark.png" />
@@ -46,10 +46,11 @@
           </div>
         </nav>
         <div class="intro">
-          <h1>See exactly what the model saw</h1>
+          <h1>Understand everything your agent does</h1>
           <p>
-            Whorl is a TypeScript framework for building AI agents. Its dev tools show every
-            request, tool result and cost, so you can find out why an answer was wrong.
+            Whorl is a TypeScript framework for building AI agents. It records every request, tool
+            call and cost in your own database, so you can see why an agent acted, while you build
+            it and once it’s live.
           </p>
           <div class="actions">
             <a class="button" href="#start">Build your first agent</a>
@@ -62,7 +63,7 @@
           src="devtools-dark.png"
           width="2560"
           height="1440"
-          alt="The Whorl dev tools. On the left, a chat where the agent says 18°F calls for a winter coat. On the right, each step of the run with its cost and time, and the full request the model was sent."
+          alt="The Whorl dev tools. On the left, a chat where an agent refunds a broken mug. On the right, each step of the run with its cost and time, and the full request the model was sent."
         />
       </div>
     </header>
@@ -70,85 +71,201 @@
     <main>
       <section class="dark">
         <div class="wrap">
-          <h2>Find the cause of a wrong answer</h2>
+          <h2>Ask why, how long and how much</h2>
           <p class="lead">
-            This agent told someone to wear a winter coat on a mild day. Pick a step to see what
-            Whorl recorded.
+            A customer asked this agent for a refund, and it gave one. Pick a question to see where
+            the dev tools answer it.
           </p>
-          <div class="trace">
+          <div class="tour">
             <fieldset>
-              <legend>Steps of the run</legend>
+              <legend>Questions about the run</legend>
               <label
-                ><input type="radio" name="step" id="step-0" /><span>Question</span
-                ><code>user</code></label
+                ><input type="radio" name="question" id="ask-why" checked /><span
+                  >Why did it do that?</span
+                ></label
               >
               <label
-                ><input type="radio" name="step" id="step-1" /><span
-                  >Model asks for the weather</span
-                ><code>1,350 ms</code></label
+                ><input type="radio" name="question" id="ask-time" /><span
+                  >How long did it take?</span
+                ></label
               >
               <label
-                ><input type="radio" name="step" id="step-2" /><span>Weather tool answers</span
-                ><code>1 ms</code></label
+                ><input type="radio" name="question" id="ask-cost" /><span
+                  >What did it cost?</span
+                ></label
               >
               <label
-                ><input type="radio" name="step" id="step-3" checked /><span
-                  >Model is called again</span
-                ><code>$0.000303</code></label
-              >
-              <label
-                ><input type="radio" name="step" id="step-4" /><span>Wrong answer</span
-                ><code>707 ms</code></label
+                ><input type="radio" name="question" id="ask-who" /><span
+                  >Who approved it?</span
+                ></label
               >
             </fieldset>
-            <div class="panels" aria-live="polite">
-              <div class="panel" data-step="0">
-                <h3>What the person asked</h3>
-                <pre>I'm heading out for a walk in Chicago. Do I need a winter coat?</pre>
-                <p>A clear question. Nothing wrong here.</p>
-              </div>
-              <div class="panel" data-step="1">
-                <h3>Tool call: get_weather</h3>
-                <pre>{"city":"Chicago"}</pre>
-                <p>The right tool, with the right city.</p>
-              </div>
-              <div class="panel" data-step="2">
-                <h3>Tool result, exactly as recorded</h3>
-                <pre>{"city":"Chicago","temp":18,"sky":"clear"}</pre>
-                <p>The tool meant 18°C, but nothing here says so.</p>
-              </div>
-              <div class="panel" data-step="3">
-                <h3>The tool result inside the request, exactly as sent</h3>
-                <pre>{"city":"Chicago","temp":18,"sky":"clear"}</pre>
-                <p>Here is the cause. The model never saw a unit, so it guessed Fahrenheit.</p>
-              </div>
-              <div class="panel" data-step="4">
-                <h3>What the agent replied</h3>
-                <pre>
-Yes — at 18°F and clear, you’ll want a winter coat. Add gloves, a hat, and a scarf too if you’ll be out a while.</pre>
-                <p>18°C is about 64°F. No coat needed.</p>
-              </div>
-            </div>
-          </div>
-          <div class="fix">
-            <div>
-              <h3>The fix was one name</h3>
-              <pre><del>- temp: 18</del><ins>+ temp_c: 18</ins></pre>
-            </div>
-            <div>
-              <h3>The same question, asked again</h3>
-              <p>
-                “No winter coat needed — it’s about 18°C and clear in Chicago. A light jacket or
-                sweater should be enough for a walk.”
-              </p>
+            <div aria-live="polite">
+              <figure id="show-why">
+                <figcaption>
+                  <p>
+                    It read your refund rule and applied it. This is the request the model was sent,
+                    byte for byte.
+                  </p>
+                  <p class="where">In the dev tools: <b>step 1 › Request</b></p>
+                </figcaption>
+                <div class="screen">
+                  <picture
+                    ><source
+                      media="(max-width: 700px)"
+                      srcset="screens/why-narrow.png"
+                      width="780"
+                      height="920" />
+                    <img
+                      src="screens/why.png"
+                      width="2360"
+                      height="1280"
+                      alt="The dev tools showing the request for step 1, with the shop’s refund rule in the system prompt." /></picture
+                  ><span class="ring"></span>
+                </div>
+              </figure>
+              <figure id="show-time">
+                <figcaption>
+                  <p>
+                    The model took 2.7 seconds. Waiting for a person to approve the refund took 3.8.
+                  </p>
+                  <p class="where">In the dev tools: <b>run 1 › time</b></p>
+                </figcaption>
+                <div class="screen">
+                  <picture
+                    ><source
+                      media="(max-width: 700px)"
+                      srcset="screens/time-narrow.png"
+                      width="780"
+                      height="920" />
+                    <img
+                      src="screens/time.png"
+                      width="2360"
+                      height="1280"
+                      alt="The dev tools showing the time split for the run: model calls 2,718 ms, tool calls 1 ms, waiting on an answer 3,848 ms." /></picture
+                  ><span class="ring"></span>
+                </div>
+              </figure>
+              <figure id="show-cost">
+                <figcaption>
+                  <p>The whole conversation cost $0.0012, split by model call.</p>
+                  <p class="where">In the dev tools: <b>the cost column</b></p>
+                </figcaption>
+                <div class="screen">
+                  <picture
+                    ><source
+                      media="(max-width: 700px)"
+                      srcset="screens/cost-narrow.png"
+                      width="780"
+                      height="920" />
+                    <img
+                      src="screens/cost.png"
+                      width="2360"
+                      height="1280"
+                      alt="The dev tools showing the cost column: 0.001238 USD for the run, and the cost of each of its three model calls." /></picture
+                  ><span class="ring"></span>
+                </div>
+              </figure>
+              <figure id="show-who">
+                <figcaption>
+                  <p>The refund waited for a person. The record names who approved it, and when.</p>
+                  <p class="where">In the dev tools: <b>Events › tool.call.authorized</b></p>
+                </figcaption>
+                <div class="screen">
+                  <picture
+                    ><source
+                      media="(max-width: 700px)"
+                      srcset="screens/who-narrow.png"
+                      width="780"
+                      height="920" />
+                    <img
+                      src="screens/who.png"
+                      width="2360"
+                      height="1280"
+                      alt="The dev tools showing the tool.call.authorized event, decided by a human with the principal staff_7." /></picture
+                  ><span class="ring"></span>
+                </div>
+              </figure>
             </div>
           </div>
           <p class="source">
-            Both answers are real, from gpt-5.4-mini on December 22, 2026. The weather tool is a
-            demo that always returns 18.
+            These are screenshots of a real conversation with gpt-5.4-mini. The shop and its tools
+            are made up. Run <code>pnpm exec whorl-dev</code> to see your own agent this way.
           </p>
         </div>
       </section>
+
+      <section>
+        <div class="wrap parts">
+          <div>
+            <h2>Built for production, with an audit trail</h2>
+            <p class="lead">
+              The record you debug with is the one you keep. When someone asks what your agent did
+              last month, and on whose behalf, you can answer.
+            </p>
+          </div>
+          <dl>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/approving-tool-calls.md"
+                  >See who approved what</a
+                >
+              </dt>
+              <dd>
+                A tool that spends money or sends an email can wait for a person. Their decision
+                goes on the record.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/context-record.md"
+                  >Prove what the model was sent</a
+                >
+              </dt>
+              <dd>
+                Whorl rebuilds any past request from the record and checks it against a hash of the
+                original.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/surviving-a-crash.md"
+                  >Know what happened in a crash</a
+                >
+              </dt>
+              <dd>
+                A tool that changes something is recorded before it runs, so you can tell whether it
+                was attempted.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <a
+                  href="https://github.com/rrharvey/whorl/blob/main/docs/event-log.md#the-audit-trail"
+                  >Keep an audit trail in your own database</a
+                >
+              </dt>
+              <dd>
+                It holds every tool call, decision and deletion with the ID of who acted. It never
+                holds message text.
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <a
+                  href="https://github.com/rrharvey/whorl/blob/main/docs/deleting-a-conversation.md"
+                  >Delete a customer’s conversation</a
+                >
+              </dt>
+              <dd>
+                The messages go. The audit trail keeps the fact that they were deleted, and who
+                asked.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+      <hr />
 
       <section>
         <div class="wrap parts">
