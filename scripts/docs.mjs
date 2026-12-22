@@ -11,7 +11,7 @@
 //
 // - Links. Every relative link in a markdown file points at a file that exists,
 //   and every #anchor points at a heading in that file.
-// - Code examples. Every ```ts block compiles against the packages' sources.
+// - Code examples. Every ```ts and ```tsx block compiles against the packages' sources.
 //   Setup a reader does not need, such as an import or a `declare const`, goes
 //   in an HTML comment that starts with `docs-check setup`, right above the
 //   block. A block that is deliberately incomplete is marked ```ts partial. The
@@ -399,13 +399,37 @@ function checkNames(file, prose, blocks, corpus, problems) {
 }
 
 /**
- * Compiles every ```ts example against the packages' own sources, with the
- * repo's strict settings. Package imports resolve to `packages/<name>/src`, so
+ * Compiles every ```ts and ```tsx example against the packages' own sources, with
+ * the repo's strict settings. Package imports resolve to `packages/<name>/src`, so
  * the check needs no build first.
+ *
+ * The two kinds compile apart. A tsx example is a React component and sees the
+ * DOM, and the server code a ts example may import does not compile beside the
+ * DOM's own `fetch` types.
  */
 function checkExamples(examples, problems) {
+  const kinds = [
+    { info: 'ts', options: {} },
+    {
+      info: 'tsx',
+      options: { lib: ['es2024', 'dom', 'dom.iterable'], jsx: 'react-jsx' },
+      // React's types are installed for the package that uses them, where an
+      // example outside that package cannot find them by itself.
+      paths: (dir) => {
+        const types = relative(dir, join(ROOT, 'packages/react/node_modules/@types/react'))
+        return { react: [`${types}/index.d.ts`], 'react/*': [`${types}/*.d.ts`] }
+      },
+    },
+  ]
+  for (const { info, options, paths } of kinds) {
+    const dir = join(ROOT, 'node_modules', '.cache', 'docs-check', info)
+    const ofKind = examples.filter((example) => example.info === info)
+    compileExamples(ofKind, problems, dir, { options, paths: paths?.(dir) ?? {} })
+  }
+}
+
+function compileExamples(examples, problems, dir, extra) {
   if (examples.length === 0) return
-  const dir = join(ROOT, 'node_modules', '.cache', 'docs-check')
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const where = new Map()
@@ -415,7 +439,7 @@ function checkExamples(examples, problems) {
     // import it the way the reader's project would.
     const page = relative(ROOT, example.file).replace(/[^\w]/g, '_')
     const named = /^\/\/\s*([\w./-]+\.ts)\s*$/.exec(example.body[0] ?? '')
-    const name = named === null ? `example-${index}.ts` : join(page, named[1])
+    const name = named === null ? `example-${index}.${example.info}` : join(page, named[1])
     const source = [...example.setup, ...example.body].join('\n')
     mkdirSync(dirname(join(dir, name)), { recursive: true })
     writeFileSync(join(dir, name), `${source}\nexport {}\n`)
@@ -435,11 +459,13 @@ function checkExamples(examples, problems) {
       noUnusedLocals: false,
       noUnusedParameters: false,
       types: ['node'],
+      ...extra.options,
       paths: {
+        ...extra.paths,
         ...packageEntries(dir),
       },
     },
-    include: ['**/*.ts'],
+    include: ['**/*.ts', '**/*.tsx'],
   }
   writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2))
   const tsc = join(ROOT, 'node_modules', '.bin', 'tsc')
@@ -710,7 +736,7 @@ async function check() {
     if (relative(ROOT, file).startsWith('docs')) checkHistory(file, prose, problems)
     for (const block of blocks) {
       if (block.info === 'ts partial') partial += 1
-      else if (block.info === 'ts') examples.push({ ...block, file })
+      else if (block.info === 'ts' || block.info === 'tsx') examples.push({ ...block, file })
     }
   }
   checkExamples(examples, problems)

@@ -1,0 +1,13 @@
+{
+  // Type-checks the tests, which the build deliberately leaves out of `dist`.
+  // They start a real Whorl host, so they see Node as well as the DOM.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "types": ["node"]
+  },
+  "exclude": []
+}

@@ -23,6 +23,7 @@
     { "path": "./packages/testing" },
     { "path": "./packages/anthropic" },
     { "path": "./packages/openai" },
+    { "path": "./packages/react" },
     { "path": "./packages/opentelemetry" },
     { "path": "./packages/devtools" },
     { "path": "./examples/chat" },

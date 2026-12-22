@@ -1,6 +1,6 @@
 # Changelog
 
-Each release of the Whorl packages, newest first. All seven packages share one version. The
+Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
 ## 0.3.1
