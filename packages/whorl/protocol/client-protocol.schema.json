@@ -1678,6 +1678,86 @@
         }
       },
       "required": ["error", "mediaType"]
+    },
+    "ConversationListQuery": {
+      "description": "GET /conversations. These are its query parameters, and every one is optional.",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "List only this agent's conversations, on a host that serves several."
+        },
+        "archived": {
+          "enum": ["exclude", "include", "only"],
+          "description": "Whether archived conversations are left out, kept, or the only ones listed. exclude when left out."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "The most rows to return. The reference host defaults to 20."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The nextCursor of the page before, unchanged. Leave it out for the first page."
+        }
+      }
+    },
+    "ConversationList": {
+      "description": "200 from GET /conversations. A page of the conversations the caller may read, most recently active first. nextCursor is absent on the last page. A page may be short, or empty, and still carry one.",
+      "type": "object",
+      "properties": {
+        "conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationListItem"
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["conversations"]
+    },
+    "ConversationListItem": {
+      "description": "One conversation in the list. preview is the start of the first user message, on one line, and is absent when that message has no text. agent is absent for a conversation with no binding.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "preview": {
+          "type": "string",
+          "minLength": 1
+        },
+        "startedAt": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "lastActivity": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["conversationId", "startedAt", "lastActivity", "archived"]
+    },
+    "AccessDenied": {
+      "description": "403 from any route, when the host knows who the caller is and does not let them do this to this conversation. Nothing was written. A client stops reconnecting its stream. A 403 with any other error is a refusal of the caller as a whole.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "access-denied"
+        }
+      },
+      "required": ["error"]
     }
   }
 }

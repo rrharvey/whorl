@@ -293,6 +293,73 @@ Returns an unsubscribe function.
 
 ## Interfaces
 
+### ConversationAccessRequest
+
+**`Stable`**
+
+One access question: may this caller do this to this conversation?
+
+#### Properties
+
+##### action
+
+```ts
+readonly action: ConversationAction;
+```
+
+##### conversationId
+
+```ts
+readonly conversationId: string;
+```
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value the identity resolver returned as `hostContext`, such as the
+signed-in user's record. An open stream is checked again with the value
+from when it connected.
+
+##### isNew
+
+```ts
+readonly isNew: boolean;
+```
+
+True when nobody has written to the conversation yet. A client picks the
+id of a new conversation and opens its stream before the first message, so
+a check that answers `false` here keeps the caller from starting one.
+
+##### principal
+
+```ts
+readonly principal: string;
+```
+
+The principal the identity resolver returned: who is asking.
+
+##### startedBy?
+
+```ts
+readonly startedBy?: string;
+```
+
+The principal who started the conversation. Absent on a new one, and on
+one whose first event this version of Whorl cannot read.
+
+##### tenantId
+
+```ts
+readonly tenantId: string;
+```
+
+The tenant the identity resolver returned. The conversation is always inside it.
+
+***
+
 ### DeltaBus
 
 **`Stable`**
@@ -685,6 +752,34 @@ readonly bus?: DeltaBus;
 
 Carries transient deltas to SSE connections. Defaults to in-process.
 
+##### canAccess?
+
+```ts
+readonly canAccess?: ConversationAccessCheck;
+```
+
+Decides who may read, write or delete each conversation inside a tenant.
+The host asks it on every request for a conversation, and for every row of
+the conversation list.
+
+**Left out, every user in a tenant can read, write and delete every
+conversation in it**, given its id. That is right only when each tenant is
+one person, or a group that shares everything. Pass `startedByCaller` to
+keep each conversation to the person who started it, or your own check to
+share them by your app's rules.
+
+##### conversationList?
+
+```ts
+readonly conversationList?: "own" | "tenant";
+```
+
+Whose conversations `GET /conversations` lists. `own`, the default, lists
+the ones the caller has sent a message in. `tenant` lists every
+conversation in the tenant. Either way, `canAccess` then drops each one the
+caller may not read, so with no `canAccess`, `tenant` shows every user's
+conversations to every other user.
+
 ##### driver
 
 ```ts
@@ -906,6 +1001,42 @@ Carries transient deltas to SSE connections. Defaults to in-process.
 ###### Inherited from
 
 [`HttpHostSharedOptions`](#httphostsharedoptions).[`bus`](#bus)
+
+##### canAccess?
+
+```ts
+readonly canAccess?: ConversationAccessCheck;
+```
+
+Decides who may read, write or delete each conversation inside a tenant.
+The host asks it on every request for a conversation, and for every row of
+the conversation list.
+
+**Left out, every user in a tenant can read, write and delete every
+conversation in it**, given its id. That is right only when each tenant is
+one person, or a group that shares everything. Pass `startedByCaller` to
+keep each conversation to the person who started it, or your own check to
+share them by your app's rules.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`canAccess`](#canaccess)
+
+##### conversationList?
+
+```ts
+readonly conversationList?: "own" | "tenant";
+```
+
+Whose conversations `GET /conversations` lists. `own`, the default, lists
+the ones the caller has sent a message in. `tenant` lists every
+conversation in the tenant. Either way, `canAccess` then drops each one the
+caller may not read, so with no `canAccess`, `tenant` shows every user's
+conversations to every other user.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`conversationList`](#conversationlist)
 
 ##### defaultAgent
 
@@ -1220,6 +1351,42 @@ Carries transient deltas to SSE connections. Defaults to in-process.
 ###### Inherited from
 
 [`HttpHostSharedOptions`](#httphostsharedoptions).[`bus`](#bus)
+
+##### canAccess?
+
+```ts
+readonly canAccess?: ConversationAccessCheck;
+```
+
+Decides who may read, write or delete each conversation inside a tenant.
+The host asks it on every request for a conversation, and for every row of
+the conversation list.
+
+**Left out, every user in a tenant can read, write and delete every
+conversation in it**, given its id. That is right only when each tenant is
+one person, or a group that shares everything. Pass `startedByCaller` to
+keep each conversation to the person who started it, or your own check to
+share them by your app's rules.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`canAccess`](#canaccess)
+
+##### conversationList?
+
+```ts
+readonly conversationList?: "own" | "tenant";
+```
+
+Whose conversations `GET /conversations` lists. `own`, the default, lists
+the ones the caller has sent a message in. `tenant` lists every
+conversation in the tenant. Either way, `canAccess` then drops each one the
+caller may not read, so with no `canAccess`, `tenant` shows every user's
+conversations to every other user.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`conversationList`](#conversationlist)
 
 ##### defaultAgent?
 
@@ -1600,6 +1767,49 @@ in `/*`, such as `image/*`, takes every type under it. Defaults to
 
 ## Type Aliases
 
+### ConversationAccessCheck
+
+```ts
+type ConversationAccessCheck = (request) => boolean | Promise<boolean>;
+```
+
+**`Stable`**
+
+Decides whether a caller may use a conversation. Only `true` lets the request
+through. Any other answer gets a 403, and a throw gets a 500, so a check that
+breaks lets nobody in.
+
+#### Parameters
+
+##### request
+
+[`ConversationAccessRequest`](#conversationaccessrequest)
+
+#### Returns
+
+`boolean` \| `Promise`\<`boolean`\>
+
+***
+
+### ConversationAction
+
+```ts
+type ConversationAction = "read" | "write" | "delete";
+```
+
+**`Stable`**
+
+What a request would do to a conversation.
+
+- `read`: see it. The event stream, a run's state, a stored file, and a row
+  in the conversation list.
+- `write`: add to it or steer it. A message, an upload, a branch, a move
+  between branches, a tool's result, a decision on a tool call that waits for
+  approval, and a cancel.
+- `delete`: mark it deleted, which cannot be undone.
+
+***
+
 ### HttpHostOptions
 
 ```ts
@@ -1675,6 +1885,19 @@ The media types a host takes when `uploads.mediaTypes` is unset: the four
 image types every provider reads, PDF, and plain text, Markdown, CSV and
 JSON. HTML and SVG are left out, because a browser runs the scripts inside
 them.
+
+***
+
+### startedByCaller
+
+```ts
+const startedByCaller: ConversationAccessCheck;
+```
+
+**`Stable`**
+
+A `canAccess` check that keeps each conversation to the person who started
+it. Anyone in the tenant may start a new one.
 
 ## Functions
 

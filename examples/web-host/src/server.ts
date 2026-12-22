@@ -1,5 +1,5 @@
 /**
- * The server: the eight Whorl routes under `/whorl`, the page that talks to
+ * The server: the Whorl routes under `/whorl`, the page that talks to
  * them, and the two projections that turn the log into cost and audit rows.
  */
 
@@ -11,7 +11,7 @@ import { agentRunOptions, type ModelProvider } from '@rharvey/whorl'
 import { createAuditProjection } from '@rharvey/whorl/audit'
 import type { SecretHashKey } from '@rharvey/whorl/conversation'
 import { conversationId, tenantId } from '@rharvey/whorl/events'
-import { createHttpHost, type IdentityResolver } from '@rharvey/whorl/http'
+import { createHttpHost, startedByCaller, type IdentityResolver } from '@rharvey/whorl/http'
 import { StreamHub, type ConversationScope } from '@rharvey/whorl/log'
 import { createMetricsProjection } from '@rharvey/whorl/metrics'
 import { agent } from './agent.js'
@@ -57,6 +57,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     driver,
     secretHashKey: options.secretHashKey,
     identity: followingIdentity(options.identity, (scope) => following.touch(scope)),
+    // Every demo user shares one tenant. Without this, each of them could read
+    // and change the others' conversations.
+    // REPLACE it with your own check if your users share conversations.
+    canAccess: startedByCaller,
     basePath: '/whorl',
   })
 

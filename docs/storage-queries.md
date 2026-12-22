@@ -72,9 +72,8 @@ the log would mean replaying every conversation on every cold start.
 ### Two orders
 
 - `order: 'activity'`, the default, lists the most recently active conversations first.
-  Use it for a person's history list. It cannot be paged safely: while a walk runs, a
-  conversation can jump to the front and push an unread one back onto a page already
-  read.
+  It takes no cursor, because a conversation can jump to the front while a walk runs. Use
+  it for a short list of ids that fits on one page.
 - `order: 'id'` sorts by conversation id and takes an `after` cursor. Use it to walk a
   whole tenant. An id never changes, so no conversation is skipped.
 
@@ -82,6 +81,22 @@ Passing `after` without `order: 'id'` throws a `RangeError`. A page that silentl
 rows looks exactly like a tenant that never had them.
 
 The default `limit` is 100.
+
+## Paging a history list: `listRecentConversations`
+
+`listRecentConversations` returns the most recently active conversations with each one's
+`activity`, the store's counter at its last write. Pass the last row's `activity` as
+`before` to get the next page. No conversation shows twice, and one that takes a message
+during the walk moves to the front, where listing again from the top finds it. That suits a
+person scrolling. A program that must see every conversation uses `order: 'id'`.
+
+The method is optional, so a driver written before it existed still works. Every driver
+Whorl ships has it. A driver without it cannot serve a history list, and the HTTP host
+answers 501 to `GET /conversations`.
+
+`listConversationSummaries` in `@rharvey/whorl/conversation` builds the rows a person reads.
+It reads each conversation on the page to find its first message and dates.
+[`access-control.md`](./access-control.md#the-history-list) covers who may see which rows.
 
 ## Starting from nothing: `listTenants`
 

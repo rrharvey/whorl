@@ -123,6 +123,20 @@ export class ConversationDeletedError extends WhorlHttpError {
 }
 
 /**
+ * Any route — `403 {error: 'access-denied'}`.
+ *
+ * The host knows who the caller is and does not let them do this to this
+ * conversation. The stream stops reconnecting after it.
+ *
+ * @stable
+ */
+export class AccessDeniedError extends WhorlHttpError {
+  constructor() {
+    super(403, { error: 'access-denied' }, 'the host denied access to this conversation')
+  }
+}
+
+/**
  * `POST /runs/:id/cancel` — `404 {error: 'not-running'}`.
  *
  * @stable

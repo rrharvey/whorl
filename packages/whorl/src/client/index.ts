@@ -26,6 +26,8 @@ export {
 export {
   CLIENT_PROTOCOL_HEADER,
   CLIENT_PROTOCOL_VERSION,
+  type ConversationListItem,
+  type ConversationListPage,
   type MessageFile,
   type UploadedFile,
 } from './protocol.js'

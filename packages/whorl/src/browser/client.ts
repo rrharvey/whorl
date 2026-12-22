@@ -20,6 +20,7 @@ import type { ToolCallProgress } from './reconcile.js'
 import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'
 import { createTransport, type FileUpload, type RequestHeaders } from './transport.js'
 import {
+  AccessDeniedError,
   NoSuchRunError,
   RunNotRunningError,
   StaleHeadConflict,
@@ -90,6 +91,12 @@ export interface ClientState {
    * user needs to update it.
    */
   readonly unsupportedProtocol: UnsupportedProtocolError | undefined
+  /**
+   * Set when the host does not let this user read the conversation, or stopped
+   * letting them while it was open. The stream has stopped for good and
+   * `connectionStatus` is `closed`. A new client tries again.
+   */
+  readonly accessDenied: AccessDeniedError | undefined
 }
 
 /**
@@ -214,6 +221,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
   let folded: FoldedState = EMPTY_FOLDED_STATE
   let connectionStatus: ClientState['connectionStatus'] = 'connecting'
   let unsupportedProtocol: UnsupportedProtocolError | undefined
+  let accessDenied: AccessDeniedError | undefined
   let activeRun: ActiveRun | undefined
   // The head just written by our own `sendMessage`, ahead of the SSE echo —
   // read-your-writes, so a second send doesn't have to wait for the stream.
@@ -279,6 +287,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       streamingText:
         deltasForRun.length === 0 ? undefined : deltasForRun.map((d) => d.text).join(''),
       unsupportedProtocol,
+      accessDenied,
     }
   }
 
@@ -355,10 +364,11 @@ export function createConversationClient(options: ConversationClientOptions): Co
     },
     onEvent,
     onError(error) {
-      // Every other failure is retried by the transport. This one ends the
+      // Every other failure is retried by the transport. These two end the
       // subscription, so the state has to say why nothing will arrive.
-      if (!(error instanceof UnsupportedProtocolError)) return
-      unsupportedProtocol = error
+      if (error instanceof UnsupportedProtocolError) unsupportedProtocol = error
+      else if (error instanceof AccessDeniedError) accessDenied = error
+      else return
       connectionStatus = 'closed'
       emit()
     },

@@ -63,6 +63,13 @@ export {
 export { listAgentConversations, type AgentConversationQuery } from './agents.js'
 
 export {
+  listConversationSummaries,
+  type ConversationSummary,
+  type ConversationSummaryPage,
+  type ConversationSummaryQuery,
+} from './summaries.js'
+
+export {
   destroyMarkedConversation,
   findMarkedConversations,
   type ConversationEraser,

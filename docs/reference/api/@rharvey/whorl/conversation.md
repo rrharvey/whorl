@@ -1087,6 +1087,166 @@ it a second time.
 
 ***
 
+### ConversationSummary
+
+**`Stable`**
+
+One conversation in a history list.
+
+#### Properties
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent the conversation is bound to. Absent for one with no binding.
+
+##### archived
+
+```ts
+readonly archived: boolean;
+```
+
+##### conversationId
+
+```ts
+readonly conversationId: ConversationId;
+```
+
+##### lastActivity
+
+```ts
+readonly lastActivity: number;
+```
+
+When its newest event was written. A run's end counts, a run's steps do not.
+
+##### preview?
+
+```ts
+readonly preview?: string;
+```
+
+The start of the first user message on the current path, on one line and
+at most 120 characters. Absent when that message has no text, such as a
+photo sent alone. It holds only content tagged `user-content`.
+
+##### startedAt
+
+```ts
+readonly startedAt: number;
+```
+
+When the conversation's first event was written, in milliseconds since the epoch.
+
+##### startedBy
+
+```ts
+readonly startedBy: PrincipalId;
+```
+
+The principal on the conversation's first event: who started it.
+
+***
+
+### ConversationSummaryPage
+
+**`Stable`**
+
+One page of a history list.
+
+#### Properties
+
+##### conversations
+
+```ts
+readonly conversations: readonly ConversationSummary[];
+```
+
+##### next?
+
+```ts
+readonly next?: number;
+```
+
+Pass it as `before` to get the next page. Absent on the last page. A page
+can hold fewer rows than `limit`, or none, and still have a `next`,
+because one call looks through a bounded number of conversations.
+
+***
+
+### ConversationSummaryQuery
+
+**`Stable`**
+
+Which conversations to summarize, and which page of them.
+
+#### Properties
+
+##### archived?
+
+```ts
+readonly archived?: "exclude" | "include" | "only";
+```
+
+`exclude`, the default, leaves archived conversations out. `include` keeps
+them, and `only` lists nothing else.
+
+##### before?
+
+```ts
+readonly before?: number;
+```
+
+The `next` of the page before. Omit it for the first page.
+
+##### keep?
+
+```ts
+readonly keep?: (summary) => boolean | Promise<boolean>;
+```
+
+Leaves out each conversation it answers `false` for. A host that checks
+who may read a conversation runs that check here.
+
+###### Parameters
+
+###### summary
+
+[`ConversationSummary`](#conversationsummary)
+
+###### Returns
+
+`boolean` \| `Promise`\<`boolean`\>
+
+##### limit?
+
+```ts
+readonly limit?: number;
+```
+
+The most rows a page holds. Defaults to 20.
+
+##### principal?
+
+```ts
+readonly principal?: PrincipalId;
+```
+
+List only conversations this principal started a run in, by sending a
+message. Omit it to list every conversation in the tenant, which is every
+user's when users share one.
+
+##### tenantId
+
+```ts
+readonly tenantId: TenantId;
+```
+
+***
+
 ### ConversationTree
 
 **`Stable`**
@@ -2832,6 +2992,41 @@ same rule `StorageDriver.listConversations` follows.
 #### Returns
 
 `Promise`\<readonly [`ConversationId`](events.md#conversationid)[]\>
+
+***
+
+### listConversationSummaries()
+
+```ts
+function listConversationSummaries(driver, query): Promise<ConversationSummaryPage>;
+```
+
+**`Stable`**
+
+A page of a tenant's conversations, most recently active first, each with a
+preview and its dates. It leaves out a conversation marked deleted, and one
+where nothing has been said yet.
+
+A conversation that takes a message while someone pages moves to the front,
+so a later page may not hold it. Listing again from the top does.
+
+It reads each listed conversation's own stream, so a page costs as much as
+opening every conversation on it. Throws a `TypeError` when the storage
+driver has no `listRecentConversations`.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](log.md#storagedriver)
+
+##### query
+
+[`ConversationSummaryQuery`](#conversationsummaryquery)
+
+#### Returns
+
+`Promise`\<[`ConversationSummaryPage`](#conversationsummarypage)\>
 
 ***
 

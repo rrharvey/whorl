@@ -121,7 +121,12 @@ binding event. The client [projection](./glossary.md#projection) drops it, since
 that agent's, so a host passes its default agent there. With `order: 'id'` it pages to the
 end, and a page shorter than `limit` means there are no more. With the default
 `order: 'activity'` it looks through the most recent `scanLimit` conversations, 1,000 by
-default, because a recency listing cannot be paged.
+default, because this listing cannot be paged by recency.
+
+A history list in a browser uses `GET /conversations` instead. It pages by recency, names each
+row's agent, and takes `?agent=` to show one agent's conversations. It leaves out a
+conversation of an agent the host does not serve
+([`access-control.md`](./access-control.md#the-history-list)).
 
 The driver's index holds no agent. The Postgres and SQLite schemas have no migration path,
 so a new column would mean dropping every store. Reading seq 1 needed no schema

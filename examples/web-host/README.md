@@ -1,6 +1,6 @@
 # An agent served to a browser
 
-A notes agent behind the eight Whorl routes, with a small browser page that talks to it.
+A notes agent behind the Whorl routes, with a small browser page that talks to it.
 It is the step after `whorl-dev`: the pieces a server for real users needs, wired the way a
 deployment needs them, in a few hundred lines a team can copy and change.
 
@@ -15,7 +15,7 @@ The scripted model saves each message as a note and repeats what the tool answer
 | `src/server.ts`      | `createHttpHost` under `/whorl`, the projections, and the page's static files |
 | `src/main.ts`        | Reads the environment, including the secret hash key, and starts the server   |
 | `src/setup.ts`       | Writes `.env` with a development key on the first run                         |
-| `src/page/app.ts`    | The page: `createConversationClient` from `@rharvey/whorl/browser`            |
+| `src/page/app.ts`    | The page: one conversation, and the list of the user's earlier ones           |
 | `public/index.html`  | The page's markup and the import map that finds the browser entry             |
 | `src/server.test.ts` | Starts the server and sends a message through the browser client              |
 
@@ -38,6 +38,12 @@ and `PORT` to listen somewhere else.
 
 - **One agent, served.** `agentRunOptions(agent, provider)` gives `createHttpHost` the
   agent's share of its settings, and the server adds the driver, the resolver and the key.
+- **Each conversation kept to its owner.** Every demo user shares one tenant, so the server
+  passes `canAccess: startedByCaller`. Without it, any demo user could read and change
+  another's conversation. Open the page in a private window, which signs in as a second
+  guest, and paste the first window's address to see the refusal.
+- **A history list.** The page calls `listConversations` for the signed-in user's own
+  conversations, and again when a run finishes.
 - **Two projections, followed and let go.** The metrics and audit projections follow a
   conversation from its first request and let go after ten quiet minutes. Their rows and
   checkpoints sit in the same database as the log, so the next follow resumes where the
@@ -53,16 +59,19 @@ Each place is marked `REPLACE` in the code.
    anyone can act as anyone. Check a session cookie or a signed token, and return a tenant
    and a principal your app issued. Never return an email address as the principal,
    because it lands in permanent records.
-2. **Sign-in on the page** (`src/page/app.ts`). The page invents a guest name and keeps it
+2. **Access** (`src/server.ts`). `startedByCaller` keeps each conversation to the person who
+   started it. Write your own `canAccess` if your users share conversations
+   ([`docs/access-control.md`](../../docs/access-control.md)).
+3. **Sign-in on the page** (`src/page/app.ts`). The page invents a guest name and keeps it
    in local storage. Send whatever credential your resolver checks.
-3. **The secret hash key** (`src/main.ts`, `src/setup.ts`). Load it from your secret store,
+4. **The secret hash key** (`src/main.ts`, `src/setup.ts`). Load it from your secret store,
    keep it apart from the database, and keep it for as long as the database. `setup.ts` is
    for development only.
-4. **The notes** (`src/agent.ts`). The tool keeps notes in memory. Keep them in your own
+5. **The notes** (`src/agent.ts`). The tool keeps notes in memory. Keep them in your own
    database, keyed by the tenant the tool is handed.
-5. **Storage.** Use Postgres when more than one server process shares the log
+6. **Storage.** Use Postgres when more than one server process shares the log
    ([`docs/running-on-several-machines.md`](../../docs/running-on-several-machines.md)).
-6. **The model.** Set a provider and model you have chosen, and a price sheet so the
+7. **The model.** Set a provider and model you have chosen, and a price sheet so the
    metrics rows carry cost.
 
 [`docs/hosting.md`](../../docs/hosting.md) explains each route and option the server uses.

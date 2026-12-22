@@ -164,6 +164,10 @@ is a new object after every update, so listing it would answer again.
   page, so the next user would see the last user's conversation.
 - **A new `conversationId` starts clean.** The old connection closes, and the messages are
   empty until the new conversation arrives.
+- **`accessDenied` says the host keeps this user out.** The hook sets it, and
+  `connectionStatus` is `closed`. Show a message in place of the chat when it is set,
+  because messages that arrived before the host took access away are still in `messages`.
+  [`access-control.md`](./access-control.md) covers how the host decides.
 - **A server render shows no messages.** With Next.js and similar frameworks, the hook
   returns `connecting` and an empty list on the server, and connects in the browser. Put
   `'use client'` at the top of the file that calls it.

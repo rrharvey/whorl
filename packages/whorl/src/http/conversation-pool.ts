@@ -50,9 +50,15 @@ import {
   type ConversationWriterOptions,
 } from '../conversation/index.js'
 import type { ConversationScope, StorageDriver } from '../log/index.js'
+import { streamKey } from '../log/stream.js'
 
+/**
+ * The parts are length-prefixed by `streamKey`. A plain `tenant:conversation`
+ * join would give tenant `a` with conversation `b:c` the writer of tenant
+ * `a:b` with conversation `c`, and with it that tenant's whole conversation.
+ */
 function poolKey(scope: ConversationScope): string {
-  return `${scope.tenantId}:${scope.conversationId}`
+  return streamKey({ scope: 'conversation', ...scope })
 }
 
 /** A writer, plus the caller's promise to say when it is done with it. */

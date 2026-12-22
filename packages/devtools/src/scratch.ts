@@ -30,6 +30,7 @@ export function withScratchCheckpoints(driver: StorageDriver): StorageDriver {
   }
 
   const watch = driver.watch?.bind(driver)
+  const listRecentConversations = driver.listRecentConversations?.bind(driver)
 
   return {
     open: (stream, options) => driver.open(stream, options),
@@ -51,5 +52,6 @@ export function withScratchCheckpoints(driver: StorageDriver): StorageDriver {
     destroyConversation: (scope, verified) => driver.destroyConversation(scope, verified),
     close: () => driver.close(),
     ...(watch === undefined ? {} : { watch }),
+    ...(listRecentConversations === undefined ? {} : { listRecentConversations }),
   }
 }

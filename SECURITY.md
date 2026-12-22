@@ -13,10 +13,13 @@ Only the latest release gets security fixes.
 These are how Whorl works today, not bugs to report. Read them before you serve real
 users.
 
-- **Everyone in a tenant can reach every conversation in it.** The HTTP host checks the
-  tenant on every route, and nothing finer. A host that needs per-user or per-conversation
-  access checks it before the request reaches Whorl
-  ([#38](https://github.com/rrharvey/whorl/issues/38)).
+- **Everyone in a tenant can reach every conversation in it, unless you set `canAccess`.**
+  The HTTP host keeps tenants apart by itself, and nothing finer. When users share a tenant,
+  pass `canAccess: startedByCaller`, or your own check, to `createHttpHost`.
+  [`docs/access-control.md`](./docs/access-control.md) shows each setup and what to test
+  before you go live.
+- **`canAccess` guards the HTTP routes only.** Code that opens the storage driver, and the
+  tools your agent runs, reach what your server can reach. A tool checks its own caller.
 - **The identity resolver sees only the method, URL and headers.** It cannot read the
   body, the client certificate or the socket, so authentication must travel in a header
   such as `Authorization` ([#39](https://github.com/rrharvey/whorl/issues/39)).

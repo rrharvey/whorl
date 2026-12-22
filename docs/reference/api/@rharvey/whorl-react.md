@@ -25,6 +25,20 @@ dependency list.
 
 #### Properties
 
+##### accessDenied
+
+```ts
+readonly accessDenied: AccessDeniedError | undefined;
+```
+
+Set when the host does not let this user read the conversation, or stopped
+letting them while it was open. The stream has stopped for good and
+`connectionStatus` is `closed`. A new client tries again.
+
+###### Inherited from
+
+[`ClientState`](whorl/browser.md#clientstate).[`accessDenied`](whorl/browser.md#accessdenied)
+
 ##### activeRun
 
 ```ts

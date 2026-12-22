@@ -185,6 +185,40 @@ loops until it gets one.
 
 [`StorageDriver`](whorl/log.md#storagedriver).[`listConversations`](whorl/log.md#listconversations)
 
+##### listRecentConversations()
+
+```ts
+listRecentConversations(query): Promise<readonly RecentConversation[]>;
+```
+
+Optional. A page of the conversations in a tenant, most recently active
+first, each with its `activity`, so a caller can ask for the page after.
+`principal` matches the way [StorageDriver.listConversations](whorl/log.md#listconversations) does.
+
+No row repeats across pages for a store nobody is writing to. A
+conversation that is written to between two pages gets a new, higher
+`activity` and moves to the front. If it had not been listed yet, the
+later pages do not hold it, and a fresh first page does. That suits a
+person scrolling a history list. A program that must see every
+conversation walks `listConversations` with `order: 'id'` instead.
+
+A page shorter than `limit` means there is no more. Every driver Whorl
+ships has this method. One without it cannot serve a history list.
+
+###### Parameters
+
+###### query
+
+[`RecentConversationsQuery`](whorl/log.md#recentconversationsquery)
+
+###### Returns
+
+`Promise`\<readonly [`RecentConversation`](whorl/log.md#recentconversation)[]\>
+
+###### Implementation of
+
+[`StorageDriver`](whorl/log.md#storagedriver).[`listRecentConversations`](whorl/log.md#listrecentconversations)
+
 ##### listStreams()
 
 ```ts
