@@ -968,6 +968,7 @@ Stable. Imported from `@rharvey/whorl/http`. The [reference page](../../docs/ref
 - interface `DeltaBus`: Fan-out for transient client events, as an interface so a host can swap in one that crosses processes (Redis, NATS).
 - interface `HttpHost`: The same routes in two shapes, sharing one set of handlers, writers and stream tails.
 - interface `HttpHostAgent`: One agent a host serves: what each of its turns and resumes runs with.
+- interface `HttpHostLog`: What a host reads its log through, handed to its `projections` so they read through the same hub and wake as soon as a run writes.
 - type `HttpHostOptions`: Settings for createHttpHost: one agent, or several served side by side.
 - interface `HttpHostSharedOptions`: What every host takes, however many agents it serves.
 - class `IdentityRejectedError`: Thrown by a resolver to refuse a request.

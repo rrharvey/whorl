@@ -698,6 +698,29 @@ client-side one.
 
 ***
 
+### HttpHostLog
+
+**`Stable`**
+
+What a host reads its log through, handed to its `projections` so they read
+through the same hub and wake as soon as a run writes.
+
+#### Properties
+
+##### driver
+
+```ts
+readonly driver: StorageDriver;
+```
+
+##### hub
+
+```ts
+readonly hub: StreamHub;
+```
+
+***
+
 ### HttpHostSharedOptions
 
 **`Stable`**
@@ -819,6 +842,10 @@ turns a quiet-but-alive conversation into a full fold per message, and the
 right number depends on how many conversations a deployment holds against
 how long they sit between turns.
 
+The host's [projections](#projections) let go of a conversation when its writer is
+closed, so unset also means they follow every conversation this process
+has ever written.
+
 ##### maxBodyBytes?
 
 ```ts
@@ -860,6 +887,35 @@ readonly pollIntervalMs?: number;
 Base backstop poll for the shared stream tails. Leave unset in real use —
 the hub then paces itself, slow once writer pokes prove themselves. Tests
 set it low to make a missed wake visible quickly.
+
+##### projections?
+
+```ts
+readonly projections?: (log) => readonly Projection[];
+```
+
+Builds the projections this host runs, such as metrics and audit. It is
+called once, when the host is created, with the driver and the stream hub
+the host reads through, which are what each projection's own config needs.
+
+The host tells each one to follow a conversation when it opens a writer on
+it, and to let go once `idleWriterSweepMs` closes that writer. `close`
+stops them, after they have read what the runs still going at that moment
+wrote. So a host never calls `followConversation`, `unfollowConversation`
+or `stop` on them itself.
+
+A projection that fails costs no request. It reports the failure to the
+`onError` in its own config.
+
+###### Parameters
+
+###### log
+
+[`HttpHostLog`](#httphostlog)
+
+###### Returns
+
+readonly [`Projection`](log.md#projection)[]
 
 ##### secretHashKey
 
@@ -1058,7 +1114,7 @@ The storage driver that holds the log every route reads and writes.
 
 ###### Inherited from
 
-[`HttpHostSharedOptions`](#httphostsharedoptions).[`driver`](#driver)
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`driver`](#driver-1)
 
 ##### identity
 
@@ -1094,6 +1150,10 @@ bumps the epoch and folds the whole conversation again. So a short interval
 turns a quiet-but-alive conversation into a full fold per message, and the
 right number depends on how many conversations a deployment holds against
 how long they sit between turns.
+
+The host's [projections](#projections) let go of a conversation when its writer is
+closed, so unset also means they follow every conversation this process
+has ever written.
 
 ###### Inherited from
 
@@ -1156,6 +1216,39 @@ set it low to make a missed wake visible quickly.
 ###### Inherited from
 
 [`HttpHostSharedOptions`](#httphostsharedoptions).[`pollIntervalMs`](#pollintervalms)
+
+##### projections?
+
+```ts
+readonly projections?: (log) => readonly Projection[];
+```
+
+Builds the projections this host runs, such as metrics and audit. It is
+called once, when the host is created, with the driver and the stream hub
+the host reads through, which are what each projection's own config needs.
+
+The host tells each one to follow a conversation when it opens a writer on
+it, and to let go once `idleWriterSweepMs` closes that writer. `close`
+stops them, after they have read what the runs still going at that moment
+wrote. So a host never calls `followConversation`, `unfollowConversation`
+or `stop` on them itself.
+
+A projection that fails costs no request. It reports the failure to the
+`onError` in its own config.
+
+###### Parameters
+
+###### log
+
+[`HttpHostLog`](#httphostlog)
+
+###### Returns
+
+readonly [`Projection`](log.md#projection)[]
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`projections`](#projections)
 
 ##### secretHashKey
 
@@ -1406,7 +1499,7 @@ The storage driver that holds the log every route reads and writes.
 
 ###### Inherited from
 
-[`HttpHostSharedOptions`](#httphostsharedoptions).[`driver`](#driver)
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`driver`](#driver-1)
 
 ##### ~~guardrail?~~
 
@@ -1483,6 +1576,10 @@ bumps the epoch and folds the whole conversation again. So a short interval
 turns a quiet-but-alive conversation into a full fold per message, and the
 right number depends on how many conversations a deployment holds against
 how long they sit between turns.
+
+The host's [projections](#projections) let go of a conversation when its writer is
+closed, so unset also means they follow every conversation this process
+has ever written.
 
 ###### Inherited from
 
@@ -1571,6 +1668,39 @@ set it low to make a missed wake visible quickly.
 ###### Inherited from
 
 [`HttpHostSharedOptions`](#httphostsharedoptions).[`pollIntervalMs`](#pollintervalms)
+
+##### projections?
+
+```ts
+readonly projections?: (log) => readonly Projection[];
+```
+
+Builds the projections this host runs, such as metrics and audit. It is
+called once, when the host is created, with the driver and the stream hub
+the host reads through, which are what each projection's own config needs.
+
+The host tells each one to follow a conversation when it opens a writer on
+it, and to let go once `idleWriterSweepMs` closes that writer. `close`
+stops them, after they have read what the runs still going at that moment
+wrote. So a host never calls `followConversation`, `unfollowConversation`
+or `stop` on them itself.
+
+A projection that fails costs no request. It reports the failure to the
+`onError` in its own config.
+
+###### Parameters
+
+###### log
+
+[`HttpHostLog`](#httphostlog)
+
+###### Returns
+
+readonly [`Projection`](log.md#projection)[]
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`projections`](#projections)
 
 ##### renderer
 

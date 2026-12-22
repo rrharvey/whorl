@@ -1,6 +1,6 @@
 # Checkpoints and rebuilds
 
-<!-- covers: packages/whorl/src/log/projection.ts packages/whorl/src/log/gate.ts packages/whorl/src/log/lag.ts -->
+<!-- covers: packages/whorl/src/log/projection.ts packages/whorl/src/log/gate.ts packages/whorl/src/log/lag.ts packages/whorl/src/http/projections.ts -->
 
 Read this page if you write a [projection](./glossary.md#projection), run one in production, or need to know why a
 deletion is waiting. Whorl records every [event](./glossary.md#event) in a [log](./glossary.md#log), an ordered list of events kept
@@ -92,6 +92,9 @@ run stream under it. It checks for new run streams about once a second. Calling 
 for a conversation already followed starts nothing new, so a [host](./glossary.md#host) can call it on every
 request.
 
+A host built on `createHttpHost` calls neither method, as the next section shows. A host
+that runs a projection some other way calls both.
+
 `unfollowConversation` lets go of one conversation:
 
 - A fold already running finishes and writes its checkpoint. A fold is the function a
@@ -102,7 +105,54 @@ request.
 An unfollowed conversation's checkpoints stand still, and that holds up its deletion.
 The deletion mark is written to the conversation's stream after the unfollow, and the
 deletion gate waits for every registered reader to pass it. A host that unfollows idle
-conversations must follow one again before asking to destroy it.
+conversations must follow one again before asking to destroy it. `createHttpHost` does this
+when a request marks a conversation deleted: marking it is a write, so its projections follow
+it for at least one more sweep and read the mark.
+
+## Running metrics and audit on the HTTP host
+
+Pass your projections to `createHttpHost` as `projections`, and the host follows and lets go
+of each conversation for you.
+
+<!-- docs-check setup
+import { createHttpHost, type HttpHostOptions } from '@rharvey/whorl/http'
+import { createAuditProjection, type AuditStore } from '@rharvey/whorl/audit'
+import { createMetricsProjection, type MetricsStore } from '@rharvey/whorl/metrics'
+declare const options: Omit<HttpHostOptions, 'projections' | 'idleWriterSweepMs'>
+declare const metricsStore: MetricsStore
+declare const auditStore: AuditStore
+-->
+
+```ts
+const host = createHttpHost({
+  ...options,
+  projections: (log) => [
+    createMetricsProjection({ ...log, store: metricsStore, onError: console.error }),
+    createAuditProjection({ ...log, store: auditStore, onError: console.error }),
+  ],
+  idleWriterSweepMs: 10 * 60_000,
+})
+```
+
+`projections` is a function because the host owns the stream hub. The host calls it once
+and hands over its `driver` and `hub`, so a projection wakes as soon as a run writes. The
+[OpenTelemetry reader](./opentelemetry.md) is a projection too, and goes in the same list.
+
+- **Following.** The host follows a conversation when a request opens its writer, as every
+  message does. Watching a conversation's stream does not count.
+- **Letting go.** Each followed conversation costs a timer and a subscription. The idle sweep
+  that closes a conversation's writer also lets go of it, and the saved
+  checkpoint lets the next message resume from there. With no
+  `idleWriterSweepMs`, the host follows every conversation it has written until it closes.
+- **Closing.** `close` lets the projections read what the runs it stopped wrote, then stops
+  them. After a crash, a conversation's last events are counted the next time somebody writes
+  to it.
+- **Failures.** A projection that fails never fails a request. Its own `onError` hears about
+  it, so always set one.
+
+The diagnostics reader does not go in this list. It keeps no checkpoint, so following a
+conversation again would send its old runs a second time. Call `followConversation` and
+`unfollowConversation` on it yourself.
 
 ## Measuring lag
 

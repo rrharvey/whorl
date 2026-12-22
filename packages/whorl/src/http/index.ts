@@ -15,6 +15,7 @@ export {
   createHttpHost,
   type HttpHost,
   type HttpHostAgent,
+  type HttpHostLog,
   type HttpHostOptions,
   type HttpHostSharedOptions,
   type MultiAgentHostOptions,

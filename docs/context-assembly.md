@@ -121,6 +121,10 @@ step uses the fresh text, records a `slot-member-drifted` deviation, and marks t
 `snapshot-only`. A resolver should return the same text for the same reference and
 version, and bump its version when its output changes.
 
+`whorl-dev` checks a resolver before a second step would show the problem. The first time a
+turn reads a reference, it calls the resolver twice, and when the two answers differ the
+turn fails with `unstable-resolver`. Other hosts call it once.
+
 A source with no stable versions, such as a file edited in place, has two fixes. The host
 copies each version into its own store when it writes the pin, and the resolver reads the
 copy. Or the hook reads the content itself and writes a `value` member.

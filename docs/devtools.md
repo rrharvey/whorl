@@ -131,6 +131,10 @@ You do not write a chat loop. The web UI gives you four actions:
   waits for [approval](./approving-tool-calls.md) shows Approve and Decline instead, with
   a box for the reason the model reads on a decline.
 
+Each turn also checks your code. A [step settings function](./step-settings.md) or a
+[resolver](./context-assembly.md#slot-members-and-resolvers) that gives two different answers
+to the same question fails the turn, with a message that names it.
+
 ### What each run line tells you
 
 A run line sits under the last thing the run produced. It shows how the run ended, its

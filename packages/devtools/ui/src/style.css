@@ -21,6 +21,7 @@
   --text-dim: #aabda2;
   --accent: #ffc107;
   --accent-dim: rgba(255, 193, 7, 0.13);
+  --accent-row: color-mix(in srgb, var(--accent) 13%, var(--bg));
   --accent-contrast: #14240f;
   --success: #7fd88f;
   --success-dim: rgba(127, 216, 143, 0.12);
@@ -48,6 +49,7 @@
     --text-dim: #566451;
     --accent: #347433;
     --accent-dim: rgba(52, 116, 51, 0.12);
+    --accent-row: color-mix(in srgb, var(--accent) 12%, var(--bg));
     --accent-contrast: #ffffff;
     --success: #0b6e78;
     --success-dim: rgba(11, 110, 120, 0.1);
@@ -3235,9 +3237,10 @@ button:disabled {
   background: var(--surface);
 }
 
+/* Rows pin over scrolling text, so a highlight must be a solid colour. */
 .ol-tree:focus-within .ol-row.focus,
 .ol-row.focus {
-  background: var(--accent-dim);
+  background: var(--accent-row);
 }
 
 /* An open run, step and section pin under the column headings while the
@@ -3254,7 +3257,7 @@ button:disabled {
 
 @keyframes ol-flash {
   from {
-    background: var(--accent-dim);
+    background: var(--accent-row);
     box-shadow: inset 2px 0 0 var(--accent);
   }
 }

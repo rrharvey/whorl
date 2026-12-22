@@ -1794,7 +1794,8 @@ run(args, context):
 ```
 
 Runs the call. `context.host` is the value the host passed for this turn,
-typed by the tool's `HostContext` parameter.
+typed by the tool's `HostContext` parameter. Without type checking, any
+other value it returns is sent to the model as JSON text.
 
 ###### Parameters
 
@@ -1986,7 +1987,8 @@ run(args, context):
 ```
 
 Runs the call. `context.host` is the value the host passed for this turn,
-typed by the tool's `HostContext` parameter.
+typed by the tool's `HostContext` parameter. Without type checking, any
+other value it returns is sent to the model as JSON text.
 
 ###### Parameters
 
