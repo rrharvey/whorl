@@ -1,6 +1,12 @@
 import type { NormalizedUsage } from '../run/index.js'
 import { describe, expect, it } from 'vitest'
-import { priceSpend, priceUsage, staticPriceSheet, type PriceSheet } from './price.js'
+import {
+  priceSpend,
+  priceUsage,
+  staticPriceSheet,
+  type PriceSheet,
+  type PriceSheetSpec,
+} from './price.js'
 
 const SHEET = staticPriceSheet({
   version: '2026-08-01',
@@ -15,6 +21,34 @@ const SHEET = staticPriceSheet({
 
 const MODEL = { providerId: 'anthropic', model: 'claude-sonnet-5' }
 const USAGE: NormalizedUsage = { inputTokens: 1_000_000, outputTokens: 100_000 }
+
+const versionAt = (input: number, extra: Partial<PriceSheetSpec> = {}): string =>
+  staticPriceSheet({
+    prices: { 'acme/big': { inputPerMillion: input, outputPerMillion: 2 } },
+    ...extra,
+  }).version
+
+describe('staticPriceSheet with no version', () => {
+  it('changes when a price, the currency or a meter does', () => {
+    const labels = [
+      versionAt(1),
+      versionAt(3),
+      versionAt(1, { currency: 'EUR' }),
+      versionAt(1, { meters: { search: { perUnit: 1 } } }),
+    ]
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(labels[0]).toMatch(/^sha256:[0-9a-f]{12}$/u)
+  })
+
+  it('stays the same when only the order or a spelled-out default differs', () => {
+    const reordered = staticPriceSheet({
+      meters: {},
+      currency: 'USD',
+      prices: { 'acme/big': { outputPerMillion: 2, inputPerMillion: 1 } },
+    })
+    expect(reordered.version).toBe(versionAt(1))
+  })
+})
 
 describe('priceUsage', () => {
   it('multiplies through the sheet and stamps the version that did it', () => {

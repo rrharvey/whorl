@@ -17,6 +17,7 @@ import {
 import { eventId } from '../events/ids.js'
 import type { StorageDriver, StreamId } from '../log/index.js'
 import type { StreamStart } from '../log/projection.js'
+import { systemPromptHash } from '../run/default.js'
 import {
   CONTEXT_ASSEMBLED,
   MODEL_RESPONSE_COMPLETED,
@@ -623,6 +624,28 @@ describe('the recipe summary', () => {
     expect(recipe).not.toHaveProperty('memberRendererVersions')
     expect(recipe).not.toHaveProperty('cacheBreakpoint')
     expect(recipe?.model).toBe('claude-sonnet-5')
+  })
+
+  it('shows a changed prompt under an unchanged version, and never the text', async () => {
+    const withPrompt = (text: string) =>
+      recipeOf({
+        ...RECIPE,
+        systemPrompt: { value: text, hash: systemPromptHash(text) },
+        systemPromptVersion: 'notes@1',
+      })
+    const before = await withPrompt('Be brief.')
+    const after = await withPrompt('Be thorough.')
+    expect(before?.systemPromptVersion).toBe(after?.systemPromptVersion)
+    expect(before?.systemPromptHash).toBe(systemPromptHash('Be brief.'))
+    expect(after?.systemPromptHash).not.toBe(before?.systemPromptHash)
+    expect(JSON.stringify(before)).not.toContain('Be brief.')
+  })
+
+  it('reads the prompt hash off a step that only pointed back at the text', async () => {
+    const hash = systemPromptHash('Be brief.')
+    expect((await recipeOf({ ...RECIPE, systemPrompt: { hash, seq: 2 } }))?.systemPromptHash).toBe(
+      hash,
+    )
   })
 
   it('lets a recipe check see a variant that moved only the temperature', async () => {

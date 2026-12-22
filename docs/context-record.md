@@ -52,7 +52,8 @@ A few fields need a sentence:
 - `assembledAt` is the clock value assembly used. A date in the prompt comes from this
   field.
 - `systemPromptVersion` and `toolSchemaVersions` answer "did this [run](./glossary.md#run) use the prompt we
-  shipped on Tuesday" without comparing text. A rebuild does not need them.
+  shipped on Tuesday" without comparing text. A rebuild does not need them. When the host
+  gives the prompt no version, this holds the first 12 digits of the prompt's hash.
 - `rngSeed` is reserved. No policy samples, so nothing writes it.
 
 The record holds the system prompt text and each tool's name, description and input

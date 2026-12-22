@@ -1,7 +1,7 @@
 import { conversationId, nodeId, principalId, runId, tenantId } from '../events/index.js'
 import { inlineText, type ModelAdapter, type Renderer } from '../run/index.js'
 import { markSkill } from '../run/skills.js'
-import type { ToolContext, ToolHandler, ToolPathMessage } from '../tools/index.js'
+import type { ToolContext, ToolHandler, ToolPathMessage, ToolResult } from '../tools/index.js'
 import { describe, expect, it } from 'vitest'
 import { agentRunOptions, defineAgent } from './definition.js'
 import { skillTools, type Skill } from './skills.js'
@@ -88,6 +88,11 @@ const named = (tools: readonly ToolHandler[], name: string): ToolHandler => {
   return found
 }
 
+const textOf = (result: ToolResult): string => {
+  if (typeof result.content !== 'string') throw new Error('expected text')
+  return result.content
+}
+
 describe('defineAgent with skills', () => {
   it('keeps the skills and fills in the limit', () => {
     const weather = defineAgent({ model: 'm', systemPrompt: 'p', skills: [STORM, TRIP] })
@@ -118,7 +123,7 @@ describe('defineAgent with skills', () => {
         '- skillLimit must be a whole number of at least 1, got 0',
         '- skill "Storm_Safety": the name must be 1 to 64 lowercase letters, digits and single hyphens, starting and ending with a letter or digit',
         '- skill "trip-planner": the description must be 1 to 1024 characters',
-        '- skill "trip-planner": the version must be a non-empty string',
+        '- skill "trip-planner": the version, when given, must be a non-empty string',
         '- two skills are declared with the same name: trip-planner',
         '- skill "twice" lists the file wind-thresholds.md twice',
       ].join('\n'),
@@ -270,6 +275,36 @@ describe('load_skill', () => {
     const result = await load.run({ name: 'storm-safety' }, context(path))
     expect(result.isError).toBeUndefined()
     expect(result.content).toMatch(/^<skill name="storm-safety" version="3">/u)
+  })
+
+  describe('a skill with no version', () => {
+    const { version: _, ...UNLABELED } = STORM
+    const loadText = async (skill: Skill, path: readonly ToolPathMessage[] = []) => {
+      const [loader] = skillTools([skill], 2)
+      if (loader === undefined) throw new Error('no load_skill tool')
+      return loader.run({ name: skill.name }, context(path))
+    }
+    it('is labeled from its text, and that load counts as loaded', async () => {
+      const first = textOf(await loadText(UNLABELED))
+      expect(first).toMatch(/^<skill name="storm-safety" version="sha256:[0-9a-f]{12}">\n/u)
+      const again = await loadText(UNLABELED, earlierLoad('c1', first))
+      expect(again.isError).toBe(true)
+      expect(again.content).toContain('already loaded')
+    })
+
+    it('loads again when its instructions or its file list changed', async () => {
+      const path = earlierLoad('c1', textOf(await loadText(UNLABELED)))
+      const edited = await loadText({ ...UNLABELED, instructions: () => 'New advice.' }, path)
+      expect(textOf(edited)).toContain('New advice.')
+      const refiled = await loadText({ ...UNLABELED, files: [] }, path)
+      expect(refiled.isError).toBeUndefined()
+    })
+
+    it('reads the instructions once for each load', async () => {
+      let reads = 0
+      await loadText({ ...UNLABELED, instructions: () => `read ${++reads}` })
+      expect(reads).toBe(1)
+    })
   })
 
   it('loads again when newer loads pushed the earlier one past the limit', async () => {

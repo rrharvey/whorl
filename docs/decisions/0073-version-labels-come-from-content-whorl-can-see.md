@@ -1,6 +1,6 @@
 # 0073. A version label comes from the content when Whorl can see it
 
-**Status:** proposed on 2026-12-22, for
+**Status:** accepted. Recorded on 2026-12-22, for
 [#118](https://github.com/rrharvey/whorl/issues/118).
 
 ## Context

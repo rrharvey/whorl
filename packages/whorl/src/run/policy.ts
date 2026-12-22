@@ -12,6 +12,7 @@
 import type { MessageNode } from '../conversation/index.js'
 import type { ContentHash } from '../events/index.js'
 import type { ToolDeclaration } from '../tools/index.js'
+import { contentLabel } from './content.js'
 import type {
   ContextAssembledPayload,
   Deviation,
@@ -66,8 +67,13 @@ export const CHARS_4: Estimator = {
  */
 export interface SystemPrompt {
   readonly text: string
-  /** Lands on `context.assembled` as `systemPromptVersion`. */
-  readonly version: string
+  /**
+   * Lands on `context.assembled` as `systemPromptVersion`. Leave it out and the
+   * label is the start of the text's hash, such as `sha256:9f2c41d07ab3`, so it
+   * changes whenever the text does. Set it for a prompt built from a template,
+   * where every user would otherwise get a label of their own.
+   */
+  readonly version?: string
 }
 
 /**
@@ -226,7 +232,8 @@ export interface AssemblyConfig {
  * @stable
  */
 export interface ResolvedConfig {
-  readonly systemPrompt: SystemPrompt | undefined
+  /** Its version is always filled in, from the text when the host gave none. */
+  readonly systemPrompt: Required<SystemPrompt> | undefined
   readonly tools: readonly ToolDeclaration[]
   readonly maxSteps: number
   readonly toolConcurrency: number
@@ -326,7 +333,7 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
     throw new TypeError('two skills are declared with the same name')
   }
   return {
-    systemPrompt: config.systemPrompt,
+    systemPrompt: labeledPrompt(config.systemPrompt),
     tools,
     maxSteps,
     toolConcurrency,
@@ -498,4 +505,16 @@ export interface AssemblyPolicy {
     config: ResolvedConfig,
     deviations: readonly RecordedDeviation[],
   ): readonly Block[]
+}
+
+/**
+ * The prompt with its version filled in, from the text when the host gave none.
+ *
+ * @internal
+ */
+export function labeledPrompt(
+  prompt: SystemPrompt | undefined,
+): Required<SystemPrompt> | undefined {
+  if (prompt === undefined) return undefined
+  return { text: prompt.text, version: prompt.version ?? contentLabel(prompt.text) }
 }

@@ -44,7 +44,6 @@ export const agent = defineAgent({
   name: 'notes',
   model: process.env['ANTHROPIC_API_KEY'] === undefined ? 'scripted-1' : 'claude-sonnet-5',
   systemPrompt: 'You keep short notes for the user. Save anything they ask you to remember.',
-  systemPromptVersion: 'notes@1',
   tools: [saveNote],
 })
 

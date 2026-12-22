@@ -124,6 +124,20 @@ describe('an experiment declaration', () => {
   })
 })
 
+const parsePrompt = (systemPrompt: unknown) => parseVariantDelta({ assembly: { systemPrompt } })
+
+describe("a variant's system prompt", () => {
+  it('needs only its text', () => {
+    expect(parsePrompt({ text: 'Be brief.' }).ok).toBe(true)
+    expect(parsePrompt({ text: 'Be brief.', version: 'notes@2' }).ok).toBe(true)
+  })
+
+  it('refuses a version that is not text', () => {
+    const parsed = parsePrompt({ text: 'Be brief.', version: 2 })
+    expect(!parsed.ok && parsed.issues.join(' ')).toContain('assembly.systemPrompt.version')
+  })
+})
+
 describe('a knob that is replaced whole', () => {
   it('refuses a restatement cadence that names some of its fields', () => {
     // A key left out does not fall back to the baseline's number, it falls back
