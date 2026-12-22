@@ -82,6 +82,7 @@ import {
   TOOL_CALL_STARTED,
   type ContextCompacted,
   type FulfilledBy,
+  type PauseReason,
   type ModelOutputDelta,
   type ModelResponseCompleted,
   type ModelResponseFailed,
@@ -313,6 +314,7 @@ export class RawEvents {
     causedBy: EventId,
     answered: ToolCall,
     text: string,
+    isError = false,
   ): MessageAppended {
     return this.message(
       {
@@ -321,6 +323,7 @@ export class RawEvents {
         role: 'tool',
         parts: [inlineText(text, ['tool-io'])],
         toolCallId: answered.toolCallId,
+        ...(isError ? { isError } : {}),
       },
       'model',
       causedBy,
@@ -352,6 +355,7 @@ export class RawEvents {
     status: RunStatusChangedPayload['status'],
     causedBy?: EventId,
     waitingOn?: ToolCallId,
+    waitingFor?: PauseReason,
   ): RunStatusChanged {
     return {
       ...this.#common('system', causedBy, RUN_STATUS_CHANGED_VERSION),
@@ -362,6 +366,7 @@ export class RawEvents {
         runId: run,
         status,
         ...(waitingOn === undefined ? {} : { toolCallId: waitingOn }),
+        ...(waitingFor === undefined ? {} : { waitingFor }),
       },
     }
   }
@@ -504,11 +509,17 @@ export class RawEvents {
     }
   }
 
-  toolDenied(run: RunId, step: StepId, asked: ToolCall, causedBy: EventId): ToolCallDenied {
+  toolDenied(
+    run: RunId,
+    step: StepId,
+    asked: ToolCall,
+    causedBy: EventId,
+    failure = { code: 'unknown-tool', message: `no tool named ${asked.name} is declared` },
+  ): ToolCallDenied {
     return {
       ...this.#run(run, causedBy, { step, call: asked.toolCallId }),
       type: TOOL_CALL_DENIED,
-      payload: { code: 'unknown-tool', message: `no tool named ${asked.name} is declared` },
+      payload: failure,
     }
   }
 
@@ -576,11 +587,16 @@ export class RawEvents {
     stepIndex: number,
     head: string,
     causedBy: EventId,
+    waitingFor?: PauseReason,
   ): RunPaused {
     return {
       ...this.#run(run, causedBy, { step, call: waitingOn }),
       type: RUN_PAUSED,
-      payload: { stepIndex, head: nodeId(head) },
+      payload: {
+        stepIndex,
+        head: nodeId(head),
+        ...(waitingFor === undefined ? {} : { waitingFor }),
+      },
     }
   }
 
@@ -1360,6 +1376,143 @@ function interruptedStream(): Fixture {
   }
 }
 
+function dropWhilePaused(): Fixture {
+  const raw = new RawEvents('conv_paused')
+  const run = runId('run_1')
+  const step = stepId('step_1')
+  const deletes = call('call_delete', 'delete_note', '{"title":"Groceries"}')
+
+  const u1 = raw.user('node_u1', 'Delete my groceries note.')
+  const running = raw.status(run, 'running', u1.id)
+  const started = raw.runStarted(run, u1.id)
+  const s0 = raw.stepStarted(run, step, 0, started.id)
+  const anchor = raw.modelRequest(run)
+  const d0 = raw.delta(run, step, anchor, 0, 'I will delete it.')
+  const completed = raw.responseCompleted(run, step, anchor, 'tool-use', 1)
+  const a1 = raw.assistant('node_a1', 'node_u1', completed.id, {
+    text: 'I will delete it.',
+    toolCalls: [deletes],
+  })
+  const requested = raw.toolRequested(run, step, deletes, a1.id)
+  const paused = raw.runPaused(
+    run,
+    step,
+    deletes.toolCallId,
+    0,
+    'node_a1',
+    requested.id,
+    'approval',
+  )
+  const pausedStatus = raw.status(run, 'paused', u1.id, deletes.toolCallId, 'approval')
+  const stopped = {
+    code: 'cancelled',
+    message: 'the run was stopped before anyone approved delete_note, so it did not run',
+  }
+  const t1 = raw.toolResult(
+    'node_t1',
+    'node_a1',
+    paused.id,
+    deletes,
+    `${stopped.code}: ${stopped.message}`,
+    true,
+  )
+  const denied = raw.toolDenied(run, step, deletes, t1.id, stopped)
+  const ended = { code: 'cancelled', message: 'the run was stopped while it was paused' }
+  const stepFailed = raw.stepFailed(run, 0, denied.id, ended)
+  const runFailed = raw.runFailed(run, stepFailed.id, ended)
+  const finished = raw.status(run, 'finished')
+
+  const waiting = {
+    nodes: [u1, a1],
+    children: { node_u1: ['node_a1'] },
+    roots: ['node_u1'],
+    head: 'node_a1',
+    currentPath: ['node_u1', 'node_a1'],
+    toolCalls: [
+      {
+        toolCallId: deletes.toolCallId,
+        runId: run,
+        name: 'delete_note',
+        status: 'requested',
+        arguments: nodeOf(a1).toolCalls?.[0]?.arguments,
+      },
+    ],
+  }
+  const over = {
+    nodes: [u1, a1, t1],
+    children: { node_u1: ['node_a1'], node_a1: ['node_t1'] },
+    roots: ['node_u1'],
+    head: 'node_t1',
+    currentPath: ['node_u1', 'node_a1', 'node_t1'],
+  }
+  return {
+    name: 'drop-while-paused',
+    description:
+      'The connection drops while a run waits for a person to approve a call. The call stays pending on the new connection, because the event that asked for it is not sent again. Then the user stops the run in place of answering.',
+    protocol: CLIENT_PROTOCOL_VERSION,
+    conversationId: raw.conversationId,
+    connections: [
+      {
+        note: 'The run pauses on delete_note, which needs approval. Then the connection drops.',
+        request: { runId: run },
+        frames: [
+          frame(u1),
+          frame(running),
+          frame(started),
+          frame(s0),
+          CAUGHT_UP_FRAME,
+          frame(d0),
+          frame(a1),
+          frame(completed),
+          frame(requested),
+          frame(paused),
+          frame(pausedStatus),
+        ],
+        checkpoints: [
+          {
+            after: 11,
+            note: 'Waiting for a yes or a no. The call has not started.',
+            expect: expectState({
+              ...waiting,
+              position: { conversationSeq: 4, runSeq: 7, runId: run },
+            }),
+          },
+        ],
+      },
+      {
+        note: 'The client reconnects from its two positions, so the host has nothing to resend. Live, POST /runs/run_1/cancel answers 202 and the run ends.',
+        request: { runId: run, sinceConversationSeq: 4, sinceRunSeq: 7 },
+        frames: [
+          CAUGHT_UP_FRAME,
+          frame(t1),
+          frame(denied),
+          frame(stepFailed),
+          frame(runFailed),
+          frame(finished),
+        ],
+        checkpoints: [
+          {
+            after: 1,
+            note: 'The call is still pending, though this connection never mentioned it.',
+            expect: expectState({
+              ...waiting,
+              position: { conversationSeq: 4, runSeq: 7, runId: run },
+            }),
+          },
+          {
+            after: 6,
+            note: 'The stopped call has an error result in the tree, and the run failed with code cancelled.',
+            expect: expectState({
+              ...over,
+              position: { conversationSeq: 6, runSeq: 10, runId: run },
+            }),
+          },
+        ],
+      },
+    ],
+  }
+}
+
 function deletion(): Fixture {
   const raw = new RawEvents('conv_deleted')
   const run = runId('run_1')
@@ -1463,6 +1616,7 @@ export function buildFixtures(): readonly Fixture[] {
     toolEndsTurn(),
     branchAndSwitch(),
     reconnectMidRun(),
+    dropWhilePaused(),
     interruptedStream(),
     deletion(),
   ]

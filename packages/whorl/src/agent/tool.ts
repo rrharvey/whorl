@@ -71,6 +71,13 @@ interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
     | boolean
     | ((args: ArgumentsOf<Schema>, context: ToolContext<HostContext>) => boolean | Promise<boolean>)
   /**
+   * Whether a browser sees the arguments of this tool's calls. Left out, it
+   * sees them when the tool sets `needsApproval`, because a person has to read
+   * them to decide, and otherwise not. Everyone who may read the conversation
+   * sees what one browser sees.
+   */
+  readonly showArguments?: boolean
+  /**
    * How long one call may take, in milliseconds. Wins over the agent's
    * `toolTimeoutMs`. When it runs out, the call's signal aborts and the call
    * fails with the code `tool-timeout`, which the model reads like any other
@@ -212,6 +219,7 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
     ...(spec.keepNewestResults === undefined ? {} : { keepNewestResults: spec.keepNewestResults }),
     // Written only when true, so a tool that never asked carries no field.
     ...(spec.strict === true ? { strict: true } : {}),
+    ...(spec.showArguments === undefined ? {} : { showArguments: spec.showArguments }),
   }
   if (spec.effectful === true) {
     // The type refuses this, but a plain JavaScript config can still pass it,
@@ -265,6 +273,11 @@ export interface ClientToolSpec {
   /** Asks the provider to guarantee that every call's arguments match `inputSchema`. */
   readonly strict?: boolean
   /**
+   * Whether the browser sees the arguments of this tool's calls. Left out, it
+   * does, because the page needs them to run the tool.
+   */
+  readonly showArguments?: boolean
+  /**
    * How long a call may wait for the client's answer before it expires.
    * Left out, the agent's default applies.
    */
@@ -317,6 +330,7 @@ export function clientTool(spec: ClientToolSpec): ClientTool {
       effectful: false,
       clientSide: true,
       ...(spec.strict === true ? { strict: true } : {}),
+      ...(spec.showArguments === undefined ? {} : { showArguments: spec.showArguments }),
       ...(spec.suspensionTimeoutMs === undefined
         ? {}
         : { suspensionTimeoutMs: spec.suspensionTimeoutMs }),

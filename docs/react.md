@@ -76,7 +76,7 @@ export function Chat({ conversationId, token }: { conversationId: string; token:
           onChange={(event) => setDraft(event.target.value)}
         />
         <button disabled={chat.connectionStatus !== 'live' || running || draft === ''}>Send</button>
-        {running && chat.pausedToolCall === undefined && (
+        {running && (
           <button type="button" onClick={() => void chat.cancelActiveRun()}>
             Stop
           </button>
@@ -100,8 +100,9 @@ function Message({ message }: { message: Conversation['messages'][number] }) {
   `StaleHeadConflict`.
 - **`sendMessage` settles when the host has saved the message**, not when the answer is
   done. The answer arrives through `streamingText` and then `messages`.
-- **`cancelActiveRun` stops a run that is working.** It does nothing to one that waits for
-  the user, so the example hides Stop then.
+- **`cancelActiveRun` stops a run that is working or waiting for the user.** A call that
+  waited gets an error result and never runs, and the next message can follow. It answers
+  `ok: false` when the host could not stop the run, so tell the user when it does.
 - **A new conversation needs no setup call.** Make up an id, such as
   `crypto.randomUUID()`, and the first message starts it. Keep the id in the page's
   address or your own database, so the user can come back to it.
@@ -180,6 +181,7 @@ export function WaitingCall({ chat }: { chat: Conversation }) {
     return (
       <div role="group" aria-label="Approval">
         <p>Let the assistant run {call.name}?</p>
+        {call.arguments?.kind === 'inline' && <pre>{call.arguments.data}</pre>}
         <button onClick={() => decide(true)}>Allow</button>
         <button onClick={() => decide(false)}>Decline</button>
       </div>
@@ -201,9 +203,10 @@ export function WaitingCall({ chat }: { chat: Conversation }) {
 ```
 
 Render one component per client-side tool, chosen by `call.name`. The call's `arguments`
-arrive with `kind: 'redacted'`, because the HTTP host does not show tool arguments to a
-browser. So write the question in the page, and do not count on the user seeing what the
-model asked for.
+hold what the model asked for as JSON text in `data`, so parse it to show a question or
+fill in a form. The model wrote that text, so render it as text and never as HTML. A tool
+that sets `showArguments: false` sends `kind: 'redacted'` with no `data`
+([Choose what the person sees](./approving-tool-calls.md#choose-what-the-person-sees)).
 
 A tool that needs no click, such as a location lookup, can answer from an effect. Read the
 `toolCallId` into a variable and list that in the effect's dependencies. The call itself
@@ -237,8 +240,3 @@ is a new object after every update, so listing it would answer again.
 
 [Record 0070](./decisions/0070-the-react-hook-connects-on-subscribe.md) gives the reasons
 behind these choices.
-
-## Open issues
-
-- Show the browser a waiting call's arguments ([#156](https://github.com/rrharvey/whorl/issues/156))
-- Stop a run that waits for the user ([#158](https://github.com/rrharvey/whorl/issues/158))

@@ -126,8 +126,9 @@ describe('protocol fixtures', () => {
           expect(resume.query(), `connection ${index}: what the client asks for`).toStrictEqual(
             connection.request,
           )
-          // Every new connection starts with nothing provisional.
-          state = resetProvisional(state)
+          // Every new connection drops the streamed text, and the calls of any
+          // run it does not watch.
+          state = resetProvisional(state, connection.request.runId)
           let read = 0
           const checkpoints = connection.checkpoints
           for (const frame of connection.frames) {

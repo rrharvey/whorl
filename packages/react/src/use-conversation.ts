@@ -32,8 +32,9 @@ export interface PausedToolCall {
   /** The tool's name. `undefined` until the message that asked for the call arrives. */
   readonly name: string | undefined
   /**
-   * The call's arguments, as JSON text in one content part. Its `kind` is
-   * `redacted` when the host does not show tool arguments to a browser.
+   * The call's arguments, as JSON text in one content part. The model wrote
+   * them, so show them as text and never as markup. Its `kind` is `redacted`
+   * when the tool sets `showArguments: false`.
    */
   readonly arguments: ClientContent | undefined
 }
@@ -129,8 +130,8 @@ function createStore(
 
 /**
  * The call the active run waits on. Its name and arguments come from the
- * assistant message that asked for it, because `pendingToolCalls` starts empty
- * again after a dropped connection and the message does not.
+ * assistant message that asked for it, or from the call's own events when they
+ * arrive first.
  */
 function pausedToolCallOf(state: ClientState): PausedToolCall | undefined {
   const toolCallId = state.activeRun?.pausedToolCallId

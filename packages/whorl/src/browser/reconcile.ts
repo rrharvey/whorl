@@ -273,10 +273,22 @@ export function reconcileAgainstTree(
 }
 
 /**
- * Deltas have no `seq` and are never replayed on reconnect, so provisional
- * state built from a dropped connection can't be trusted. Call this every
- * time a new physical connection is established — including the first one.
+ * What survives into a new physical connection. Call it every time one is
+ * made, the first one included.
+ *
+ * Streamed text goes, because deltas have no `seq` and are never replayed, so
+ * what the last connection streamed may have holes. The watched run's tool
+ * calls stay. They come from durable events, and the new connection resumes
+ * after the last of those, so a dropped call would never be sent again. The
+ * calls of any other run go, because the client no longer hears how they end.
+ * Watching that run again replays it from its start.
  */
-export function resetOnReconnect(): ReconciledState {
-  return EMPTY_RECONCILED
+export function resetOnReconnect(
+  state: ReconciledState,
+  watchedRunId: string | undefined,
+): ReconciledState {
+  const kept = [...state.toolCalls].filter(
+    ([, call]) => call.runId !== undefined && call.runId === watchedRunId,
+  )
+  return { deltas: EMPTY_RECONCILED.deltas, toolCalls: new Map(kept) }
 }
