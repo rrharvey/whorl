@@ -827,7 +827,7 @@ interface ReplayRequestBody {
   }
   readonly into: { readonly conversationId: string }
   readonly principal: string
-  readonly prompt?: { readonly text: string; readonly version: string }
+  readonly prompt?: { readonly text: string; readonly version?: string }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -860,16 +860,16 @@ function asReplayBody(value: unknown): ReplayRequestBody {
     prompt !== undefined &&
     (!isRecord(prompt) ||
       typeof prompt['text'] !== 'string' ||
-      typeof prompt['version'] !== 'string')
+      (prompt['version'] !== undefined && typeof prompt['version'] !== 'string'))
   ) {
-    throw new HttpError(400, '"prompt", if given, needs text and version')
+    throw new HttpError(400, '"prompt", if given, needs text, and its version must be a string')
   }
   return {
     source: { tenantId: sourceTenant, conversationId: sourceConversation, runId: sourceRun },
     into: { conversationId: intoConversation },
     principal,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked above
-    ...(prompt === undefined ? {} : { prompt: prompt as { text: string; version: string } }),
+    ...(prompt === undefined ? {} : { prompt: prompt as { text: string; version?: string } }),
   }
 }
 

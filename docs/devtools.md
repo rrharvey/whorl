@@ -201,6 +201,24 @@ whorl-dev listening on http://127.0.0.1:4319
 runs appear, replays and [compactions](./glossary.md#compaction) included. A run another
 process writes shows on the screen and not in the terminal.
 
+### When a version was not bumped
+
+Hooks, resolvers and guardrails carry a [version](./user-guide.md#versions) you bump when
+their code changes. When you forget, runs from before and after the change carry the same
+label. So at start `whorl-dev` compares each one with what it last saw under that version,
+along with a system prompt you labeled yourself, and prints a yellow line for each that
+changed:
+
+```text
+guardrail "tone" changed but its version is still "1". Bump the version if it behaves differently, so new runs can be told from old ones.
+```
+
+- **Each change is reported once.** Keep the version if the change made no difference.
+- **It compares the function's own text.** It misses an edit to a helper the function
+  calls, and it reports a function you only reformatted.
+- **The hashes sit beside the database**, in `<database>.versions.json`. Deleting that file
+  is safe. The next start has nothing to compare with, and writes it again.
+
 A server you make with `createDevtoolsServer` prints nothing about runs. Pass it a `log`
 function to get each line.
 

@@ -83,7 +83,8 @@ const prices = staticPriceSheet({
 ```
 
 Pass the sheet as `prices` to the metrics projection. Every cost row is stamped with
-`priceSheetVersion`. Whorl ships no prices: list prices are wrong for anyone with a
+`priceSheetVersion`. Leave `version` out and the stamp is the start of a hash of the
+prices, so it changes when a price does. Whorl ships no prices: list prices are wrong for anyone with a
 negotiated rate, and they go stale on the provider's schedule.
 [Record 0039](./decisions/0039-cost-is-derived-from-tokens.md) explains why events never
 hold dollars.

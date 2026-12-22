@@ -1711,11 +1711,15 @@ readonly prices: Readonly<Record<string, ModelPrice>>;
 
 Keyed `providerId/model`, matched exactly.
 
-##### version
+##### version?
 
 ```ts
-readonly version: string;
+readonly version?: string;
 ```
+
+Leave it out and the version is the start of a hash of the currency, prices
+and meters, such as `sha256:9f2c41d07ab3`, so it changes when a price does.
+The order the prices are listed in does not count.
 
 ***
 

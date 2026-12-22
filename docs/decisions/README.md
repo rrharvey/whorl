@@ -106,5 +106,6 @@ below. Link the record from the page that describes the behavior.
 | [0070](./0070-the-react-hook-connects-on-subscribe.md)                           | The React hook owns its client, and connects when React subscribes               |
 | [0071](./0071-the-host-decides-who-may-use-a-conversation.md)                    | The host decides who may use a conversation, through one check                   |
 | [0072](./0072-opentelemetry-is-a-reader-in-its-own-package.md)                   | OpenTelemetry is a reader of the log, in its own package                         |
+| [0073](./0073-version-labels-come-from-content-whorl-can-see.md)                 | A version label comes from the content when Whorl can see it                     |
 | [0075](./0075-people-see-the-arguments-they-answer-for.md)                       | A browser sees the arguments a person has to answer for                          |
 | [0076](./0076-diagnostics-keeps-back-error-messages.md)                          | Diagnostics keeps back an error's message unless the host asks for it            |

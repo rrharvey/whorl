@@ -8,6 +8,7 @@ import {
   type Resolver,
   type TurnRequest,
 } from '../run/index.js'
+import { contentLabel } from '../run/content.js'
 import type { SlotDeclaration } from '../slots/index.js'
 import { describe, expect, it } from 'vitest'
 import {
@@ -82,13 +83,16 @@ const ALLOW_ALL: Guardrail = {
 
 const ROUTE_ON_SMALL_MODEL = (): { model: string } => ({ model: 'small-model' })
 
+const label = (systemPrompt: string): string =>
+  defineAgent({ model: 'm', systemPrompt }).systemPromptVersion
+
 describe('defineAgent', () => {
-  it('fills in the prompt version, sampling and budget defaults', () => {
+  it('labels the prompt from its text, and fills in the sampling and budget defaults', () => {
     const weather = defineAgent({ model: 'big-model', systemPrompt: 'Answer about weather.' })
     expect(weather).toEqual({
       model: 'big-model',
       systemPrompt: 'Answer about weather.',
-      systemPromptVersion: 'agent@1',
+      systemPromptVersion: contentLabel('Answer about weather.'),
       tools: [],
       sampling: { maxOutputTokens: 4096, effort: 'low' },
       budgetLimit: 200_000,
@@ -103,6 +107,12 @@ describe('defineAgent', () => {
       assembly: {},
     })
     expect(Object.isFrozen(weather)).toBe(true)
+  })
+
+  it('gives an edited prompt a new label, and the same prompt the same one', () => {
+    expect(label('Be brief.')).toMatch(/^sha256:[0-9a-f]{12}$/u)
+    expect(label('Be brief.')).toBe(label('Be brief.'))
+    expect(label('Be brief.')).not.toBe(label('Be brief!'))
   })
 
   it('keeps every field a host sets', () => {

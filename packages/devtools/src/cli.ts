@@ -582,10 +582,10 @@ async function dispatch(
     const promptText = args.flags.get('prompt-text')
     const promptVersion = args.flags.get('prompt-version')
     const result =
-      promptText !== undefined && promptVersion !== undefined
+      promptText !== undefined
         ? await editPrompt(driver, deps.host, source, into, context, {
             text: promptText,
-            version: promptVersion,
+            ...(promptVersion === undefined ? {} : { version: promptVersion }),
           })
         : await runReplay(driver, deps.host, { source, into, context })
     return ok(result)
