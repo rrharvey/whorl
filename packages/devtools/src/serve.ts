@@ -29,6 +29,9 @@
  *   its author can write paths that mean what they look like they mean
  *   regardless of where `whorl-dev` is invoked from.
  *
+ * While it runs it prints a line for each turn, model call and tool call.
+ * `--quiet` keeps only what went wrong.
+ *
  * A host without a `secretHashKey` gets the key from `<database>.secret-key`,
  * beside whichever database `--db` or the config's `db` resolved to. The
  * first run generates that file.
@@ -43,6 +46,7 @@ import { createDevtoolsServer } from './server.js'
 import { findConfigPath, loadConfig, loadHost } from './config-file.js'
 import type { ServeConfig } from './serve-config.js'
 import { loadOrCreateSecretKeyFile } from './secret-key.js'
+import { terminalLog } from './terminal.js'
 import { findUiDir } from './ui-dir.js'
 
 export type { ServeConfig }
@@ -129,10 +133,23 @@ async function main(): Promise<void> {
     ...(config.readers === undefined ? {} : { readers: config.readers }),
     ...(config.renderers === undefined ? {} : { renderers: config.renderers }),
     erasers: hostRecordErasers(config),
+    log: terminalLog({ quiet: argv.includes('--quiet') }),
   })
   await server.listen(port, host)
   console.log(
-    `whorl-dev listening on http://${host}:${port} (db: ${dbPath}, ui: ${uiDir}${configPath === undefined ? '' : `, config: ${configPath}`})`,
+    [
+      `whorl-dev listening on http://${host}:${port}`,
+      ...(hostOptions === undefined
+        ? ['  agent   none, so the UI only reads. Add a whorl.config.ts to chat']
+        : [
+            ...(hostOptions.agent === undefined ? [] : [`  agent   ${hostOptions.agent}`]),
+            `  model   ${hostOptions.model}`,
+          ]),
+      `  db      ${dbPath}`,
+      ...(configPath === undefined ? [] : [`  config  ${configPath}`]),
+      ...(uiDirFlag === undefined && config.uiDir === undefined ? [] : [`  ui      ${uiDir}`]),
+      '',
+    ].join('\n'),
   )
 }
 

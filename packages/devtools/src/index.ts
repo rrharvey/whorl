@@ -38,6 +38,8 @@ export { type HostRecord, type HostRecordsProvider } from './host-records.js'
 
 export { type ReplayResult, type RunAddress, type RunTaint } from './replay.js'
 
+export { type RunLogLine } from './run-log.js'
+
 export { createDevtoolsServer, type DevtoolsServer, type DevtoolsServerOptions } from './server.js'
 
 export { runCli, type CliDeps, type CliResult } from './cli.js'

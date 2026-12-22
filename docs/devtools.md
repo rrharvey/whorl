@@ -161,6 +161,45 @@ deadline, a run whose last record leaves a model call open, or a reader that has
 caught up. A reader you expect but that never started shows as "not started" once you
 name it in `readers`.
 
+## What the terminal prints
+
+`whorl-dev` prints a line as each thing happens, so you can see that your agent is working
+without leaving your editor. It is on with nothing to set up:
+
+```text
+whorl-dev listening on http://127.0.0.1:4319
+  agent   weather
+  model   claude-sonnet-5
+  db      /home/me/weather/data/whorl.db
+  config  /home/me/weather/whorl.config.ts
+
+09:14:02  amber-heron-4821  turn started (weather)
+09:14:04  amber-heron-4821    model claude-sonnet-5  1.9s  [1,204 in (1,100 cached), 88 out, 0.0019 USD]
+09:14:04  amber-heron-4821    tool get_forecast  212ms
+09:14:06  amber-heron-4821    model claude-sonnet-5  1.6s  [1,310 in (1,204 cached), 102 out, 0.0022 USD]
+09:14:06  amber-heron-4821  turn completed in 3.8s [2 model calls, 1 tool call, 2,514 in, 190 out, 0.0041 USD]
+```
+
+- **Each line starts with the time and the conversation.** The figures are the ones the
+  screen shows. Money appears when the config has a
+  [price sheet](./configuring-an-agent.md#showing-what-it-costs).
+- **A failure is red and says why**, with the error code and message. A failed turn ends
+  with its run id, which `whorl runs trace` takes.
+- **A wait or a change is yellow.** A model request being tried again, a tool call that was
+  denied and a [guardrail](./glossary.md#guardrail) that changed a reply each get a line, so
+  a slow turn explains itself.
+- **A paused turn names the tool it waits for.**
+- **What was said stays out.** Messages, replies and tool arguments never print. An error
+  message does, and it can quote content, so read the lines before you paste them somewhere
+  public.
+
+`--quiet` keeps only the failures and the yellow lines. Only runs that `whorl-dev` itself
+runs appear, replays and [compactions](./glossary.md#compaction) included. A run another
+process writes shows on the screen and not in the terminal.
+
+A server you make with `createDevtoolsServer` prints nothing about runs. Pass it a `log`
+function to get each line.
+
 ## The CLI
 
 The `whorl` CLI opens the database itself and calls the same functions as the server. It

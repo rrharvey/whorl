@@ -444,6 +444,7 @@ Flags on the command line win over the same field in the config:
 | `--host <address>`          | The address to listen on. The default is `127.0.0.1`                     |
 | `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools`          |
 | `--diagnostics-file <path>` | The host's diagnostics file, which `/health` reads faults from           |
+| `--quiet`                   | Print only what went wrong                                               |
 
 ### Showing what it costs
 
