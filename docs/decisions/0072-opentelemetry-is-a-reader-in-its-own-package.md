@@ -1,4 +1,4 @@
-# 0071. OpenTelemetry is a reader of the log, in its own package
+# 0072. OpenTelemetry is a reader of the log, in its own package
 
 **Status:** accepted. Recorded on 2026-12-22, when `@rharvey/whorl-opentelemetry` was added
 for [#113](https://github.com/rrharvey/whorl/issues/113).

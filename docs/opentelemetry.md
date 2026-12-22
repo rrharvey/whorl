@@ -217,7 +217,7 @@ structured value.
 
 ## Decisions behind this page
 
-- [0071](./decisions/0071-opentelemetry-is-a-reader-in-its-own-package.md): OpenTelemetry is
+- [0072](./decisions/0072-opentelemetry-is-a-reader-in-its-own-package.md): OpenTelemetry is
   a reader of the log, in a package of its own.
 - [0019](./decisions/0019-sample-by-trace-and-keep-every-fault.md): sample by trace, and keep
   every fault.
