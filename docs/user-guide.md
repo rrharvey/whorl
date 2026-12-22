@@ -154,6 +154,11 @@ const currentTime = tool({
 `run` returns the text the model will read. If the tool fails in a way the model should
 know about and work around, return `{ content, isError: true }`.
 
+To return data, turn it into text yourself, for example with `JSON.stringify`. TypeScript
+refuses a plain object here, but nothing checks the types in a JavaScript config, or in a
+TypeScript one that Node runs directly. In those, Whorl sends the model a plain object as
+JSON. If `run` returns nothing, the model reads "The tool ran and returned nothing."
+
 What else to set depends on what the tool does:
 
 - **It only reads something**, like this clock. You need nothing more.
@@ -168,7 +173,8 @@ What else to set depends on what the tool does:
   what to do with the label.
 - **A person must say yes first**, like a tool that deletes a note. Set
   `needsApproval: true`, or a function that answers for each call. The run pauses
-  before the call starts, and runs it only once a person approves
+  before the call starts, shows the person the call's arguments, and runs it only once
+  they approve
   ([`approving-tool-calls.md`](./approving-tool-calls.md)).
 - **Its result must stay visible**, like a document the model opened. When a conversation
   gets too long for the model, Whorl drops the oldest turns from the request, and tool

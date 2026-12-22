@@ -294,6 +294,28 @@ readonly revealTags?: ReadonlySet<"user-content" | "model-output" | "internal" |
 
 Defaults to DEFAULT\_REVEAL\_TAGS.
 
+##### showArguments?
+
+```ts
+readonly showArguments?: (toolName) => boolean;
+```
+
+Whether the client sees the arguments of calls to the tool with this name.
+A yes shows the arguments of that tool's calls and nothing else tagged
+`tool-io`, so its results stay hidden. Content tagged `secret` has no
+bytes on the log and stays hidden either way. Left out, `revealTags` alone
+decides.
+
+###### Parameters
+
+###### toolName
+
+`string`
+
+###### Returns
+
+`boolean`
+
 ***
 
 ### ClientProviderReasoning

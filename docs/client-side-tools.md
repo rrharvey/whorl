@@ -76,11 +76,20 @@ declare const window: { confirm(message: string): boolean }
 ```ts
 client.subscribe((state) => {
   const paused = state.activeRun?.pausedToolCallId
-  if (paused === undefined) return
-  const yes = window.confirm('Delete this note?')
+  const call = state.pendingToolCalls.find((pending) => pending.toolCallId === paused)
+  if (paused === undefined || call?.arguments?.kind !== 'inline') return
+  const { question } = JSON.parse(call.arguments.data)
+  const yes = window.confirm(String(question))
   void client.answerToolCall(paused, { content: yes ? 'yes' : 'no' })
 })
 ```
+
+The browser receives a client-side tool's arguments because the page needs them to run it.
+Everyone who may read the conversation receives them too. Set `showArguments: false` on a
+tool whose arguments they must not see.
+
+The user can also stop the run in place of answering. `cancelActiveRun` gives the call an
+error result and ends the run, and the user's next message starts a new one.
 
 ## Answer it from a script or a test
 

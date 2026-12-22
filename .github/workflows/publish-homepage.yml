@@ -1,0 +1,65 @@
+# Publishes the homepage in site/ to GitHub Pages, at
+# https://rrharvey.github.io/whorl/.
+#
+# It runs when a merge to main changes the page or a picture the page borrows,
+# and by hand from the Actions tab. `scripts/site.mjs` copies the files into one
+# folder with no dependency to install. The repository's Pages source has to be
+# "GitHub Actions" for the deploy to be accepted.
+#
+# Every action is pinned to a full commit SHA, so a moved tag cannot change what
+# runs. Dependabot proposes new pins.
+name: Publish homepage
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'scripts/site.mjs'
+      - 'docs/images/devtools-dark.png'
+      - 'packages/devtools/ui/public/whorl.svg'
+      - '.github/workflows/publish-homepage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer merge waits for the deploy in progress, so no deploy is cut off halfway.
+concurrency:
+  group: publish-homepage
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build homepage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node scripts/site.mjs check
+      - run: node scripts/site.mjs build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      # GitHub Pages checks that the deploy came from this workflow.
+      id-token: write
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

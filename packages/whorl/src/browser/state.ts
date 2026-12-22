@@ -35,11 +35,13 @@ export function foldEvent(state: FoldedState, event: ClientEvent): FoldedState {
 }
 
 /**
- * Drops everything provisional and keeps the tree. Call it at the start of
- * every physical connection, the first one included. Deltas carry no `seq`
- * and are never replayed, so what the last connection streamed cannot be
- * trusted to be complete.
+ * Drops the streamed text and keeps the tree and the watched run's tool calls.
+ * Call it at the start of every physical connection, the first one included,
+ * with the run that connection watches.
  */
-export function resetProvisional(state: FoldedState): FoldedState {
-  return { tree: state.tree, provisional: resetOnReconnect() }
+export function resetProvisional(
+  state: FoldedState,
+  watchedRunId: string | undefined,
+): FoldedState {
+  return { tree: state.tree, provisional: resetOnReconnect(state.provisional, watchedRunId) }
 }

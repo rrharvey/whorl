@@ -1,7 +1,7 @@
 import { conversationId, principalId, runId, tenantId } from '../events/index.js'
 import type { ToolContext } from '../tools/index.js'
 import { describe, expect, it } from 'vitest'
-import { tool, type ToolSpec } from './tool.js'
+import { clientTool, tool, type ToolSpec } from './tool.js'
 
 const CONTEXT: ToolContext = {
   toolCallId: 'call_1',
@@ -139,5 +139,22 @@ describe('tool', () => {
       },
     })
     await expect(handler.run({}, CONTEXT)).resolves.toEqual({ content: 'done' })
+  })
+})
+
+const run = (): string => 'ok'
+
+describe('showArguments', () => {
+  const base = { name: 'echo', description: 'echoes the input', inputSchema: { type: 'object' } }
+
+  it('lands on the declaration as given, and is absent when left out', () => {
+    expect(tool({ ...base, run }).declaration).not.toHaveProperty('showArguments')
+    expect(tool({ ...base, showArguments: true, run }).declaration.showArguments).toBe(true)
+    expect(
+      tool({ ...base, effectful: true, honorsIdempotencyKey: true, showArguments: false, run })
+        .declaration.showArguments,
+    ).toBe(false)
+    expect(clientTool(base).declaration).not.toHaveProperty('showArguments')
+    expect(clientTool({ ...base, showArguments: false }).declaration.showArguments).toBe(false)
   })
 })

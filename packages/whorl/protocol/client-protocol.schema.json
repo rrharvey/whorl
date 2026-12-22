@@ -1492,6 +1492,15 @@
       },
       "required": ["conversationId", "toolCallId", "decision"]
     },
+    "CancelRequest": {
+      "description": "POST /runs/{runId}/cancel. Stops a run. The body is optional, and a paused run is only found when conversationId names its conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
     "RunAccepted": {
       "description": "202 from POST /runs/{runId}/tool-result and POST /runs/{runId}/tool-decision and POST /runs/{runId}/cancel.",
       "type": "object",

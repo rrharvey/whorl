@@ -1,0 +1,621 @@
+{
+  "name": "drop-while-paused",
+  "description": "The connection drops while a run waits for a person to approve a call. The call stays pending on the new connection, because the event that asked for it is not sent again. Then the user stops the run in place of answering.",
+  "protocol": 1,
+  "conversationId": "conv_paused",
+  "connections": [
+    {
+      "note": "The run pauses on delete_note, which needs approval. Then the connection drops.",
+      "request": {
+        "runId": "run_1"
+      },
+      "frames": [
+        {
+          "event": "message.appended",
+          "id": 1,
+          "data": {
+            "id": "evt_01",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000100,
+            "conversationId": "conv_paused",
+            "seq": 1,
+            "payload": {
+              "nodeId": "node_u1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 25,
+                  "hash": "sha256:93f25a8bd9e068408255e9983aadd2f51a3936275d596ddacb5027ed93c564ca",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Delete my groceries note."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 2,
+          "data": {
+            "id": "evt_02",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000200,
+            "conversationId": "conv_paused",
+            "seq": 2,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "run.started",
+          "id": 1,
+          "data": {
+            "id": "evt_03",
+            "type": "run.started",
+            "durability": "durable",
+            "ts": 1770000000300,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "seq": 1,
+            "causedBy": "evt_01",
+            "payload": {
+              "runKind": "conversation"
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 2,
+          "data": {
+            "id": "evt_04",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000000400,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 2,
+            "causedBy": "evt_03",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "caught-up",
+          "data": {
+            "protocol": 1
+          }
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_07",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000000700,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "causedBy": "evt_06",
+            "payload": {
+              "anchorId": "evt_06",
+              "deltaIndex": 0,
+              "text": "I will delete it."
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 3,
+          "data": {
+            "id": "evt_09",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000900,
+            "conversationId": "conv_paused",
+            "seq": 3,
+            "causedBy": "evt_08",
+            "payload": {
+              "nodeId": "node_a1",
+              "parentNodeId": "node_u1",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 17,
+                  "hash": "sha256:fa479a0395fd46b33a6e3f62a8e92460dada09444222714469d8faf0a030ef61",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "I will delete it."
+                }
+              ],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_delete",
+                  "name": "delete_note",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 21,
+                    "hash": "sha256:65205b2c722d9f15b6fcd0f782a46a3047a8b041b4852c7399173e3c5bccec96",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "model.response.completed",
+          "id": 5,
+          "data": {
+            "id": "evt_08",
+            "type": "model.response.completed",
+            "durability": "durable",
+            "ts": 1770000000800,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 5,
+            "causedBy": "evt_06",
+            "payload": {
+              "stopReason": "tool-use",
+              "usage": {
+                "inputTokens": 412,
+                "outputTokens": 38
+              },
+              "firstTokenAt": 1770000000250,
+              "lastTokenAt": 1770000000900,
+              "deltaCount": 1
+            }
+          }
+        },
+        {
+          "event": "tool.call.requested",
+          "id": 6,
+          "data": {
+            "id": "evt_10",
+            "type": "tool.call.requested",
+            "durability": "durable",
+            "ts": 1770000001000,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_delete",
+            "seq": 6,
+            "causedBy": "evt_09",
+            "payload": {
+              "name": "delete_note",
+              "arguments": {
+                "mediaType": "application/json",
+                "bytes": 21,
+                "hash": "sha256:65205b2c722d9f15b6fcd0f782a46a3047a8b041b4852c7399173e3c5bccec96",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              }
+            }
+          }
+        },
+        {
+          "event": "run.paused",
+          "id": 7,
+          "data": {
+            "id": "evt_11",
+            "type": "run.paused",
+            "durability": "durable",
+            "ts": 1770000001100,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_delete",
+            "seq": 7,
+            "causedBy": "evt_10",
+            "payload": {
+              "stepIndex": 0,
+              "head": "node_a1",
+              "waitingFor": "approval"
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 4,
+          "data": {
+            "id": "evt_12",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000001200,
+            "conversationId": "conv_paused",
+            "seq": 4,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "paused",
+              "toolCallId": "call_delete",
+              "waitingFor": "approval"
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 11,
+          "note": "Waiting for a yes or a no. The call has not started.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 25,
+                      "hash": "sha256:93f25a8bd9e068408255e9983aadd2f51a3936275d596ddacb5027ed93c564ca",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Delete my groceries note."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 17,
+                      "hash": "sha256:fa479a0395fd46b33a6e3f62a8e92460dada09444222714469d8faf0a030ef61",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "I will delete it."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_delete",
+                      "name": "delete_note",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 21,
+                        "hash": "sha256:65205b2c722d9f15b6fcd0f782a46a3047a8b041b4852c7399173e3c5bccec96",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_delete",
+                  "runId": "run_1",
+                  "name": "delete_note",
+                  "status": "requested",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 21,
+                    "hash": "sha256:65205b2c722d9f15b6fcd0f782a46a3047a8b041b4852c7399173e3c5bccec96",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 4,
+              "runSeq": 7,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "The client reconnects from its two positions, so the host has nothing to resend. Live, POST /runs/run_1/cancel answers 202 and the run ends.",
+      "request": {
+        "runId": "run_1",
+        "sinceConversationSeq": 4,
+        "sinceRunSeq": 7
+      },
+      "frames": [
+        {
+          "event": "caught-up",
+          "data": {
+            "protocol": 1
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 5,
+          "data": {
+            "id": "evt_13",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000001300,
+            "conversationId": "conv_paused",
+            "seq": 5,
+            "causedBy": "evt_11",
+            "payload": {
+              "nodeId": "node_t1",
+              "parentNodeId": "node_a1",
+              "role": "tool",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 84,
+                  "hash": "sha256:27f910e50f0242c1da05eae2a9f78ee8207d3105b8e9963a364dd960c20acca0",
+                  "tags": ["tool-io"],
+                  "kind": "redacted"
+                }
+              ],
+              "toolCallId": "call_delete",
+              "isError": true
+            }
+          }
+        },
+        {
+          "event": "tool.call.denied",
+          "id": 8,
+          "data": {
+            "id": "evt_14",
+            "type": "tool.call.denied",
+            "durability": "durable",
+            "ts": 1770000001400,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_delete",
+            "seq": 8,
+            "causedBy": "evt_13",
+            "payload": {
+              "code": "cancelled",
+              "message": "the run was stopped before anyone approved delete_note, so it did not run"
+            }
+          }
+        },
+        {
+          "event": "step.failed",
+          "id": 9,
+          "data": {
+            "id": "evt_15",
+            "type": "step.failed",
+            "durability": "durable",
+            "ts": 1770000001500,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "seq": 9,
+            "causedBy": "evt_14",
+            "payload": {
+              "code": "cancelled",
+              "message": "the run was stopped while it was paused",
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "run.failed",
+          "id": 10,
+          "data": {
+            "id": "evt_16",
+            "type": "run.failed",
+            "durability": "durable",
+            "ts": 1770000001600,
+            "conversationId": "conv_paused",
+            "runId": "run_1",
+            "seq": 10,
+            "causedBy": "evt_15",
+            "payload": {
+              "code": "cancelled",
+              "message": "the run was stopped while it was paused"
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 6,
+          "data": {
+            "id": "evt_17",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000001700,
+            "conversationId": "conv_paused",
+            "seq": 6,
+            "payload": {
+              "runId": "run_1",
+              "status": "finished"
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 1,
+          "note": "The call is still pending, though this connection never mentioned it.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 25,
+                      "hash": "sha256:93f25a8bd9e068408255e9983aadd2f51a3936275d596ddacb5027ed93c564ca",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Delete my groceries note."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 17,
+                      "hash": "sha256:fa479a0395fd46b33a6e3f62a8e92460dada09444222714469d8faf0a030ef61",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "I will delete it."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_delete",
+                      "name": "delete_note",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 21,
+                        "hash": "sha256:65205b2c722d9f15b6fcd0f782a46a3047a8b041b4852c7399173e3c5bccec96",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_delete",
+                  "runId": "run_1",
+                  "name": "delete_note",
+                  "status": "requested",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 21,
+                    "hash": "sha256:65205b2c722d9f15b6fcd0f782a46a3047a8b041b4852c7399173e3c5bccec96",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 4,
+              "runSeq": 7,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 6,
+          "note": "The stopped call has an error result in the tree, and the run failed with code cancelled.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 25,
+                      "hash": "sha256:93f25a8bd9e068408255e9983aadd2f51a3936275d596ddacb5027ed93c564ca",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Delete my groceries note."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 17,
+                      "hash": "sha256:fa479a0395fd46b33a6e3f62a8e92460dada09444222714469d8faf0a030ef61",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "I will delete it."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_delete",
+                      "name": "delete_note",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 21,
+                        "hash": "sha256:65205b2c722d9f15b6fcd0f782a46a3047a8b041b4852c7399173e3c5bccec96",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 84,
+                      "hash": "sha256:27f910e50f0242c1da05eae2a9f78ee8207d3105b8e9963a364dd960c20acca0",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_delete",
+                  "isError": true
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_t1"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 6,
+              "runSeq": 10,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

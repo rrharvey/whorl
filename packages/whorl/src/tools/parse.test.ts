@@ -183,6 +183,14 @@ describe('parseToolDeclaration', () => {
     expect(parseToolDeclaration(readOnly({ clientSide: true })).ok).toBe(true)
   })
 
+  it('accepts showArguments either way, and refuses anything but a boolean', () => {
+    expect(parseToolDeclaration(readOnly({ showArguments: true })).ok).toBe(true)
+    expect(parseToolDeclaration(readOnly({ showArguments: false })).ok).toBe(true)
+    expect(issuesOf(readOnly({ showArguments: 'yes' }))).toContain(
+      'showArguments must be a boolean when present',
+    )
+  })
+
   it('rejects a clientSide that is not a boolean', () => {
     expect(issuesOf(readOnly({ clientSide: 'yes' }))).toContain(
       'clientSide must be a boolean when present',

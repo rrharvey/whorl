@@ -22,7 +22,7 @@ Four facts carry most of it:
 - **Streamed text stays out of the log.** The small pieces of a reply that stream in as
   the model writes go to connected clients only. The finished reply is logged.
 - **The log keeps everything, and readers strip what they must not pass on.** The
-  client reader hides system prompts and tool arguments. So code that reads the raw log
+  client reader hides system prompts and tool results. So code that reads the raw log
   directly needs a security review.
 - **Audit is a filter over the log.** Widen the filter and rebuild, and audit picks up
   past events the old filter skipped.
@@ -99,7 +99,9 @@ explains how a client orders them.
 
 The client is the least trusted reader, so `packages/client` strips each event before
 it goes out. By default a client sees only the user's own words and the model's reply.
-System prompts, tool arguments and results, and the model's reasoning are hidden. The
+System prompts, tool results and the model's reasoning are hidden. So are a call's
+arguments, unless a person has to answer that call
+([0075](./decisions/0075-people-see-the-arguments-they-answer-for.md)). The
 log itself keeps all of it, because audit and the dev tools need it.
 
 ## Reconnecting after a dropped connection

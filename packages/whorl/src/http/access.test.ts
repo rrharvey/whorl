@@ -254,6 +254,20 @@ describe('canAccess', () => {
     expect((await call(rigged.host, 'POST', `/runs/${run}/cancel`)).status).toBe(202)
   })
 
+  it('checks a cancel that names its conversation before it says whether the run exists', async () => {
+    const rigged = rig({ canAccess: startedByCaller })
+    const run = await say(rigged.host, 'conv_1', 'buy oat milk')
+    await settled(rigged, 'conv_1', run)
+    for (const id of [run, 'run_none']) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one request at a time
+      const denied = await call(rigged.host, 'POST', `/runs/${id}/cancel`, {
+        as: 'usr_sam',
+        body: { conversationId: 'conv_1' },
+      })
+      expect(denied.status).toBe(403)
+    }
+  })
+
   it('lets every user of a tenant into every conversation when it is left out', async () => {
     // The default the docs warn about. It is right for a tenant of one person.
     const rigged = rig()

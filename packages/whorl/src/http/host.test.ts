@@ -35,6 +35,7 @@ import {
   type ToolContext,
   type ToolDeclaration,
   type ToolHandler,
+  type ToolResult,
 } from '../tools/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -288,6 +289,36 @@ async function serve(host: HttpHost): Promise<{ baseUrl: string; close: () => Pr
       return new Promise<void>((resolve) => server.close(() => resolve()))
     },
   }
+}
+
+/** Sends a cancel that names the run's conversation, the way the browser client does. */
+function cancelRun(
+  baseUrl: string,
+  runId: string,
+  convo: string,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return fetch(`${baseUrl}/runs/${runId}/cancel`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ conversationId: convo }),
+  })
+}
+
+/** Starts a run whose model asks for the approve tool, and waits until it pauses. */
+async function pausedRun(baseUrl: string, convo: string): Promise<string> {
+  const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: 'please approve', expectedHeadNodeId: null }),
+  })
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const { runId } = (await res.json()) as { runId: string }
+  await waitFor(async () => {
+    const state = await fetchRunState(baseUrl, runId, 't1', convo)
+    return state.pausedToolCallId === APPROVE_CALL.toolCallId
+  })
+  return runId
 }
 
 const opened: { close: () => Promise<void>; host: HttpHost; driver: StorageDriver }[] = []
@@ -896,6 +927,170 @@ describeBothHandlers('createHttpHost', () => {
     const { baseUrl } = await setup()
     const res = await fetch(`${baseUrl}/runs/run_never_started/cancel`, { method: 'POST' })
     expect(res.status).toBe(404)
+    // Naming a conversation that has no such run answers the same.
+    expect((await cancelRun(baseUrl, 'run_never_started', 'conv_none')).status).toBe(404)
+  })
+
+  it('cancels a run paused on a tool call, and the conversation takes the next message', async () => {
+    const { baseUrl, driver } = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'on we go' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    const convo = freshConversationId()
+    const runId = await pausedRun(baseUrl, convo)
+
+    // A caller that names no conversation gets the answer it always got,
+    // because the host cannot tell where a paused run's log is.
+    const unnamed = await fetch(`${baseUrl}/runs/${runId}/cancel`, { method: 'POST' })
+    expect(unnamed.status).toBe(404)
+    // Another tenant finds nothing under its own conversation of that name.
+    expect((await cancelRun(baseUrl, runId, convo, { 'x-tenant': 't2' })).status).toBe(404)
+    expect((await fetchRunState(baseUrl, runId, 't1', convo)).finished).toBe(false)
+
+    const res = await cancelRun(baseUrl, runId, convo)
+    expect(res.status).toBe(202)
+    // The run has ended by the time the route answers.
+    expect((await fetchRunState(baseUrl, runId, 't1', convo)).finished).toBe(true)
+    expect((await cancelRun(baseUrl, runId, convo)).status).toBe(404)
+
+    const nodes = (await conversationEvents(driver, convo)).filter(
+      (event) => event.type === 'message.appended',
+    )
+    const tool = nodes.at(-1)?.payload
+    expect(tool).toMatchObject({ role: 'tool', isError: true })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const head = (tool as { nodeId: string }).nodeId
+    const next = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'something else', expectedHeadNodeId: head }),
+    })
+    expect(next.status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId: nextRun } = (await next.json()) as { runId: string }
+    await waitFor(async () => (await fetchRunState(baseUrl, nextRun, 't1', convo)).finished)
+  })
+
+  it('stops a run that reaches its pause after the cancel, and lets no answer in', async () => {
+    // The first tool ignores its signal, so the abort cannot keep the run from
+    // going on to the call that pauses it.
+    const released = Promise.withResolvers<ToolResult>()
+    const started = Promise.withResolvers<void>()
+    const slow: ToolHandler = {
+      declaration: { ...CLIENT_TOOL, name: 'slow', clientSide: false },
+      run: () => {
+        started.resolve()
+        return released.promise
+      },
+    }
+    const { baseUrl } = await setup({
+      adapter: scriptedAdapter([
+        {
+          toolCalls: [
+            { ...APPROVE_CALL, toolCallId: toolCallId('call_slow'), name: 'slow' },
+            APPROVE_CALL,
+          ],
+        },
+        { text: 'should not get here' },
+      ]),
+      tools: toolRegistry([slow]),
+      assembly: { budgetLimit: 100_000, tools: [slow.declaration, CLIENT_TOOL] },
+    })
+    const convo = freshConversationId()
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'go', expectedHeadNodeId: null }),
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId } = (await sendRes.json()) as { runId: string }
+    await started.promise
+
+    expect((await cancelRun(baseUrl, runId, convo)).status).toBe(202)
+    released.resolve({ content: 'done' })
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+  })
+
+  it('leaves a paused run paused when the host shuts down', async () => {
+    const inner = new SqliteDriver({ path: ':memory:' })
+    const options: HttpHostOptions = {
+      driver: inner,
+      identity: headerIdentity,
+      secretHashKey: SECRET_HASH_KEY,
+      renderer: jsonRenderer,
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }]),
+      model: 'fake-1',
+      modelSettings: { maxOutputTokens: 64 },
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+      now: () => NOW,
+      pollIntervalMs: 15,
+    }
+    const convo = freshConversationId()
+    const first = createHttpHost(options)
+    const firstServed = await serve(first)
+    const runId = await pausedRun(firstServed.baseUrl, convo)
+    await firstServed.close()
+    await first.close()
+
+    // A second process finds the pause on the log, and can stop it.
+    const second = createHttpHost(options)
+    const served = await serve(second)
+    opened.push({ close: served.close, host: second, driver: inner })
+    const state = await fetchRunState(served.baseUrl, runId, 't1', convo)
+    expect(state).toMatchObject({ finished: false, pausedToolCallId: APPROVE_CALL.toolCallId })
+    expect((await cancelRun(served.baseUrl, runId, convo)).status).toBe(202)
+    expect((await fetchRunState(served.baseUrl, runId, 't1', convo)).finished).toBe(true)
+  })
+
+  it('settles a cancel and an answer sent together one way or the other', async () => {
+    const { baseUrl } = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'thanks' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    const convo = freshConversationId()
+    const runId = await pausedRun(baseUrl, convo)
+    const [cancelled, answered] = await Promise.all([
+      cancelRun(baseUrl, runId, convo),
+      fetch(`${baseUrl}/runs/${runId}/tool-result`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          conversationId: convo,
+          toolCallId: APPROVE_CALL.toolCallId,
+          result: { content: 'yes' },
+        }),
+      }),
+    ])
+    // The answer may also win outright and finish first, and the cancel then
+    // finds nothing to stop.
+    expect([202, 404]).toContain(cancelled.status)
+    expect([202, 409]).toContain(answered.status)
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+  })
+
+  it('refuses a cancel whose body it cannot read', async () => {
+    const { baseUrl } = await setup()
+    for (const body of ['{', '[]', '{"conversationId":7}']) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one request at a time
+      const res = await fetch(`${baseUrl}/runs/run_1/cancel`, { method: 'POST', body })
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('answers 410 to a cancel in a deleted conversation', async () => {
+    const { baseUrl } = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    const convo = freshConversationId()
+    const runId = await pausedRun(baseUrl, convo)
+    const marked = await fetch(`${baseUrl}/conversations/${convo}/deletion`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'user-request' }),
+    })
+    expect(marked.status).toBe(200)
+    expect((await cancelRun(baseUrl, runId, convo)).status).toBe(410)
   })
 
   it('an unknown route is a 404', async () => {
@@ -1073,16 +1268,19 @@ describeBothHandlers('createHttpHost', () => {
 
     const first = await fetch(streamUrl)
     expect(first.status).toBe(200)
-    // The first subscriber creates the shared entry, which does one read.
-    await waitFor(async () => counter.counts.conversation >= 1)
+    // Each connection reads the conversation's first event once, to learn its
+    // agent. The first subscriber also creates the shared entry, which does
+    // one read.
+    await waitFor(async () => counter.counts.conversation >= 2)
     const afterFirst = counter.counts.conversation
 
     const second = await fetch(streamUrl)
     expect(second.status).toBe(200)
-    // The second subscriber joins the same entry: no new loop, no new read.
-    // Any read in this window could only come from a per-connection tail.
+    // The second subscriber joins the same entry: no new loop. Any read in
+    // this window past its one look at the first event could only come from a
+    // per-connection tail.
     await new Promise((resolve) => setTimeout(resolve, 150))
-    expect(counter.counts.conversation).toBe(afterFirst)
+    expect(counter.counts.conversation).toBe(afterFirst + 1)
 
     const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
       method: 'POST',

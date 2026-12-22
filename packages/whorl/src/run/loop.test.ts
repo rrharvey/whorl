@@ -29,6 +29,7 @@ import {
 } from '../tools/index.js'
 import { ToolError } from '../tools/execute.js'
 import { SqliteDriver } from '../sqlite/index.js'
+import { tool } from '../agent/tool.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CompactionOutcome } from './compaction.js'
 import { inlineText, renderedHash } from './content.js'
@@ -92,11 +93,14 @@ const jsonRenderer: Renderer = {
         blocks: input.blocks.map((block) => ({
           role: block.role,
           text: block.parts
-            .map((part) => (part.kind === 'text' || part.kind === 'data' ? part.text : part.kind))
+            .map((part) => {
+              if (part.kind === 'text' || part.kind === 'data') return part.text
+              return part.kind === 'tool-result' ? part.content : part.kind
+            })
             .join(''),
         })),
         modelSettings: input.modelSettings,
-        tools: input.tools.map((tool) => tool.name),
+        tools: input.tools.map((declared) => declared.name),
       }),
     )
     return {
@@ -844,6 +848,70 @@ describe('a turn with tools', () => {
       'tool',
       'assistant',
     ])
+  })
+
+  // A config with no type checking can return any of these from `run`.
+  it.each([
+    ['a plain object', { city: 'Chicago', temp: 18 }, '{"city":"Chicago","temp":18}'],
+    ['a number', 18, '18'],
+    ['an array', ['sun', 'rain'], '["sun","rain"]'],
+    ['content that is an object', { content: { temp: 18 } }, '{"temp":18}'],
+    ['nothing', undefined, 'The tool ran and returned nothing.'],
+    ['null', null, 'The tool ran and returned nothing.'],
+  ])('sends the model text when a tool returns %s', async (_, returned, text) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the wrong type is what this test is about
+    const untyped = (): ToolResult => returned as unknown as ToolResult
+    const check = async (handler: ToolHandler): Promise<void> => {
+      const store = driver()
+      const { conversation, causedBy } = await asked(store)
+      const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+      const result = await take(store, conversation, causedBy, {
+        adapter,
+        tools: toolRegistry([handler]),
+      })
+
+      expect(result.status).toBe('completed')
+      const completed = (await runEvents(store, result)).find(
+        (event) => event.type === 'tool.call.completed',
+      )
+      expect(completed?.payload).toMatchObject({ result: { data: text }, isError: false })
+      const body: unknown = JSON.parse(new TextDecoder().decode(adapter.sent[1]?.body))
+      expect(body).toMatchObject({
+        blocks: [
+          { role: 'system' },
+          { role: 'user' },
+          { role: 'assistant' },
+          { role: 'tool', text },
+        ],
+      })
+    }
+    // A handler written by hand, and one built with `tool`.
+    await check({ declaration: ECHO, run: untyped })
+    await check(tool({ ...ECHO_SHAPE, run: untyped }))
+  })
+
+  it('fails the call, and not the turn, when what a tool returned has no JSON form', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const handler: ToolHandler = {
+      declaration: ECHO,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the wrong type is what this test is about
+      run: () => ({ total: 1n }) as unknown as ToolResult,
+    }
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([{ toolCalls: [CALL_ONE] }, {}]),
+      tools: toolRegistry([handler]),
+    })
+
+    expect(result.status).toBe('completed')
+    const failed = (await runEvents(store, result)).find(
+      (event) => event.type === 'tool.call.failed',
+    )
+    expect(failed?.payload).toMatchObject({
+      code: 'tool-failed',
+      message: expect.stringContaining('echo ran, but what it returned cannot be turned into text'),
+    })
   })
 
   it('tells the handler whose turn it serves, and the path it was asked from', async () => {

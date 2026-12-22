@@ -86,6 +86,9 @@ The tool call the active run waits on, or `undefined` when it waits on none.
 readonly pendingToolCalls: readonly ToolCallProgress[];
 ```
 
+The active run's tool calls that have no result yet, including one that
+waits for the user. They stay through a dropped connection.
+
 ###### Inherited from
 
 [`ClientState`](whorl/browser.md#clientstate).[`pendingToolCalls`](whorl/browser.md#pendingtoolcalls)
@@ -168,6 +171,9 @@ answerToolCall(toolCallId, result): Promise<void>;
 ```ts
 cancelActiveRun(): Promise<CancelResult>;
 ```
+
+Stops the active run, whether it is working or waiting for the user. A
+call it waits on gets an error result, so the next message can follow.
 
 ###### Returns
 
@@ -404,8 +410,9 @@ The tool call a paused run waits on, ready to show to the user.
 readonly arguments: ClientContent | undefined;
 ```
 
-The call's arguments, as JSON text in one content part. Its `kind` is
-`redacted` when the host does not show tool arguments to a browser.
+The call's arguments, as JSON text in one content part. The model wrote
+them, so show them as text and never as markup. Its `kind` is `redacted`
+when the tool sets `showArguments: false`.
 
 ##### name
 

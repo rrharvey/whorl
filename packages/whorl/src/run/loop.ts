@@ -83,6 +83,7 @@ import {
   type ToolSlotWrite,
 } from '../tools/index.js'
 import { NO_TOOLS, parseArguments, ToolError } from '../tools/execute.js'
+import { toToolResult } from '../tools/result.js'
 import type { CommandContext } from '../conversation/index.js'
 import {
   compactRange,
@@ -2094,7 +2095,9 @@ async function executeCall(
       }))()
     const raced = await raceLimit(running, callLimit.signal)
     outcome =
-      'exceeded' in raced ? { failure: timedOut(handler, raced.exceeded) } : { result: raced.value }
+      'exceeded' in raced
+        ? { failure: timedOut(handler, raced.exceeded) }
+        : { result: toToolResult(call.name, raced.value) }
   } catch (error) {
     // A handler that honors its signal throws an abort error of its own when
     // a limit fires. The limit's code says why, not the handler's error.
