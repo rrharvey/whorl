@@ -530,6 +530,17 @@ Injectable so a test gets fixed timestamps. Defaults to `Date.now`.
 
 `number`
 
+##### revealErrorMessages?
+
+```ts
+readonly revealErrorMessages?: boolean;
+```
+
+Whether a failure's trace record carries the error's message beside its
+code. Defaults to false, because a message can quote content, such as the
+start of a reply that was not valid JSON or whatever a tool put in its
+error.
+
 ##### sample?
 
 ```ts
@@ -562,11 +573,14 @@ use it, which is what lets a destination render one thing.
 readonly code: string;
 ```
 
-##### message
+##### message?
 
 ```ts
-readonly message: string;
+readonly message?: string;
 ```
+
+The error's own words. Absent unless the reader was created with
+`revealErrorMessages`, because a message can quote content.
 
 ##### retriable?
 

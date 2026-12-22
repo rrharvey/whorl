@@ -44,10 +44,10 @@ and `PORT` to listen somewhere else.
   guest, and paste the first window's address to see the refusal.
 - **A history list.** The page calls `listConversations` for the signed-in user's own
   conversations, and again when a run finishes.
-- **Two projections, followed and let go.** The metrics and audit projections follow a
-  conversation from its first request and let go after ten quiet minutes. Their rows and
-  checkpoints sit in the same database as the log, so the next follow resumes where the
-  last one stopped.
+- **Two projections, run by the host.** The server passes metrics and audit to
+  `createHttpHost` as `projections`. The host follows a conversation once somebody writes to
+  it, and lets go after ten to twenty quiet minutes. Their rows and checkpoints sit in the
+  same database as the log, so the next follow resumes where the last one stopped.
 - **The browser entry with no bundler.** `@rharvey/whorl/browser` loads no Node module,
   so the server hands the page the package's built files and an import map names them.
 

@@ -7,7 +7,8 @@
  * not become an event. A measurement is a number a client asserts about itself.
  *
  * None of the four carries content bytes. See `content.ts` for why that holds
- * whatever the tags say.
+ * whatever the tags say. A failure's message can quote content, so a trace record
+ * leaves it out unless the host asks for it.
  */
 
 import type {
@@ -41,7 +42,11 @@ interface RecordBase {
  */
 export interface FailureDetail {
   readonly code: string
-  readonly message: string
+  /**
+   * The error's own words. Absent unless the reader was created with
+   * `revealErrorMessages`, because a message can quote content.
+   */
+  readonly message?: string
   readonly retriable?: boolean
 }
 
