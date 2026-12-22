@@ -164,6 +164,36 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
 })
 
 describe.skipIf(KEY === undefined)('a tool call with reasoning on', () => {
+  it('takes provider options beside the settings Whorl writes', async () => {
+    const response = await openaiAdapter().send(
+      openaiRenderer.render({
+        model: DEFAULT_MODEL,
+        blocks: [
+          {
+            role: 'user',
+            nodeId: nodeId('n1'),
+            parts: [{ kind: 'text', text: 'Is 391 prime? Answer in one short sentence.' }],
+          },
+        ],
+        modelSettings: {
+          maxOutputTokens: 2000,
+          effort: 'low',
+          providerOptions: {
+            openai: {
+              text: { verbosity: 'low' },
+              reasoning: { summary: 'auto' },
+              metadata: { suite: 'whorl-live' },
+            },
+            anthropic: { thinking: { display: 'summarized' } },
+          },
+        },
+        tools: [],
+      }),
+      {},
+    )
+    expect(response.stopReason).toBe('end')
+  })
+
   it('sends the reasoning back with the call, and the API takes it', async () => {
     const adapter = openaiAdapter(KEY === undefined ? {} : { apiKey: KEY })
     const tools = [

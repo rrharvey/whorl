@@ -383,3 +383,35 @@ describe('files in a tool result', () => {
     )
   })
 })
+
+const optionsFor = (providerId: string, options: Record<string, unknown>) => ({
+  modelSettings: { maxOutputTokens: 64, providerOptions: { [providerId]: options } },
+})
+
+describe('provider options', () => {
+  it("are read under the host's own provider id", () => {
+    const blocks = [text('user', 'n1', 'hi')]
+    expect(decode(input(blocks, optionsFor('ollama', { seed: 7 })))['seed']).toBe(7)
+    expect(decode(input(blocks, optionsFor('openai', { seed: 7 })))).not.toHaveProperty('seed')
+  })
+
+  it.each([
+    [{ reasoning_effort: 'high' }, 'reasoning_effort'],
+    [{ reasoning: { effort: 'high' } }, 'reasoning.effort'],
+    [{ max_completion_tokens: 5 }, 'max_completion_tokens'],
+    [{ transforms: ['middle-out'] }, 'transforms'],
+  ])('refuse %j', (options, field) => {
+    expect(() => decode(input([text('user', 'n1', 'hi')], optionsFor('ollama', options)))).toThrow(
+      `providerOptions.ollama sets ${field}`,
+    )
+  })
+
+  it('sends minimal effort as it is', () => {
+    const body = decode(
+      input([text('user', 'n1', 'hi')], {
+        modelSettings: { maxOutputTokens: 64, effort: 'minimal' },
+      }),
+    )
+    expect(body['reasoning_effort']).toBe('minimal')
+  })
+})

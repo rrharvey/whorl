@@ -30,6 +30,7 @@ export {
 } from './expire.js'
 export { resolverRegistry } from './resolver.js'
 export { openRun } from './writer.js'
+export { addProviderOptions, type ReservedFields } from './provider-options.js'
 export { mediaWeight, unknownPart } from './render.js'
 export { markData } from './data-marking.js'
 export { LOAD_SKILL_TOOL, skillHeldTools, type SkillPathMessage } from './skills.js'

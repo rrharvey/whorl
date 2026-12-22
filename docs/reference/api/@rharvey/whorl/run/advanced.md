@@ -742,6 +742,21 @@ readonly assembledAt: number;
 readonly slots: readonly object[];
 ```
 
+## Type Aliases
+
+### ReservedFields
+
+```ts
+type ReservedFields = Readonly<Record<string, string>>;
+```
+
+**`Advanced`**
+
+The request fields a provider option may not name, each with what to do
+about it. A key is a field name, or a path into nested objects joined by
+dots, such as `output_config.effort`. A field listed here covers everything
+inside it.
+
 ## Variables
 
 ### CHARS\_4
@@ -788,6 +803,60 @@ const LOAD_SKILL_TOOL: "load_skill" = 'load_skill';
 The tool the model calls to read a skill's full text.
 
 ## Functions
+
+### addProviderOptions()
+
+```ts
+function addProviderOptions(
+   body, 
+   providerId, 
+   settings, 
+   reserved, 
+   without?
+): void;
+```
+
+**`Advanced`**
+
+Merges the options the settings hold for one provider into a request body.
+
+An object merges field by field, so an option can sit beside a field Whorl
+wrote in the same object. Any other value, a list included, goes in whole.
+
+Throws an `AssemblyError` with the code `provider-option-reserved` when an
+option names a reserved field, whether or not this request holds it. The
+step then fails before any call goes out.
+
+Call it last, once the body holds everything else. The body is changed in
+place. `without` names options to leave out of this one request.
+
+#### Parameters
+
+##### body
+
+`Record`\<`string`, `unknown`\>
+
+##### providerId
+
+`string`
+
+##### settings
+
+[`ModelSettings`](../run.md#modelsettings-3)
+
+##### reserved
+
+[`ReservedFields`](#reservedfields)
+
+##### without?
+
+readonly `string`[] = `[]`
+
+#### Returns
+
+`void`
+
+***
 
 ### appendGuardrailNotes()
 

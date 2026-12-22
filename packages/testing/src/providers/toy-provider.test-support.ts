@@ -15,7 +15,7 @@ import {
   type RenderInput,
   type StopReason,
 } from '@rharvey/whorl/run'
-import { ModelStreamError } from '@rharvey/whorl/run/advanced'
+import { addProviderOptions, AssemblyError, ModelStreamError } from '@rharvey/whorl/run/advanced'
 import type { ProviderFixture, ProviderHarness } from './fixture.js'
 
 /** One broken behaviour each. A provider with none of them passes the kit. */
@@ -46,6 +46,12 @@ export interface Flaws {
   readonly retriesBadRequest?: boolean
   /** Skips the output deltas for the last piece of text. */
   readonly dropsLastDelta?: boolean
+  /** Drops the step's provider options without a word. */
+  readonly dropsOptions?: boolean
+  /** Sends every provider's options, not only its own. */
+  readonly sendsAllOptions?: boolean
+  /** Refuses any option, as a renderer that takes none should. */
+  readonly refusesOptions?: boolean
   /** Reports a deltaCount one higher than the deltas it sent. */
   readonly miscountsDeltas?: boolean
 }
@@ -60,6 +66,19 @@ interface Line {
   readonly name?: string
   readonly stop?: string
   readonly usage?: { readonly input: number; readonly output: number; readonly cached: number }
+}
+
+function addOptions(body: Record<string, unknown>, input: RenderInput, flaws: Flaws): void {
+  const { providerOptions } = input.modelSettings
+  if (flaws.dropsOptions === true) return
+  if (flaws.sendsAllOptions === true) {
+    for (const options of Object.values(providerOptions ?? {})) Object.assign(body, options)
+    return
+  }
+  if (flaws.refusesOptions === true && providerOptions?.[TOY_ID] !== undefined) {
+    throw new AssemblyError('provider-option-reserved', 'the toy takes no options')
+  }
+  addProviderOptions(body, TOY_ID, input.modelSettings, { model: 'use model' })
 }
 
 export function toyProvider(harness: ProviderHarness, flaws: Flaws = {}): ModelProvider {
@@ -82,6 +101,7 @@ export function toyProvider(harness: ProviderHarness, flaws: Flaws = {}): ModelP
           ...(input.tools.length === 0 ? {} : { tools: input.tools.map((tool) => tool.name) }),
           ...(flaws.clockInRequest === true ? { sent_at: Date.now() } : {}),
         }
+        addOptions(body, input, flaws)
         return {
           providerId: TOY_ID,
           model: input.model,

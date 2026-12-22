@@ -64,6 +64,7 @@ const KNOWN_MODEL_SETTINGS = new Set([
   'stopSequences',
   'effort',
   'thinking',
+  'providerOptions',
 ])
 
 const KNOWN_VARIANT_FIELDS = new Set(['variantId', 'label', 'delta'])
@@ -87,7 +88,14 @@ const KNOWN_EXPERIMENT_FIELDS = new Set([
 
 const KNOWN_RESTATEMENT_FIELDS = new Set(['systemPrompt', 'tools', 'slots'])
 
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly Effort[]
+const EFFORTS = [
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const satisfies readonly Effort[]
 
 const THINKING = ['off'] as const satisfies readonly NonNullable<ModelSettings['thinking']>[]
 
@@ -242,7 +250,20 @@ function checkModelSettings(value: unknown, at: string, issues: string[]): void 
   }
   checkChoice(value['effort'], `${at}modelSettings.effort`, EFFORTS, issues)
   checkChoice(value['thinking'], `${at}modelSettings.thinking`, THINKING, issues)
+  checkProviderOptions(value['providerOptions'], `${at}modelSettings.providerOptions`, issues)
   rejectUnknown(value, KNOWN_MODEL_SETTINGS, issues, `${at}modelSettings.`)
+}
+
+/** Shape only. The options are the provider's own, so only it can judge what they say. */
+function checkProviderOptions(value: unknown, name: string, issues: string[]): void {
+  if (value === undefined) return
+  if (!isRecord(value)) {
+    issues.push(`${name} must be an object keyed by provider id`)
+    return
+  }
+  for (const [providerId, options] of Object.entries(value)) {
+    if (!isRecord(options)) issues.push(`${name}.${providerId} must be an object`)
+  }
 }
 
 function checkAssembly(value: unknown, at: string, issues: string[]): void {

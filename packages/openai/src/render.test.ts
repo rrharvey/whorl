@@ -570,3 +570,36 @@ describe('files in a tool result', () => {
     ])
   })
 })
+
+describe('provider options', () => {
+  const at = (options: Record<string, unknown>, over: Partial<RenderInput> = {}) =>
+    decode(
+      input([text('user', 'n1', 'hi')], {
+        modelSettings: { maxOutputTokens: 64, effort: 'low', providerOptions: { openai: options } },
+        ...over,
+      }),
+    )
+
+  it('sit beside what Whorl wrote in the same object', () => {
+    const body = at(
+      {
+        text: { verbosity: 'low' },
+        reasoning: { summary: 'auto' },
+        prompt_cache_options: { ttl: '30m' },
+      },
+      { replySchema: { type: 'object' } },
+    )
+    expect(body['text']).toMatchObject({ format: { name: 'reply' }, verbosity: 'low' })
+    expect(body['reasoning']).toStrictEqual({ effort: 'low', summary: 'auto' })
+    expect(body['prompt_cache_options']).toStrictEqual({ mode: 'explicit', ttl: '30m' })
+  })
+
+  it.each([
+    [{ store: true }, 'store'],
+    [{ previous_response_id: 'resp_1' }, 'previous_response_id'],
+    [{ reasoning: { effort: 'high' } }, 'reasoning.effort'],
+    [{ text: { format: { type: 'text' } } }, 'text.format'],
+  ])('refuse %j', (options, field) => {
+    expect(() => at(options)).toThrow(`providerOptions.openai sets ${field}`)
+  })
+})

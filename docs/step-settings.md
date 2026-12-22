@@ -128,17 +128,17 @@ out with thinking off, because it also shapes how long the answer runs.
 Anthropic models spell "off" differently, so the renderer picks the form the step's model
 accepts:
 
-| Model                                   | What `thinking: 'off'` sends          |
-| --------------------------------------- | ------------------------------------- |
-| Claude Sonnet 5.5                       | `{ "type": "between_tools" }`         |
-| Claude Sonnet 5, Opus 5, Haiku 5.5, 4.x | `{ "type": "disabled" }`              |
-| Claude Opus 5.5, Fable, Mythos          | `{ "type": "disabled" }`, which fails |
+| Model                                              | What `thinking: 'off'` sends          |
+| -------------------------------------------------- | ------------------------------------- |
+| Claude Sonnet 5.5                                  | `{ "type": "between_tools" }`         |
+| Claude Sonnet 5, Opus 5, Haiku 5.5, 4.x            | `{ "type": "disabled" }`              |
+| Claude Opus 5.5 and 5.6, Sonnet 5.6, Fable, Mythos | `{ "type": "disabled" }`, which fails |
 
 - **Claude Sonnet 5.5 refuses `disabled`.** With `between_tools` it does no thinking before
   it answers. The short notes it writes between tool calls still come back as thinking
   blocks. Whorl keeps the first one in each response and sends it back on the next step.
-- **Some models cannot turn thinking off at any effort.** Claude Opus 5.5 and the Fable and
-  Mythos models refuse the step with a 400 that names the fix. Leave `thinking` unset there
+- **Some models cannot turn thinking off at any effort.** Claude Opus 5.5 and 5.6, Claude
+  Sonnet 5.6, and the Fable and Mythos models refuse the step with a 400 that names the fix. Leave `thinking` unset there
   and lower `effort` instead. Whorl does not quietly turn thinking back on, because a short
   step's output limit was sized for no thinking.
 - **"Off" has an effort ceiling on some models.** Claude Sonnet 5.5, Opus 5 and Haiku 5.5
@@ -148,6 +148,54 @@ accepts:
 A step that forces a tool call goes out with thinking off in the same form.
 [Forcing a tool call](#forcing-a-tool-call) covers the newer models, Claude Sonnet 5.5
 among them, that refuse a forced call at any setting.
+
+## Settings only one provider has
+
+`modelSettings` holds the settings most providers share. For one that a single provider
+offers, such as OpenAI's `verbosity`, use `providerOptions`. Its keys are provider ids,
+and inside each one you write the provider's own field names, so the provider's API
+reference is the guide to what goes there.
+
+```ts
+import type { ModelSettings } from '@rharvey/whorl/run'
+
+const settings: ModelSettings = {
+  maxOutputTokens: 4096,
+  effort: 'medium',
+  providerOptions: {
+    openai: { text: { verbosity: 'low' } },
+    anthropic: { thinking: { display: 'summarized' } },
+  },
+}
+```
+
+The renderer merges the options into the request it built, so `verbosity` above lands in
+the same `text` object as a reply schema. These rules apply:
+
+- **A renderer reads only its own provider's options.** A turn that moves between two
+  providers can carry both sets. The dev tools mark the ones a step did not send, which is
+  also how a misspelled provider id shows up.
+- **An option cannot set what Whorl controls.** The step fails with
+  `provider-option-reserved` before any call, and the message names what to use. Setting
+  `top_p` here instead of `topP` would leave the record saying one thing and the request
+  another. Whorl also refuses options that make the provider add or drop content by
+  itself, because the log must hold everything the model read.
+- **The provider judges the rest.** It answers an option it does not know with an error,
+  which lands on the step's record.
+- **A step's `modelSettings` replaces the turn's whole, options included.** Repeat the
+  options you want to keep.
+- **Never put a credential in an option.** The log stores options as you wrote them.
+
+Options go in the request body only. A provider feature that needs an HTTP header is out of
+reach here, because the hash on the record covers the body. A price sheet does not see
+options either, so an option that changes the price, such as a faster service tier, leaves
+the cost figure at the standard rate.
+
+On Anthropic, `thinking` options are left out of a step that goes out with thinking off,
+because they describe thinking the step does not do.
+
+[Record 0074](./decisions/0074-provider-options-add-to-a-request-and-never-override.md)
+explains why options never win over Whorl's settings.
 
 ## After a pause
 

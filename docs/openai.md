@@ -79,13 +79,17 @@ The renderer writes one item per message, call and result, in the order the poli
 | A user or slot block     | A `message` item with `input_text` blocks   |
 | An assistant block       | `message` items, then `function_call` items |
 | A tool result            | A `function_call_output` item               |
-| `effort`                 | `reasoning.effort`, the same five words     |
+| `effort`                 | `reasoning.effort`, the same words          |
 | `thinking: 'off'`        | `reasoning.effort: none`                    |
 | `ToolChoice` `any`       | `tool_choice: required`                     |
 | `disableParallelToolUse` | `parallel_tool_calls: false`                |
 | `maxOutputTokens`        | `max_output_tokens`                         |
 | `replySchema`            | `text.format`, a strict `json_schema`       |
 
+- **`providerOptions.openai` merges into the body.** Use it for `text.verbosity`,
+  `reasoning.summary` and other fields only OpenAI has. `store` and `previous_response_id`
+  are refused, because the log holds the history
+  ([Settings only one provider has](./step-settings.md#settings-only-one-provider-has)).
 - **The system prompt is a message, not `instructions`.** OpenAI refuses a cache mark on
   `instructions`, and the policy may mark the end of the system region.
 - **A call's arguments go back as the model wrote them.** The API takes them as a string,

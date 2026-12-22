@@ -11,6 +11,7 @@ import {
   checkDeltasNotAwaited,
   checkFixtureCoverage,
   checkProviderIds,
+  checkProviderOptions,
   checkRecordedBytes,
   checkRendererIsPure,
   checkResponse,
@@ -47,12 +48,32 @@ const errors = DEFAULT_ERROR_BODIES
 // A provider with no flaws passes every case.
 runProviderConformance('toy', (harness) => toyProvider(harness), { fixtures })
 
+it('lets a renderer refuse options it does not take', () => {
+  expect(() => {
+    checkProviderOptions(flawed({ refusesOptions: true }), textFixture)
+  }).not.toThrow()
+})
+
 describe('each check catches the fault it exists for', () => {
   const cases: readonly {
     readonly flaw: Flaws
     readonly check: (factory: ProviderFactory) => unknown
     readonly message: RegExp
   }[] = [
+    {
+      flaw: { dropsOptions: true },
+      check: (f) => {
+        checkProviderOptions(f, textFixture)
+      },
+      message: /left out an option under providerOptions.toy/,
+    },
+    {
+      flaw: { sendsAllOptions: true },
+      check: (f) => {
+        checkProviderOptions(f, textFixture)
+      },
+      message: /options for another provider changed the request/,
+    },
     {
       flaw: { otherAdapterId: true },
       check: (f) => checkProviderIds(f),

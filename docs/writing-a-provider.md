@@ -108,6 +108,37 @@ OpenAI renderer, for example, throws on `stopSequences` because the Responses AP
 stop field. Otherwise send the setting and let the API refuse it, so the developer sees
 the provider's own words for what went wrong.
 
+### Provider options
+
+A host puts settings only your API has under `providerOptions`, keyed by your
+`providerId`. Call `addProviderOptions` last in `render`, once the body holds everything
+else. It merges your provider's options into the body and leaves other providers' out.
+
+```ts
+import type { RenderInput } from '@rharvey/whorl/run'
+import { addProviderOptions } from '@rharvey/whorl/run/advanced'
+
+function requestBody(input: RenderInput): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    model: input.model,
+    limit: input.modelSettings.maxOutputTokens,
+  }
+  addProviderOptions(body, 'notes', input.modelSettings, {
+    model: 'use model',
+    limit: 'use maxOutputTokens',
+  })
+  return body
+}
+```
+
+The last argument lists the fields an option may not set, each with what to use instead.
+List every field your renderer writes from the input, and any that makes your API add or
+drop content by itself, because the log must hold everything the model read. An option
+that names one fails the step before the call.
+
+If your API has nothing to offer here, throw an `AssemblyError` when options for your
+provider arrive. The conformance kit fails a renderer that drops them in silence.
+
 ### The version
 
 `version`, such as `notes/messages@1`, goes on each step's record as `rendererVersion`.
@@ -296,6 +327,8 @@ fixture says. Record again, and bump the renderer version, whenever the bytes ch
 - **The renderer** writes the recorded bytes, names the right version, model and
   provider, and writes the same bytes under a different clock and randomness with the
   network and environment taken away.
+- **Provider options** for your provider reach the request or are refused, and another
+  provider's options change nothing.
 - **The adapter** sends what the renderer wrote and turns the recording into the expected
   text, tool calls, stop reason, usage and reasoning. Its deltas join to the answer, and
   its timing and delta count agree with them.

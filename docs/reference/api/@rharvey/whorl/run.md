@@ -3206,6 +3206,24 @@ readonly effort?: Effort;
 readonly maxOutputTokens: number;
 ```
 
+##### providerOptions?
+
+```ts
+readonly providerOptions?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+```
+
+Settings only one provider has, keyed by provider id, such as
+`{ openai: { text: { verbosity: 'low' } } }`. Inside, the names and values
+are the provider's own, and the renderer adds them to the request body.
+
+A renderer reads only its own provider's options, so one block of settings
+can serve steps on different providers. An option that names something
+Whorl controls, such as the messages or a setting above, fails the step
+before any call. The provider judges everything else.
+
+They are recorded in the log as they are written here, so never put a
+credential in one.
+
 ##### stopSequences?
 
 ```ts
@@ -7266,16 +7284,18 @@ Every run event type that is saved to the log. Transient deltas are left out.
 ### Effort
 
 ```ts
-type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 ```
 
 **`Stable`**
 
 How much thinking to spend, named the same way at every provider.
 
-Five levels rather than three, because Anthropic and OpenAI both take these
-five, and a framework vocabulary narrower than a provider's would make some
-of its levels unreachable. A model that takes fewer refuses the rest itself.
+Six levels, because each is one that some provider's models take, and a
+shorter list would put the rest out of reach. No model takes all six. One
+that is asked for a level it lacks refuses the request, and its error names
+the levels it takes. `low` to `high` work almost everywhere, `xhigh` and
+`max` on newer large models, and `minimal` on some small, fast ones.
 
 ***
 

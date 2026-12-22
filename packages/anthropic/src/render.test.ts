@@ -785,3 +785,65 @@ describe('files in a tool result', () => {
     )
   })
 })
+
+describe('provider options', () => {
+  const at = (options: Record<string, unknown>, over: Partial<RenderInput> = {}) =>
+    decode(
+      input([text('user', 'n1', 'hi')], {
+        modelSettings: {
+          maxOutputTokens: 64,
+          effort: 'low',
+          providerOptions: { anthropic: options },
+        },
+        ...over,
+      }),
+    )
+
+  it('sit beside what Whorl wrote in the same object', () => {
+    const body = at({
+      thinking: { display: 'summarized' },
+      output_config: { task_budget: { type: 'tokens', total: 20_000 } },
+      service_tier: 'standard_only',
+    })
+    expect(body['thinking']).toStrictEqual({ type: 'adaptive', display: 'summarized' })
+    expect(body['output_config']).toStrictEqual({
+      effort: 'low',
+      task_budget: { type: 'tokens', total: 20_000 },
+    })
+    expect(body['service_tier']).toBe('standard_only')
+  })
+
+  it('can replace the thinking type Whorl defaults to', () => {
+    expect(at({ thinking: { type: 'enabled', budget_tokens: 2048 } })['thinking']).toStrictEqual({
+      type: 'enabled',
+      budget_tokens: 2048,
+    })
+  })
+
+  it('leave thinking out of a step that goes out with thinking off', () => {
+    const options = { thinking: { display: 'summarized' }, service_tier: 'auto' }
+    const forced = at(options, { toolChoice: { kind: 'any' } })
+    expect(forced['thinking']).toStrictEqual({ type: 'disabled' })
+    expect(forced['service_tier']).toBe('auto')
+    const off = at(options, {
+      modelSettings: {
+        maxOutputTokens: 64,
+        thinking: 'off',
+        providerOptions: { anthropic: options },
+      },
+    })
+    expect(off['thinking']).toStrictEqual({ type: 'disabled' })
+  })
+
+  it.each(['model', 'messages', 'top_p', 'container'])('refuse %s', (field) => {
+    expect(() => at({ [field]: 'x' })).toThrow(`providerOptions.anthropic sets ${field}`)
+  })
+
+  it('change no byte when they are for another provider', () => {
+    const plain = input([text('user', 'n1', 'hi')])
+    const other = input([text('user', 'n1', 'hi')], {
+      modelSettings: { ...plain.modelSettings, providerOptions: { openai: { store: true } } },
+    })
+    expect(anthropicRenderer.render(other).body).toStrictEqual(anthropicRenderer.render(plain).body)
+  })
+})

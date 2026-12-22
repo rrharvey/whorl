@@ -210,6 +210,25 @@ describe('a variant naming a field with no knob', () => {
     ])
   })
 
+  it('takes minimal effort and provider options, and refuses options that are not objects', () => {
+    const settings = { maxOutputTokens: 300, effort: 'minimal' }
+    expect(
+      parseVariantDelta({
+        modelSettings: { ...settings, providerOptions: { acme: { tier: 'fast' } } },
+      }).ok,
+    ).toBe(true)
+    const parsed = parseVariantDelta({
+      modelSettings: { ...settings, providerOptions: { acme: 'fast' } },
+    })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'modelSettings.providerOptions.acme must be an object',
+    ])
+    const list = parseVariantDelta({ modelSettings: { ...settings, providerOptions: [] } })
+    expect(!list.ok && list.issues).toStrictEqual([
+      'modelSettings.providerOptions must be an object keyed by provider id',
+    ])
+  })
+
   it('is refused for a plain typo, with every problem named in one pass', () => {
     const parsed = parseVariantDelta({ mdoel: 'claude-opus-5', modelSettings: { temprature: 0.2 } })
     expect(!parsed.ok && parsed.issues).toStrictEqual([

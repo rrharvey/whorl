@@ -36,7 +36,7 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `model`               | The model every step calls, unless `stepSettings` picks another                          |
 | `systemPrompt`        | What the model is told about who it is                                                   |
 | `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                              |
-| `modelSettings`       | Output tokens and effort. Defaults to 4,096 tokens at low effort                         |
+| `modelSettings`       | Output tokens, effort and provider options. Defaults to 4,096 tokens at low effort       |
 | `stepSettings`        | A function that picks the model, its settings and tool choice per step                   |
 | `replySchema`         | The JSON shape every reply must take. See [structured replies](./structured-replies.md)  |
 | `replyRetries`        | How many times a turn asks again after a reply misses its schema. Defaults to 0          |

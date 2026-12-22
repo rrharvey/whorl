@@ -599,6 +599,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 
 Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/run/advanced.md) has the full comments.
 
+- function `addProviderOptions(body: Record<string, unknown>, providerId: string, settings: ModelSettings, reserved: ReservedFields, without: readonly string[]): void`: Merges the options the settings hold for one provider into a request body.
 - function `appendGuardrailNotes(blocks: readonly Block[], notes: readonly GuardrailNote[]): readonly Block[]`: The blocks with the run's notes added as one user block at the end.
 - class `AssemblyError`: Something about the input assembly cannot honestly render.
 - const `CHARS_4: Estimator`: `whorl/chars-4`: byte length divided by four.
@@ -620,6 +621,7 @@ Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../.
 - function `openRun(driver: StorageDriver, conversation: ConversationWriter, context: CommandContext, options: RunWriterOptions): Promise<RunWriter>`: Opens a run's own stream and returns a writer for it.
 - function `proposalHookRegistry(hooks: readonly ProposalHook[]): ProposalHookRegistry`: Builds a registry.
 - function `readRefContent(driver: StorageDriver, scope: ConversationScope, messages: readonly { parts: readonly ContentPart[] }[]): Promise<ReadonlyMap<string, Uint8Array<ArrayBufferLike>>>`: Reads the bytes of every `ref` part in the given messages from the conversation's blob store, keyed by uri.
+- type `ReservedFields`: The request fields a provider option may not name, each with what to do about it.
 - function `resolverRegistry(resolvers: readonly Resolver[]): ResolverRegistry`: Builds a registry.
 - function `sha256(bytes: Uint8Array): `${string}:${string}``: `sha256:<hex>` — an unkeyed hash, so it identifies content by its value and lets anyone verify it wasn't changed, without needing a secret key.
 - function `skillHeldTools(skills: readonly SkillCatalogEntry[], path: readonly SkillPathMessage[], limit: number): ReadonlyMap<string, readonly string[]>`: The tools that skills hold back on this step, each with the names of the skills that would offer it.

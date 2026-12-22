@@ -562,10 +562,19 @@ export function settingRows(
     { label: 'model', value: record.model },
     { label: 'providerId', value: record.providerId },
   ]
-  for (const [key, value] of Object.entries(record.modelSettings)) {
+  const { providerOptions, ...shared } = record.modelSettings
+  for (const [key, value] of Object.entries(shared)) {
     rows.push({
       label: `modelSettings.${key}`,
       value: typeof value === 'string' ? value : JSON.stringify(value),
+    })
+  }
+  // One row per provider, because a renderer sends only its own provider's.
+  for (const [providerId, options] of Object.entries(providerOptions ?? {})) {
+    const sent = providerId === record.providerId
+    rows.push({
+      label: `modelSettings.providerOptions.${providerId}`,
+      value: `${JSON.stringify(options)}${sent ? '' : ` (not sent: this step used ${record.providerId})`}`,
     })
   }
   rows.push({

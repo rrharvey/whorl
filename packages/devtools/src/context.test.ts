@@ -14,6 +14,7 @@ import {
   scriptedModel,
   SCOPE,
 } from './fixtures.test-support.js'
+import { addProviderOptions } from '@rharvey/whorl/run/advanced'
 import type { RenderInput, ProviderRequest, Renderer } from '@rharvey/whorl/run'
 
 /** A read-only tool declaration, kept from trimming when `keepNewestResults` is given. */
@@ -80,6 +81,38 @@ describe('verifyRun', () => {
     const request = await stepRequest(older, SCOPE, runId, 0, { renderer: jsonRenderer })
     if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
     expect(request.record.modelSettings).toStrictEqual(MODEL_SETTINGS)
+  })
+
+  it('rebuilds a step with the provider options its record names', async () => {
+    const optionsRenderer: Renderer = {
+      ...jsonRenderer,
+      version: 'fake/options@1',
+      render(input: RenderInput): ProviderRequest {
+        const body: Record<string, unknown> = { model: input.model }
+        addProviderOptions(body, 'fake', input.modelSettings, { model: 'use model' })
+        return {
+          ...jsonRenderer.render(input),
+          rendererVersion: 'fake/options@1',
+          body: new TextEncoder().encode(JSON.stringify(body)),
+        }
+      },
+    }
+    // JSON drops the `undefined`, so the log cannot hold it. The live request
+    // must leave it out too, or the hashes differ.
+    const providerOptions = { fake: { tier: 'fast', gone: undefined }, other: { seed: 7 } }
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello', {
+      renderer: optionsRenderer,
+      stepSettings: () => ({ modelSettings: { ...MODEL_SETTINGS, providerOptions } }),
+    })
+
+    const request = await stepRequest(driver, SCOPE, runId, 0, { renderer: optionsRenderer })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    expect(request.body).toContain('"tier":"fast"')
+    expect(request.body).not.toContain('seed')
+    expect(request.record.modelSettings.providerOptions).toStrictEqual({
+      fake: { tier: 'fast' },
+      other: { seed: 7 },
+    })
   })
 
   it('rebuilds a step after a retry with the note the record names, in a block of its own', async () => {
