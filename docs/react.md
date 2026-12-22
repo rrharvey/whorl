@@ -1,0 +1,188 @@
+# Using Whorl from React
+
+<!-- covers: packages/react/src/** packages/whorl/src/browser/client.ts -->
+
+`useConversation` puts a Whorl [conversation](./glossary.md#conversation) in a React
+component. Give it the address of your [HTTP host](./hosting.md) and a conversation id. It
+returns the messages, the answer as it streams in, and the functions that send a message,
+upload a file, stop a [run](./glossary.md#run) and answer a tool call. The component
+renders again whenever any of that changes. The hook lives in its own package,
+`@rharvey/whorl-react`, so an app without React never installs React.
+
+The hook connects when the component mounts and disconnects when it unmounts. Everything
+it shows comes from the server's log, so a page reload or a second tab rebuilds the same
+conversation, and a dropped connection picks up where it stopped. You keep no copy of the
+messages in your own state.
+
+The hook draws nothing. You write the markup, and the examples below are a starting point
+to copy. It is a thin layer over the browser client that
+[`hosting.md`](./hosting.md#the-browser-client) describes, so everything that page says
+about the state and the errors holds here too.
+
+Read this page to build a chat page, to answer a tool that waits for the user, and to
+learn what to watch for with sign-in, server rendering and long conversations. You need a
+running host first. [`examples/web-host`](../examples/web-host) is one you can copy, and
+it answers from a scripted model, so you can build the page before you have an API key.
+
+## A chat page
+
+```sh
+pnpm add @rharvey/whorl @rharvey/whorl-react
+```
+
+The hook works with React 18 and later.
+
+```tsx
+import { useState } from 'react'
+import { useConversation, type Conversation } from '@rharvey/whorl-react'
+
+export function Chat({ conversationId, token }: { conversationId: string; token: string }) {
+  const chat = useConversation({
+    baseUrl: '/whorl',
+    conversationId,
+    headers: { authorization: `Bearer ${token}` },
+  })
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState('')
+  const running = chat.activeRun !== undefined && !chat.activeRun.finished
+
+  async function send() {
+    try {
+      await chat.sendMessage(draft)
+      setDraft('')
+      setError('')
+    } catch {
+      setError('That did not send. Try again.')
+    }
+  }
+
+  return (
+    <section>
+      {chat.messages.map((message) => (
+        <Message key={message.nodeId} message={message} />
+      ))}
+      {chat.streamingText !== undefined && <p>{chat.streamingText}</p>}
+      {error !== '' && <p role="alert">{error}</p>}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void send()
+        }}
+      >
+        <input
+          aria-label="Message"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <button disabled={chat.connectionStatus !== 'live' || running || draft === ''}>Send</button>
+        {running && chat.pausedToolCall === undefined && (
+          <button type="button" onClick={() => void chat.cancelActiveRun()}>
+            Stop
+          </button>
+        )}
+      </form>
+    </section>
+  )
+}
+
+function Message({ message }: { message: Conversation['messages'][number] }) {
+  const text = message.parts
+    .map((part) => (part.kind === 'inline' && part.mediaType.startsWith('text/') ? part.data : ''))
+    .join('')
+  if (text === '' || (message.role !== 'user' && message.role !== 'assistant')) return null
+  return <p className={message.role}>{text}</p>
+}
+```
+
+- **Wait for `live` before you send.** Until then the hook may not have the latest message
+  yet, and the host refuses a message that does not follow the latest one with a
+  `StaleHeadConflict`.
+- **`sendMessage` settles when the host has saved the message**, not when the answer is
+  done. The answer arrives through `streamingText` and then `messages`.
+- **`cancelActiveRun` stops a run that is working.** It does nothing to one that waits for
+  the user, so the example hides Stop then.
+- **A new conversation needs no setup call.** Make up an id, such as
+  `crypto.randomUUID()`, and the first message starts it. Keep the id in the page's
+  address or your own database, so the user can come back to it.
+
+## Answer a tool that waits for the user
+
+Two kinds of tool call stop the run until the user acts. A
+[client-side tool](./client-side-tools.md) needs a result from the page, and a tool with
+[`needsApproval`](./approving-tool-calls.md) needs a yes or a no. `pausedToolCall` holds
+the call that waits, and its `waitingFor` says which kind it is.
+
+```tsx
+import type { Conversation } from '@rharvey/whorl-react'
+
+export function WaitingCall({ chat }: { chat: Conversation }) {
+  const call = chat.pausedToolCall
+  if (call === undefined) return null
+
+  if (call.waitingFor === 'approval') {
+    const decide = (approved: boolean) => void chat.decideToolCall(call.toolCallId, { approved })
+    return (
+      <div role="group" aria-label="Approval">
+        <p>Let the assistant run {call.name}?</p>
+        <button onClick={() => decide(true)}>Allow</button>
+        <button onClick={() => decide(false)}>Decline</button>
+      </div>
+    )
+  }
+
+  return (
+    <label>
+      Pick a date
+      <input
+        type="date"
+        onChange={(event) =>
+          void chat.answerToolCall(call.toolCallId, { content: event.target.value })
+        }
+      />
+    </label>
+  )
+}
+```
+
+Render one component per client-side tool, chosen by `call.name`. The call's `arguments`
+arrive with `kind: 'redacted'`, because the HTTP host does not show tool arguments to a
+browser. So write the question in the page, and do not count on the user seeing what the
+model asked for.
+
+A tool that needs no click, such as a location lookup, can answer from an effect. Read the
+`toolCallId` into a variable and list that in the effect's dependencies. The call itself
+is a new object after every update, so listing it would answer again.
+
+## What to expect
+
+- **Call the hook once per conversation on a page.** Each call opens its own connection.
+  Pass the result to child components, or put it in a context of your own.
+- **Inline `headers` are fine.** Every request reads the latest ones, so a refreshed token
+  takes effect without a reconnect. `headers` can also be a function that fetches a token.
+- **Give the component a new `key` when another user signs in**, such as
+  `<Chat key={userId} />`. New headers alone do not clear the messages already on the
+  page, so the next user would see the last user's conversation.
+- **A new `conversationId` starts clean.** The old connection closes, and the messages are
+  empty until the new conversation arrives.
+- **`accessDenied` says the host keeps this user out.** The hook sets it, and
+  `connectionStatus` is `closed`. Show a message in place of the chat when it is set,
+  because messages that arrived before the host took access away are still in `messages`.
+  [`access-control.md`](./access-control.md) covers how the host decides.
+- **A server render shows no messages.** With Next.js and similar frameworks, the hook
+  returns `connecting` and an empty list on the server, and connects in the browser. Put
+  `'use client'` at the top of the file that calls it.
+- **The functions keep their identity** while the conversation stays the same. You can
+  list `sendMessage` in an effect's dependencies.
+- **A long conversation renders often while text streams**, because each piece of text is
+  an update. Wrap your message component in `memo`. A message object never changes once
+  it is in `messages`, so only the streaming text renders again.
+- **Strict mode connects twice in development.** React mounts each component a second time
+  to find missing cleanup. The first connection closes, and production connects once.
+
+[Record 0070](./decisions/0070-the-react-hook-connects-on-subscribe.md) gives the reasons
+behind these choices.
+
+## Open issues
+
+- Show the browser a waiting call's arguments ([#156](https://github.com/rrharvey/whorl/issues/156))
+- Stop a run that waits for the user ([#158](https://github.com/rrharvey/whorl/issues/158))

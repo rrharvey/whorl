@@ -103,7 +103,7 @@ OpenRouter ([`docs/openai-compatible-hosts.md`](./docs/openai-compatible-hosts.m
 
 ## Packages
 
-All six packages are released together under one version, so any set you install was
+All the packages are released together under one version, so any set you install was
 built and tested together.
 
 | Package                                            | What it gives you                                                   |
@@ -111,6 +111,7 @@ built and tested together.
 | [`@rharvey/whorl`](./packages/whorl)               | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
 | [`@rharvey/whorl-anthropic`](./packages/anthropic) | Claude models through the Anthropic SDK                             |
 | [`@rharvey/whorl-openai`](./packages/openai)       | OpenAI models, and any host that copies OpenAI's API                |
+| [`@rharvey/whorl-react`](./packages/react)         | A React hook for a chat page                                        |
 | [`@rharvey/whorl-postgres`](./packages/postgres)   | Storage on Postgres                                                 |
 | [`@rharvey/whorl-devtools`](./packages/devtools)   | The `whorl-dev` command and its web UI                              |
 | [`@rharvey/whorl-testing`](./packages/testing)     | Test kits for writing your own storage driver                       |

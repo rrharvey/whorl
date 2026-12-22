@@ -172,5 +172,5 @@ next.
    second. Expect a 403.
 5. Read the known limits in [`SECURITY.md`](../SECURITY.md).
 
-[Record 0072](./decisions/0072-the-host-decides-who-may-use-a-conversation.md) has the
+[Record 0071](./decisions/0071-the-host-decides-who-may-use-a-conversation.md) has the
 reasons behind the default and the shape of the check.

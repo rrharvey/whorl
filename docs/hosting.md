@@ -1,6 +1,6 @@
 # Hosting
 
-<!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts examples/web-host/** -->
+<!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts packages/react/src/** examples/web-host/** -->
 
 Three entries put whorl in front of real users. `whorl/http` is the runtime server: it
 turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into HTTP routes, streams [events](./glossary.md#event)
@@ -278,8 +278,10 @@ The diagnostics reader from `createDiagnosticsReader` has the same pair of metho
 ## The browser client
 
 `createConversationClient({baseUrl, conversationId, headers})` returns a plain
-`getState`/`subscribe` object with methods, no UI framework assumed, which is what a
-React or Solid [adapter](./glossary.md#adapter) wraps. The entry loads no Node module, so a page can take it through a bundler or
+`getState`/`subscribe` object with methods, no UI framework assumed. In a React app, use
+the `useConversation` hook from `whorl-react`, which wraps it and handles connecting and
+cleanup ([`react.md`](./react.md)). For another framework, write a small
+[adapter](./glossary.md#adapter) over the object yourself. The entry loads no Node module, so a page can take it through a bundler or
 straight from the package's built files with an import map. The client sends no tenant or principal. `headers` carries
 the credential the server's resolver reads, and it can be a function, which the client
 calls again before every request and every stream reconnect so a refreshed token takes

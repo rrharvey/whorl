@@ -10,6 +10,7 @@
 - [@rharvey/whorl-openai/advanced](@rharvey/whorl-openai/advanced.md)
 - [@rharvey/whorl-postgres](@rharvey/whorl-postgres.md)
 - [@rharvey/whorl-postgres/stores](@rharvey/whorl-postgres/stores.md)
+- [@rharvey/whorl-react](@rharvey/whorl-react.md)
 - [@rharvey/whorl-testing](@rharvey/whorl-testing.md)
 - [@rharvey/whorl-testing/advanced](@rharvey/whorl-testing/advanced.md)
 - [@rharvey/whorl-testing/providers](@rharvey/whorl-testing/providers.md)

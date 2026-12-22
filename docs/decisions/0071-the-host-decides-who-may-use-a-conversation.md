@@ -1,4 +1,4 @@
-# 0072. The host decides who may use a conversation, through one check
+# 0071. The host decides who may use a conversation, through one check
 
 **Status:** accepted. Recorded on 2026-12-22, for
 [#38](https://github.com/rrharvey/whorl/issues/38), when the history list was added.

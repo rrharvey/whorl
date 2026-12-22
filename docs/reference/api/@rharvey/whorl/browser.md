@@ -1872,6 +1872,10 @@ readonly reason?: "not-running" | "unknown";
 Everything the browser client knows about one conversation at a moment: the
 connection, the messages, and the active run.
 
+#### Extended by
+
+- [`Conversation`](../whorl-react.md#conversation)
+
 #### Properties
 
 ##### accessDenied
