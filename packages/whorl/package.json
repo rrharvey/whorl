@@ -1,6 +1,6 @@
 {
   "name": "@rharvey/whorl",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A TypeScript framework for AI agents. See why an agent acted, how long it took and what it cost, with an audit trail for production.",
   "keywords": [
     "agent",

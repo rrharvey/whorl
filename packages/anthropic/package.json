@@ -1,6 +1,6 @@
 {
   "name": "@rharvey/whorl-anthropic",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Claude models for AI agents built with Whorl, through the Anthropic SDK",
   "keywords": [
     "agent-framework",

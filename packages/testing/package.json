@@ -1,6 +1,6 @@
 {
   "name": "@rharvey/whorl-testing",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Test kits for writing a storage driver or model provider for the Whorl AI agent framework",
   "keywords": [
     "agent-framework",
