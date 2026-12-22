@@ -3,7 +3,7 @@
 // The line above marks this module as browser code for frameworks that render
 // components on the server, such as Next.js. It has to come first in the file.
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import {
   createConversationClient,
   pathTo,
@@ -15,6 +15,7 @@ import {
 import { EMPTY_TREE } from '@rharvey/whorl/browser/advanced'
 import type { ClientContent } from '@rharvey/whorl/client'
 import type { ToolCallId } from '@rharvey/whorl/events'
+import { useLatestHeaders } from './use-latest-headers.js'
 
 /**
  * The tool call a paused run waits on, ready to show to the user.
@@ -86,7 +87,7 @@ interface ConversationStore {
  */
 function createStore(
   options: Omit<ConversationClientOptions, 'headers'>,
-  currentHeaders: () => RequestHeaders | undefined,
+  headers: RequestHeaders,
 ): ConversationStore {
   // Kept after a disconnect, so an upload that finishes while the component is
   // leaving the page can still send the message it belongs to.
@@ -103,13 +104,7 @@ function createStore(
 
   return {
     subscribe(onChange) {
-      const opened = createConversationClient({
-        ...options,
-        headers: async () => {
-          const headers = currentHeaders()
-          return (typeof headers === 'function' ? await headers() : headers) ?? {}
-        },
-      })
+      const opened = createConversationClient({ ...options, headers })
       client = opened
       const stop = opened.subscribe(onChange)
       return () => {
@@ -167,22 +162,16 @@ function pausedToolCallOf(state: ClientState): PausedToolCall | undefined {
  * @stable
  */
 export function useConversation(options: ConversationClientOptions): Conversation {
-  const { baseUrl, conversationId, agent, headers } = options
+  const { baseUrl, conversationId, agent } = options
 
-  const latestHeaders = useRef(headers)
-  // Declared before the subscription below, so a change of conversation and
+  // Called before the subscription below, so a change of conversation and
   // headers in one render connects with the new headers.
-  useEffect(() => {
-    latestHeaders.current = headers
-  }, [headers])
+  const headers = useLatestHeaders(options.headers)
 
   const store = useMemo(
     () =>
-      createStore(
-        { baseUrl, conversationId, ...(agent === undefined ? {} : { agent }) },
-        () => latestHeaders.current,
-      ),
-    [baseUrl, conversationId, agent],
+      createStore({ baseUrl, conversationId, ...(agent === undefined ? {} : { agent }) }, headers),
+    [baseUrl, conversationId, agent, headers],
   )
 
   const state = useSyncExternalStore(store.subscribe, store.getState, () => INITIAL_STATE)

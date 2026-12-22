@@ -294,7 +294,7 @@ an `AccessDeniedError` in `accessDenied`.
 
 `listConversations({baseUrl, headers})` fetches a page of the signed-in user's conversations for
 a history list. Each row has a `preview` and dates. Pass a page's `nextCursor` back as
-`cursor` for the next one, until a page has none.
+`cursor` for the next one, until a page has none. In React, `useConversationList` does this for you.
 
 It keeps three layers of state:
 

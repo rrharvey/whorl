@@ -47,19 +47,19 @@ Write the agent, give it tools and state, and run it on your machine.
 
 Serve real users, store the log, track cost, and delete data.
 
-| Document                                                             | What it covers                                                           |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`hosting.md`](./hosting.md)                                         | The HTTP host, the browser client, and the agent package                 |
-| [`access-control.md`](./access-control.md)                           | Who can see which conversation, the default, and the history list        |
-| [`react.md`](./react.md)                                             | A React hook for a chat page, and answering a waiting tool call from it  |
-| [`serving-several-agents.md`](./serving-several-agents.md)           | Naming agents, binding a conversation to one, and one host for several   |
-| [`what-whorl-records.md`](./what-whorl-records.md)                   | What the log holds, what the host keeps, and who enforces a spend cap    |
-| [`deleting-a-conversation.md`](./deleting-a-conversation.md)         | The two-step deletion lifecycle, and what survives it                    |
-| [`postgres.md`](./postgres.md)                                       | The Postgres driver and stores: locks, `LISTEN/NOTIFY`, costs, and tests |
-| [`running-on-several-machines.md`](./running-on-several-machines.md) | Going from one process to several, and routing a conversation            |
-| [`metrics.md`](./metrics.md)                                         | Token counts, timings, and where dollar figures come from                |
-| [`diagnostics.md`](./diagnostics.md)                                 | What went wrong in a run, sampling, and where records go                 |
-| [`opentelemetry.md`](./opentelemetry.md)                             | Sending each run, model call and tool call to your tracing service       |
+| Document                                                             | What it covers                                                                              |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [`hosting.md`](./hosting.md)                                         | The HTTP host, the browser client, and the agent package                                    |
+| [`access-control.md`](./access-control.md)                           | Who can see which conversation, the default, and the history list                           |
+| [`react.md`](./react.md)                                             | React hooks for a chat page and its history list, and answering a waiting tool call from it |
+| [`serving-several-agents.md`](./serving-several-agents.md)           | Naming agents, binding a conversation to one, and one host for several                      |
+| [`what-whorl-records.md`](./what-whorl-records.md)                   | What the log holds, what the host keeps, and who enforces a spend cap                       |
+| [`deleting-a-conversation.md`](./deleting-a-conversation.md)         | The two-step deletion lifecycle, and what survives it                                       |
+| [`postgres.md`](./postgres.md)                                       | The Postgres driver and stores: locks, `LISTEN/NOTIFY`, costs, and tests                    |
+| [`running-on-several-machines.md`](./running-on-several-machines.md) | Going from one process to several, and routing a conversation                               |
+| [`metrics.md`](./metrics.md)                                         | Token counts, timings, and where dollar figures come from                                   |
+| [`diagnostics.md`](./diagnostics.md)                                 | What went wrong in a run, sampling, and where records go                                    |
+| [`opentelemetry.md`](./opentelemetry.md)                             | Sending each run, model call and tool call to your tracing service                          |
 
 ## Evals
 
