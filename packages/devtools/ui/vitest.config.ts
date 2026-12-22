@@ -18,5 +18,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // Vitest empties every CSS import unless told not to, and the color tests read style.css.
+    css: true,
   },
 })

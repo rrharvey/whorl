@@ -1,32 +1,35 @@
 /*
- * Instrument-panel look: dark-first warm charcoal with an amber accent,
- * IBM Plex Sans for prose, JetBrains Mono for data. The fonts are loaded
- * by the @fontsource imports in main.tsx. Light theme swaps the same ink
- * logic onto warm paper via prefers-color-scheme.
+ * Whorl's palette: green #347433, yellow #ffc107, orange and red, on very dark
+ * green or near white. The accent is yellow in the dark theme and green in the
+ * light one, because yellow text is unreadable on white. Orange means a warning
+ * and red an error, so the accent never takes either. The light theme shows
+ * success in teal, because green already marks links and selection there.
+ * IBM Plex Sans is for prose and JetBrains Mono for data. The fonts are loaded
+ * by the @fontsource imports in main.tsx.
  */
 
 /* ---------- tokens ---------- */
 
 :root {
   color-scheme: dark;
-  --bg: #141210;
-  --surface: #1b1916;
-  --surface-2: #23201c;
-  --border: #2e2a24;
-  --border-strong: #3d372e;
-  --text: #e9e4da;
-  --text-dim: #9b9284;
-  --accent: #f2a541;
-  --accent-dim: rgba(242, 165, 65, 0.13);
-  --accent-contrast: #201302;
+  --bg: #10240f;
+  --surface: #172f15;
+  --surface-2: #1e3a1c;
+  --border: #2c4d2a;
+  --border-strong: #3b5f38;
+  --text: #f3f7ee;
+  --text-dim: #aabda2;
+  --accent: #ffc107;
+  --accent-dim: rgba(255, 193, 7, 0.13);
+  --accent-contrast: #14240f;
   --success: #7fd88f;
   --success-dim: rgba(127, 216, 143, 0.12);
-  --danger: #f0655c;
-  --danger-dim: rgba(240, 101, 92, 0.12);
-  --warning: #e5c86e;
-  --warning-dim: rgba(229, 200, 110, 0.12);
-  --neutral: #9aa4b0;
-  --neutral-dim: rgba(154, 164, 176, 0.14);
+  --danger: #f8737b;
+  --danger-dim: rgba(248, 115, 123, 0.14);
+  --warning: #ffa060;
+  --warning-dim: rgba(255, 160, 96, 0.13);
+  --neutral: #a3b0ab;
+  --neutral-dim: rgba(163, 176, 171, 0.14);
   --info: #7db8e8;
   --radius: 3px;
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -36,25 +39,25 @@
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --bg: #f6f2ea;
-    --surface: #fdfaf4;
-    --surface-2: #efe9dd;
-    --border: #ddd5c5;
-    --border-strong: #c6bcaa;
-    --text: #26211a;
-    --text-dim: #6f675b;
-    --accent: #a86a10;
-    --accent-dim: rgba(168, 106, 16, 0.12);
-    --accent-contrast: #fff8ec;
-    --success: #1f7e46;
-    --success-dim: rgba(31, 126, 70, 0.1);
-    --danger: #bf3a2f;
-    --danger-dim: rgba(191, 58, 47, 0.1);
-    --warning: #86691a;
-    --warning-dim: rgba(134, 105, 26, 0.12);
-    --neutral: #5f6874;
-    --neutral-dim: rgba(95, 104, 116, 0.12);
-    --info: #2a6fa8;
+    --bg: #f1f6ee;
+    --surface: #fbfdf9;
+    --surface-2: #e4ece0;
+    --border: #cfdaca;
+    --border-strong: #b3c3ad;
+    --text: #10240f;
+    --text-dim: #566451;
+    --accent: #347433;
+    --accent-dim: rgba(52, 116, 51, 0.12);
+    --accent-contrast: #ffffff;
+    --success: #0b6e78;
+    --success-dim: rgba(11, 110, 120, 0.1);
+    --danger: #b22222;
+    --danger-dim: rgba(178, 34, 34, 0.1);
+    --warning: #7d5f00;
+    --warning-dim: rgba(125, 95, 0, 0.12);
+    --neutral: #5c6864;
+    --neutral-dim: rgba(92, 104, 100, 0.12);
+    --info: #3f51b5;
   }
 }
 
