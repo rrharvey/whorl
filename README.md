@@ -5,7 +5,7 @@
 <h1 align="center">Whorl</h1>
 
 <p align="center">
-  <strong>A TypeScript framework for building AI agents, with dev tools that show exactly what the model saw.</strong>
+  <strong>A TypeScript framework for building AI agents you can understand, while you build them and once they’re live.</strong>
 </p>
 
 <p align="center">
@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://whorl.rharv.com/">Homepage</a> ·
   <a href="./docs/start-here.md">Start here</a> ·
   <a href="./docs/README.md">Docs</a> ·
   <a href="./examples">Examples</a> ·
@@ -25,17 +26,36 @@
   <img src="./docs/images/devtools-light.png" alt="The Whorl dev tools: a chat on the left, and on the right each step of the run with its cost, its time and the full request the model was sent">
 </picture>
 
-## Find out why an answer was wrong
+## Understand what your agent did
 
-The agent above told someone to wear a winter coat on a mild day. Its weather tool had
-answered `{"city":"Chicago","temp":18,"sky":"clear"}`. The tool meant 18°C, and the model
-guessed 18°F. The dev tools show the request as it was sent, so you can see that no unit
-was in it. Returning `"temp_c": 18` in its place fixed the answer.
+The agent above refunded a broken mug. The dev tools show why it did that, how long it took
+and what it cost:
+
+- **Why.** Open any step to read the exact request the model was sent. Here it includes the
+  shop's refund rule and the order the agent looked up.
+- **How long.** The model took 2.7 seconds, and waiting for a person to approve the refund
+  took 3.8.
+- **How much.** The conversation cost $0.0012, split by model call.
 
 Whorl runs the agent loop for you. It sends the conversation to the model, runs the tools
 the model asks for, and repeats until the model answers. It writes each of those steps to
 one log in your own database. The chat, the costs and the dev tools all read that log, so
 they always agree.
+
+## Built for production
+
+The log you debug with is also the record you keep. In production it can tell you:
+
+- **Who approved an action.** A tool can wait for a person, and
+  [their decision is recorded](./docs/approving-tool-calls.md).
+- **What the model was sent.** Whorl [rebuilds a past request](./docs/context-record.md) and
+  checks it against a hash of the original.
+- **What happened in a crash.** A tool that changes something is
+  [recorded before it runs](./docs/surviving-a-crash.md).
+
+Add the [audit trail](./docs/event-log.md#the-audit-trail) to your server to keep every tool
+call, decision and deletion in SQLite or Postgres, with the ID of who acted. It never holds
+message text, so it can outlive [a deleted conversation](./docs/deleting-a-conversation.md).
 
 ## Try it in five minutes
 

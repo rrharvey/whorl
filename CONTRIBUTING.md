@@ -87,7 +87,7 @@ pnpm clean          # remove build output
   enforces its mechanical rules.
 - **Keep the homepage in step.** The page in `site/` repeats the README's install commands
   and first example, and `pnpm lint` fails when they differ. A merge to `main` that changes
-  the page publishes it to [rrharvey.github.io/whorl](https://rrharvey.github.io/whorl/).
+  the page publishes it to [whorl.rharv.com](https://whorl.rharv.com/).
 - **Record a choice.** A change that settles a design question adds a short record in
   [`docs/decisions/`](./docs/decisions/README.md).
 - **Leave the version alone.** A feature or fix PR never changes the version. Merged work

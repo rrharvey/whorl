@@ -1,5 +1,5 @@
 # Publishes the homepage in site/ to GitHub Pages, at
-# https://rrharvey.github.io/whorl/.
+# https://whorl.rharv.com/.
 #
 # It runs when a merge to main changes the page or a picture the page borrows,
 # and by hand from the Actions tab. `scripts/site.mjs` copies the files into one
