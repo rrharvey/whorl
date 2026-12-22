@@ -165,6 +165,12 @@ const requestFor = (stepIndex: number) => {
 /** What the request route answers with. A test swaps it to try the other outcomes. */
 let request: (stepIndex: number) => unknown = requestFor
 
+const json = (body: unknown): Response =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+
 /** Answers whichever endpoint the screen asked for, so one stub covers them all. */
 function answer(url: string): Response {
   const step = /\/steps\/(\d+)\/request/.exec(url)?.[1]
@@ -177,10 +183,7 @@ function answer(url: string): Response {
         : url.includes('/slots')
           ? SLOTS
           : { scores: [] }
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
-  })
+  return json(body)
 }
 
 /** The URL a `fetch` call was given, whichever of the three shapes it took. */
@@ -1071,5 +1074,81 @@ describe("a tool call's sections", () => {
     )
     expect(types).toStrictEqual(['tool.call.requested', 'tool.call.started', 'tool.call.completed'])
     expect(location.hash).toContain('row=tool%3At1%2Ftiming')
+  })
+})
+
+describe('a run that waits for approval', () => {
+  const CALL = {
+    toolCallId: 't9',
+    name: 'send-note',
+    arguments: {
+      kind: 'inline',
+      mediaType: 'application/json',
+      bytes: 14,
+      hash: 'sha256:09',
+      tags: [],
+      text: '{"to":"ada"}',
+    },
+    waitingFor: 'approval',
+  }
+
+  /** Opens the paused run's "waiting on" row, and collects what the form sends. */
+  async function openWaiting(): Promise<{ container: HTMLElement; sent: unknown[] }> {
+    const sent: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlOf(input)
+        if (url.includes('/suspended')) return Promise.resolve(json({ call: CALL }))
+        if (url.includes('/resume')) {
+          sent.push(JSON.parse(typeof init?.body === 'string' ? init.body : 'null'))
+          return Promise.resolve(json({ status: 'completed' }))
+        }
+        return Promise.resolve(answer(url))
+      }),
+    )
+    const reports = [report('r1', 100, undefined, [], { waitingOnToolCallId: 't9' })]
+    const { container } = render(() => (
+      <StreamWorkspace
+        scope={{ conversationId: 'c1' }}
+        conversationId="c1"
+        tree={TREE}
+        timeline={timelineOf(
+          [event(1, 100, 'run.started', { runId: 'r1' })],
+          [run('r1', 1)],
+          undefined,
+          undefined,
+          { reports, hostRecords: { state: 'none' }, report: conversationReport(reports) },
+        )}
+        place={undefined}
+      />
+    ))
+    openRows(container, 'run:r1', 'run:r1/waiting')
+    await settle()
+    return { container, sent }
+  }
+
+  it('shows the call with Approve and Decline, and sends a yes', async () => {
+    const { container, sent } = await openWaiting()
+    const body = rowBody(container, 'run:r1/waiting')
+    expect(body.textContent).toContain('send-note')
+    expect(body.textContent).toContain('{"to":"ada"}')
+    expect(button(body, 'Decline')).toBeDefined()
+    fireEvent.click(button(body, 'Approve'))
+    await settle()
+    expect(sent).toMatchObject([{ toolCallId: 't9', decision: { approved: true } }])
+  })
+
+  it('sends a no with the reason the model reads', async () => {
+    const { container, sent } = await openWaiting()
+    const body = rowBody(container, 'run:r1/waiting')
+    const reason = body.querySelector('textarea')
+    if (reason === null) throw new Error('no box for the reason')
+    fireEvent.input(reason, { target: { value: 'wrong person' } })
+    fireEvent.click(button(body, 'Decline'))
+    await settle()
+    expect(sent).toMatchObject([
+      { toolCallId: 't9', decision: { approved: false, reason: 'wrong person' } },
+    ])
   })
 })

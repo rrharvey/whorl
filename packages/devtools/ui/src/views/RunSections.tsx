@@ -640,8 +640,8 @@ function timeLines(time: RunReport['time']): readonly TimeLine[] {
     },
     {
       key: 'client',
-      label: 'waiting on a client',
-      hint: 'Paused on a client-side tool. This is not counted as active time.',
+      label: 'waiting on an answer',
+      hint: 'Paused for a client-side tool or for approval. This is not counted as active time.',
       ms: buckets.clientWait.ms,
     },
     {

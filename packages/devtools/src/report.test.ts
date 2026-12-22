@@ -34,6 +34,7 @@ import {
   PRINCIPAL,
   recordTurn,
   MODEL_SETTINGS,
+  PAY,
   SCOPE,
   scriptedModel,
   SECRET_HASH_KEY,
@@ -46,6 +47,9 @@ import {
   type RunReport,
   type TimeSplit,
 } from './report.js'
+
+/** A tool handler that always answers with this text. */
+const answers = (content: string) => (): Promise<ToolResult> => Promise.resolve({ content })
 
 /** A clock that moves one millisecond each time it is read, and can be pushed ahead. */
 function steppingClock(start: number): { now: () => number; skip: (ms: number) => void } {
@@ -789,6 +793,127 @@ describe('runReport', () => {
       expect(toolNode(run)).toMatchObject({ outcome: 'expired', fulfilledBy: 'client' })
       expect(run.signals.tools.expired).toBe(1)
       expect(run.time.buckets.clientWait.ms).toBeGreaterThan(0)
+      expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
+    })
+  })
+
+  describe('a call that waits for approval', () => {
+    /** A turn that asks for a payment and then the time, paused before the payment. */
+    async function pausedTurn(now: () => number): Promise<{
+      conversation: ConversationWriter
+      request: TurnRequest
+      runId: RunId
+    }> {
+      const conversation = await openConversation(driver, SCOPE, {
+        secretHashKey: SECRET_HASH_KEY,
+        principal: PRINCIPAL,
+      })
+      const asked = await conversation.appendMessage({
+        ...context(),
+        expectedHeadNodeId: conversation.head,
+        role: 'user',
+        parts: [inlineText('pay the bill')],
+      })
+      if (!asked.ok) throw new Error('the message did not land')
+      const request: TurnRequest = {
+        driver,
+        conversation,
+        context: { ...context(), initiator: 'system', causedBy: asked.eventId },
+        renderer: jsonRenderer,
+        adapter: scriptedModel([
+          {
+            text: '',
+            toolCalls: [
+              { id: 'call_pay', name: PAY.name, args: { amount: 5 } },
+              { id: 'call_clock', name: CLOCK.name, args: {} },
+            ],
+          },
+        ]),
+        model: 'fake-model',
+        modelSettings: MODEL_SETTINGS,
+        tools: toolRegistry([
+          { declaration: PAY, needsApproval: true, run: answers('paid') },
+          { declaration: CLOCK, run: answers('noon') },
+        ]),
+        assembly: {
+          budgetLimit: 100_000,
+          systemPrompt: { text: 'be terse', version: 'fixture@1' },
+          tools: [PAY, CLOCK],
+        },
+        now,
+      }
+      const result = await runTurn(request)
+      expect(result.status).toBe('suspended')
+      return { conversation, request, runId: result.runId }
+    }
+
+    function toolNamed(run: RunReport, name: string) {
+      const found = children(run).find((node) => node.kind === 'tool-call' && node.name === name)
+      if (found?.kind !== 'tool-call') throw new Error(`the run never asked for ${name}`)
+      return found
+    }
+
+    it('names the waiting call, though it has not started', async () => {
+      const { runId } = await pausedTurn(steppingClock(6_000_000).now)
+
+      const { report: run } = await report(driver, runId)
+      expect(run.waitingOnToolCallId).toBe('call_pay')
+      expect(run.time.open).toBe(true)
+      expect(toolNamed(run, PAY.name).outcome).toBe('open')
+      // A person decides, and then the tool answers. The client never does.
+      expect(toolNamed(run, PAY.name).fulfilledBy).toBeUndefined()
+      // Neither call has started, so no handler has taken any time.
+      expect(run.time.buckets.tools.ms).toBe(0)
+      expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
+    })
+
+    it.each([
+      { approved: true, outcome: 'completed' },
+      { approved: false, outcome: 'denied' },
+    ])('counts the wait apart from active time when approved is $approved', async (decided) => {
+      const clock = steppingClock(7_000_000)
+      const { request, runId } = await pausedTurn(clock.now)
+      clock.skip(5_000)
+      const resumed = await resumeTurn({
+        ...request,
+        runId,
+        toolCallId: toToolCallId('call_pay'),
+        decision: { approved: decided.approved },
+      })
+      expect(resumed.status).toBe('completed')
+
+      const { report: run } = await report(driver, runId)
+      expect(run.waitingOnToolCallId).toBeUndefined()
+      expect(toolNamed(run, PAY.name).outcome).toBe(decided.outcome)
+      expect(toolNamed(run, CLOCK.name).outcome).toBe('completed')
+      expect(run.time.buckets.clientWait.ms).toBeGreaterThanOrEqual(5_000)
+      expect(run.time.activeMs).toBeLessThan(5_000)
+      expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
+    })
+
+    it('counts a wait that expired as waiting, and no longer names the call', async () => {
+      // Expiry stamps its events with the real clock, so this run starts a
+      // little before now.
+      const { conversation, runId } = await pausedTurn(steppingClock(Date.now() - 10_000).now)
+      await expireSuspension({
+        driver,
+        conversation,
+        context: context(),
+        expired: {
+          runId,
+          toolCallId: toToolCallId('call_pay'),
+          name: PAY.name,
+          waitedMs: 10_000,
+          timeoutMs: 1_000,
+          stepIndex: 0,
+        },
+      })
+
+      const { report: run } = await report(driver, runId)
+      expect(run.waitingOnToolCallId).toBeUndefined()
+      expect(toolNamed(run, PAY.name).outcome).toBe('expired')
+      expect(run.time.buckets.clientWait.ms).toBeGreaterThan(5_000)
+      expect(run.time.buckets.tools.ms).toBe(0)
       expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
     })
   })

@@ -92,12 +92,14 @@ client, then the time before the request. The fixed order keeps the sum exact.
 | `modelCalls`    | Request to response, with the planned retry wait shown beside |
 | `guardrail`     | The reply check                                               |
 | `tools`         | Handlers the host ran                                         |
-| `clientWait`    | A call a client answered, or one that expired waiting         |
+| `clientWait`    | Paused for a client's answer or a person's approval           |
 | `subRuns`       | Runs beneath this one                                         |
 | `other`         | Event writes and anything no span covered                     |
 
-`activeMs` is the elapsed time less the wait on a client, because a paused run is not a
-slow agent. Calls that ran at the same time count once in `tools`, for the time any of
+`activeMs` is the elapsed time less `clientWait`, because a paused run is not a
+slow agent. A wait for [approval](./approving-tool-calls.md) runs from `run.paused` to the
+run's next event, and the call's own time starts once it is approved. A call that never
+started takes no time in `tools`. Calls that ran at the same time count once in `tools`, for the time any of
 them held. A batched call's window runs from its own `tool.call.started` for its
 `durationMs`, because its outcome is written after the whole batch. A tool call's `outsideMs` is the time its own records cover, and `ownMs` is
 the rest of the call less any run beneath it.

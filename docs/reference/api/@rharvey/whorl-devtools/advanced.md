@@ -1449,7 +1449,7 @@ readonly modelCalls: TokenSums;
 readonly waitingOnToolCallId?: string;
 ```
 
-The tool call the run is paused on, when it waits on a client.
+The tool call the run is paused on: one that waits for a client's result or for approval.
 
 ***
 
@@ -2561,7 +2561,7 @@ Where a run's time went: elapsed, active, and each kind of work.
 readonly activeMs: number;
 ```
 
-Elapsed less the wait on a client.
+Elapsed less `clientWait`.
 
 ##### buckets
 
@@ -2583,7 +2583,7 @@ readonly beforeRequest: TimeBucket;
 readonly clientWait: TimeBucket;
 ```
 
-Paused on a client-side tool.
+Paused for a client-side tool's result, or for a person's approval of a call.
 
 ###### guardrail
 
