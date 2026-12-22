@@ -321,7 +321,3 @@ hand in about 900 lines. `defineAgent` describes the agent in one place, and
 secret key. [`configuring-an-agent.md`](./configuring-an-agent.md) covers every field and
 its defaults, and [`examples/web-host`](../examples/web-host) is a whole server built this
 way, with a browser page.
-
-## Open issues
-
-- Resolver input beyond headers ([#39](https://github.com/rrharvey/whorl/issues/39))

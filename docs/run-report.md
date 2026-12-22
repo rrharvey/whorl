@@ -188,4 +188,3 @@ says so.
 - A run id for [slot](./glossary.md#slot) resolvers ([#84](https://github.com/rrharvey/whorl/issues/84))
 - Time to first token of the last attempt ([#85](https://github.com/rrharvey/whorl/issues/85))
 - The tool call that started a run beneath ([#86](https://github.com/rrharvey/whorl/issues/86))
-- Two runs side by side ([#87](https://github.com/rrharvey/whorl/issues/87))

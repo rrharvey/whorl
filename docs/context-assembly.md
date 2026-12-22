@@ -168,7 +168,3 @@ configuration when it runs. Content that carries one anyway, such as a key a use
 should be tagged `secret` ([`content-parts.md`](./content-parts.md)).
 
 Next on the reading path: [`surviving-a-crash.md`](./surviving-a-crash.md).
-
-## Open issues
-
-- Removal markers ([#53](https://github.com/rrharvey/whorl/issues/53))

@@ -108,8 +108,3 @@ A slot holds state the model should see on every step. Content the model asks fo
 as a search result, fits a tool better. A tool's answer goes to the provider as a tool
 result, the channel Anthropic recommends for third-party content, and the notice covers
 it.
-
-## Open issues
-
-- External slot content as tool results ([#75](https://github.com/rrharvey/whorl/issues/75))
-- Screening external slot content ([#76](https://github.com/rrharvey/whorl/issues/76))

@@ -25,12 +25,12 @@ users.
   them. Set `showArguments: false` on a tool whose arguments they must not see.
 - **The identity resolver sees only the method, URL and headers.** It cannot read the
   body, the client certificate or the socket, so authentication must travel in a header
-  such as `Authorization` ([#39](https://github.com/rrharvey/whorl/issues/39)).
+  such as `Authorization`.
 - **`insecureLocalDevIdentity()` checks nothing.** It gives every request one fixed
   identity. It is for a laptop behind localhost and never for a deployed host.
 - **The dev tools have no sign-in.** `whorl-dev` listens on `127.0.0.1` unless told
   otherwise, and anyone who can reach its port can read and change every conversation.
-  Never bind it to a public address ([#27](https://github.com/rrharvey/whorl/issues/27)).
+  Never bind it to a public address.
 - **`allowedOrigins: '*'` opens the HTTP host to every website.** The host is
   same-origin only by default. With `'*'`, a page on any site can call it, so use it only
   when callers prove who they are with a token. Never combine it with
