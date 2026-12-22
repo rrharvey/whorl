@@ -1,4 +1,4 @@
-# 0073. Diagnostics keeps back an error's message unless the host asks for it
+# 0076. Diagnostics keeps back an error's message unless the host asks for it
 
 **Status:** accepted. Recorded on 2026-12-22, for
 [#163](https://github.com/rrharvey/whorl/issues/163). It narrows

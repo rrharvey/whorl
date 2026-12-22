@@ -100,7 +100,7 @@ anything in its own error. The full message is always in the log, where
 
 Pass `revealErrorMessages: true` to `createDiagnosticsReader` to send the message too. Do
 that when the destination is as trusted as your database, such as a file on the same
-machine ([0073](./decisions/0073-diagnostics-keeps-back-error-messages.md)).
+machine ([0076](./decisions/0076-diagnostics-keeps-back-error-messages.md)).
 
 A fault can carry a message of its own, such as a database error. It describes Whorl or
 your infrastructure, and it is always sent.
@@ -143,5 +143,5 @@ can change in a point release.
   keep every fault.
 - [0020](./decisions/0020-diagnostics-sends-shape-never-content.md): diagnostics sends
   the shape of content, never the content.
-- [0073](./decisions/0073-diagnostics-keeps-back-error-messages.md): diagnostics keeps back
+- [0076](./decisions/0076-diagnostics-keeps-back-error-messages.md): diagnostics keeps back
   an error's message unless the host asks for it.
