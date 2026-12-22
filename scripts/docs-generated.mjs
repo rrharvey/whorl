@@ -219,7 +219,10 @@ export function packageReadme(root) {
     return `${REPOSITORY_URL}/${isFile ? 'blob' : 'tree'}/main/${path}`
   }
   const text = readFileSync(join(root, 'README.md'), 'utf8')
-    .replace(/src="\.\/([^"]+)"/g, (_, path) => `src="${fullUrl(path, 'image')}"`)
+    .replace(
+      /(src|srcset)="\.\/([^"]+)"/g,
+      (_, name, path) => `${name}="${fullUrl(path, 'image')}"`,
+    )
     .replace(/href="\.\/([^"]+)"/g, (_, path) => `href="${fullUrl(path, 'link')}"`)
     .replace(
       /\]\(\.\/([^)#]*)(#[^)]*)?\)/g,
