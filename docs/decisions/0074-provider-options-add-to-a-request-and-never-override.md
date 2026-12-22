@@ -1,4 +1,4 @@
-# 0073. Provider options add to a request and never override Whorl's settings
+# 0074. Provider options add to a request and never override Whorl's settings
 
 **Status:** proposed on 2026-12-22 for
 [#119](https://github.com/rrharvey/whorl/issues/119). No code is written yet.
