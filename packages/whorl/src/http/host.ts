@@ -83,6 +83,7 @@ import {
   StreamHub,
   type ConversationScope,
   type LogNotifier,
+  type Projection,
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
@@ -117,6 +118,7 @@ import {
   type ResolvedIdentity,
 } from './identity.js'
 import { toRequestListener } from './node.js'
+import { FollowedConversations } from './projections.js'
 import { RunBus, type DeltaBus } from './run-bus.js'
 import { formatSseFrame, SSE_HEADERS, type SseFrame } from './sse.js'
 import { tailStream } from './tail.js'
@@ -207,6 +209,17 @@ const RESPONSE_HEADERS = {
 } as const
 
 /**
+ * What a host reads its log through, handed to its `projections` so they read
+ * through the same hub and wake as soon as a run writes.
+ *
+ * @stable
+ */
+export interface HttpHostLog {
+  readonly driver: StorageDriver
+  readonly hub: StreamHub
+}
+
+/**
  * What every host takes, however many agents it serves.
  *
  * @stable
@@ -287,8 +300,27 @@ export interface HttpHostSharedOptions {
    * turns a quiet-but-alive conversation into a full fold per message, and the
    * right number depends on how many conversations a deployment holds against
    * how long they sit between turns.
+   *
+   * The host's {@link projections} let go of a conversation when its writer is
+   * closed, so unset also means they follow every conversation this process
+   * has ever written.
    */
   readonly idleWriterSweepMs?: number
+  /**
+   * Builds the projections this host runs, such as metrics and audit. It is
+   * called once, when the host is created, with the driver and the stream hub
+   * the host reads through, which are what each projection's own config needs.
+   *
+   * The host tells each one to follow a conversation when it opens a writer on
+   * it, and to let go once `idleWriterSweepMs` closes that writer. `close`
+   * stops them, after they have read what the runs still going at that moment
+   * wrote. So a host never calls `followConversation`, `unfollowConversation`
+   * or `stop` on them itself.
+   *
+   * A projection that fails costs no request. It reports the failure to the
+   * `onError` in its own config.
+   */
+  readonly projections?: (log: HttpHostLog) => readonly Projection[]
   /**
    * The largest request body, in bytes, a route will read. A larger body
    * answers 413 and the host stops reading it. Defaults to 1 MiB
@@ -795,13 +827,18 @@ function requireGroup(match: RegExpExecArray, index: number): string {
  * writer would go after one interval instead of two. Nothing unsafe happens
  * either way, since both still skip a leased writer.
  */
-function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () => void } {
+function startIdleSweep(
+  pool: ConversationPool,
+  followed: FollowedConversations,
+  intervalMs: number,
+): { stop: () => void } {
   let sweeping = false
   const timer = setInterval(() => {
     if (sweeping) return
     sweeping = true
     void pool
       .closeIdle()
+      .then(() => followed.releaseIdle((scope) => pool.has(scope)))
       .catch((error: unknown) => {
         // `closeIdle` swallows each writer's own close failure, so reaching
         // here means the sweep itself broke. Nowhere to report it but the log.
@@ -1082,21 +1119,26 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     notifier,
   })
   const bus = options.bus ?? new RunBus()
+  const followed = new FollowedConversations(
+    options.driver,
+    options.projections?.({ driver: options.driver, hub }) ?? [],
+  )
 
   // Unset means no timer at all, which is the behavior every host had before
   // this option existed: a writer, once opened, stays open until shutdown.
   const idleSweep =
     options.idleWriterSweepMs === undefined
       ? undefined
-      : startIdleSweep(pool, options.idleWriterSweepMs)
+      : startIdleSweep(pool, followed, options.idleWriterSweepMs)
 
   // Keyed by `liveRunKey`, so one tenant's run is invisible to another's
   // cancel, tool-result and run-state requests. Each names its conversation,
   // because a cancel names only the run and the access check needs both.
   const liveRuns = new Map<string, LiveRun>()
   // Every run promise still in flight, so `close()` can wait for them to
-  // finish writing before closing the writers underneath them.
-  const runsInFlight = new Set<Promise<unknown>>()
+  // finish writing before closing the writers underneath them, and the
+  // conversation each one writes, so the projections can read it to the end.
+  const runsInFlight = new Map<Promise<unknown>, ConversationScope>()
 
   /**
    * Only transient events go on the bus. Durable events are already visible
@@ -1244,7 +1286,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    */
   async function leaseOrDeleted(scope: ConversationScope): Promise<ConversationLease> {
     try {
-      return await pool.lease(scope)
+      const lease = await pool.lease(scope)
+      followed.follow(scope)
+      return lease
     } catch (error) {
       if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
       throw error
@@ -1442,7 +1486,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         sink: (event) => publishClientEvent(key, event),
         notifier,
       })
-      runsInFlight.add(run)
+      runsInFlight.set(run, scope)
       void run
         .catch((error: unknown) => {
           // Another host took over our writer mid-run. The run stays failed —
@@ -1659,7 +1703,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         sink: (event) => publishClientEvent(key, event),
         notifier,
       })
-      runsInFlight.add(run)
+      runsInFlight.set(run, scope)
       void run
         .catch((error: unknown) => {
           // See the same branch in `handleSendMessage`.
@@ -1988,7 +2032,10 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       for (const run of liveRuns.values()) run.controller.abort()
       // Let aborted runs finish writing their cancellation events before the
       // writers underneath them are closed.
-      await Promise.allSettled(runsInFlight)
+      const finishing = [...runsInFlight.values()]
+      await Promise.allSettled(runsInFlight.keys())
+      // Before the hub, because the projections read through it.
+      await followed.close(finishing)
       // The hub before the pool, and both before the caller closes the
       // driver — a tail read must never land on a closed driver.
       await hub.close()

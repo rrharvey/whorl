@@ -63,6 +63,13 @@ export interface DiagnosticsReaderConfig {
   readonly sink: DiagnosticSink
   /** Defaults to keeping every trace. */
   readonly sample?: Sampler
+  /**
+   * Whether a failure's trace record carries the error's message beside its
+   * code. Defaults to false, because a message can quote content, such as the
+   * start of a reply that was not valid JSON or whatever a tool put in its
+   * error.
+   */
+  readonly revealErrorMessages?: boolean
   /** How often a followed conversation asks for new run streams. Defaults to 1s. */
   readonly discoveryIntervalMs?: number
   /** Injectable so a test gets fixed timestamps. Defaults to `Date.now`. */
@@ -135,6 +142,7 @@ interface Followed {
 export function createDiagnosticsReader(config: DiagnosticsReaderConfig): DiagnosticsReader {
   const sink = safeSink(config.sink)
   const sample = config.sample ?? SAMPLE_ALL
+  const revealErrorMessages = config.revealErrorMessages ?? false
   const now = config.now ?? Date.now
   const discoveryIntervalMs = config.discoveryIntervalMs ?? DEFAULT_DISCOVERY_INTERVAL_MS
   const followers = new Map<string, Follower>()
@@ -236,7 +244,7 @@ export function createDiagnosticsReader(config: DiagnosticsReaderConfig): Diagno
       return
     }
     if (!sample(event.traceId)) return
-    sink.emit(traceRecord({ event, stream, at: now() }))
+    sink.emit(traceRecord({ event, stream, at: now(), revealErrorMessages }))
   }
 
   function followConversation(scope: ConversationScope): Promise<void> {
