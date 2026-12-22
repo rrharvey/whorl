@@ -192,6 +192,110 @@ describe('what the dev server says about a run', () => {
     expect(said().at(-1)).toContain('2 model calls')
   })
 
+  it('says that a model request is being tried again, and why', async () => {
+    const answer = scriptedModel([{ text: 'hi' }])
+    const post = await serve(
+      hostWith({
+        providerId: 'fake',
+        send: (request, options) => {
+          options.onRetry?.({
+            attempt: 1,
+            delayMs: 2000,
+            code: 'overloaded',
+            status: 529,
+            message: 'try later',
+          })
+          return answer.send(request, options)
+        },
+      }),
+    )
+    await post(MESSAGES, HELLO)
+    await until('turn completed')
+    expect(lines.find(({ level }) => level === 'warn')?.text).toBe(
+      'conv_1    model attempt 1 failed, trying again in 2.0s: overloaded 529 try later',
+    )
+  })
+
+  it('asks for an approval, then says the call was denied', async () => {
+    const run = vi.fn<() => Promise<{ content: string }>>(() =>
+      Promise.resolve({ content: 'noon' }),
+    )
+    const tools = toolRegistry([{ declaration: CLOCK, run, needsApproval: true }])
+    const post = await serve(hostWith(scriptedModel([ASK_CLOCK]), { tools }))
+    const sent = await post(MESSAGES, HELLO)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const { runId } = (await sent.json()) as { runId: string }
+    await until('turn paused, waiting for approval of clock')
+
+    await post(`/runs/${runId}/resume?conversation=${SCOPE.conversationId}&tenant=${TENANT}`, {
+      principal: PRINCIPAL,
+      toolCallId: 'call_1',
+      decision: { approved: false, reason: 'not today' },
+    })
+    await until('turn completed')
+    const denied = said().find((line) => line.startsWith('warn'))
+    expect(denied).toMatch(/^warn conv_1 {4}tool clock {2}denied: .*not today/)
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('says when a guardrail changed a reply, and not when it allowed one', async () => {
+    const post = await serve(
+      hostWith(scriptedModel([{ text: 'call 555-0100' }]), {
+        guardrails: [
+          { id: 'polite', version: '1', check: () => ({ verdict: 'allow' }) },
+          {
+            id: 'no-phones',
+            version: '1',
+            check: () => ({ verdict: 'edit', text: 'call us', reasons: ['phone'] }),
+          },
+        ],
+      }),
+    )
+    await post(MESSAGES, HELLO)
+    await until('turn completed')
+    expect(said().filter((line) => line.includes('guardrail'))).toEqual([
+      'warn conv_1    guardrail no-phones  edit: phone',
+    ])
+  })
+
+  it.each([
+    ['as it was', {}],
+    ['with an edited prompt', { prompt: { text: 'Be kind.', version: 'v2' } }],
+  ])('prints a replay %s, and calls it one', async (_, body) => {
+    const post = await serve(hostWith(scriptedModel([{ text: 'one' }, { text: 'two' }])))
+    const sent = await post(MESSAGES, HELLO)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const { runId } = (await sent.json()) as { runId: string }
+    await until('turn completed')
+    lines = []
+
+    const replayed = await post('/replay', {
+      source: { tenantId: TENANT, conversationId: SCOPE.conversationId, runId },
+      into: { conversationId: 'conv_2' },
+      principal: PRINCIPAL,
+      ...body,
+    })
+    expect(await replayed.text()).toContain('runId')
+    await until('replay completed')
+    expect(said()[0]).toMatch(/^info conv_2 {2}replay started/)
+  })
+
+  it('takes control characters out of a tool name the model made up', async () => {
+    const post = await serve(
+      hostWith(
+        scriptedModel([
+          { text: '', toolCalls: [{ id: 'call_1', name: 'clo\u001b[2Jck\n', args: {} }] },
+        ]),
+        { tools: clockTools().registry },
+      ),
+    )
+    await post(MESSAGES, HELLO)
+    await until('turn ')
+    await until('clo')
+    // oxlint-disable-next-line no-control-regex
+    expect(said().join('')).not.toMatch(/[\u0000-\u001f]/)
+  })
+
   it('finishes the turn when the log throws', async () => {
     const seen: string[] = []
     const post = await serve(hostWith(scriptedModel([{ text: 'hi' }])), ({ text }) => {

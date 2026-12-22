@@ -174,7 +174,7 @@ function createRunLines(
     rows.push(...added)
 
     const line = (level: RunLogLine['level'], text: string): readonly RunLogLine[] => [
-      { at: event.ts, level, text: `${stream.conversationId}  ${text}` },
+      { at: event.ts, level, text: printable(`${stream.conversationId}  ${text}`) },
     ]
     const tool = (): string =>
       event.toolCallId === undefined ? 'a tool' : (tools.get(event.toolCallId) ?? event.toolCallId)
@@ -363,11 +363,17 @@ function textOf(part: ContentPart): string {
 }
 
 /**
- * One line of printable text. A message can come from a provider or a tool, so
- * control characters go, or it could move the cursor or repaint the terminal.
+ * The text with no control characters. A model picks a tool's name and a
+ * provider words an error, and either could otherwise move the cursor or
+ * repaint the terminal.
  */
-function oneLine(text: string): string {
+function printable(text: string): string {
   // oxlint-disable-next-line no-control-regex
-  const clean = text.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim()
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
+}
+
+/** A message on one line, with its runs of spaces closed up and its length capped. */
+function oneLine(text: string): string {
+  const clean = printable(text).replace(/\s+/g, ' ').trim()
   return clean.length > MAX_MESSAGE ? `${clean.slice(0, MAX_MESSAGE)}…` : clean
 }
