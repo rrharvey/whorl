@@ -1,5 +1,6 @@
 /**
- * The browser page: one conversation, rebuilt from the server's event stream.
+ * The browser page: one conversation, rebuilt from the server's event stream,
+ * and a list of the signed-in user's earlier ones.
  *
  * The conversation id lives in the address after `#`, so a reload or a second
  * tab shows the same conversation. The signed-in user is a demo name kept in
@@ -7,7 +8,12 @@
  * REPLACE that with your app's real sign-in.
  */
 
-import { createConversationClient, type ClientState } from '@rharvey/whorl/browser'
+import {
+  createConversationClient,
+  listConversations,
+  type ClientState,
+  type ConversationListItem,
+} from '@rharvey/whorl/browser'
 
 function demoUserName(): string {
   const saved = localStorage.getItem('demo-user')
@@ -24,16 +30,19 @@ function conversationIdFromAddress(): string {
   return id
 }
 
-const client = createConversationClient({
+const host = {
   baseUrl: `${location.origin}/whorl`,
-  conversationId: conversationIdFromAddress(),
   headers: () => ({ authorization: `Bearer ${demoUserName()}` }),
-})
+}
+const conversationId = conversationIdFromAddress()
+const client = createConversationClient({ ...host, conversationId })
 
 const messages = document.querySelector('#messages')
 const status = document.querySelector('#status')
 const streaming = document.querySelector('#streaming')
 const form = document.querySelector('form')
+const earlier = document.querySelector('#earlier')
+const more = document.querySelector<HTMLButtonElement>('#more')
 
 /** The text a message shows: its visible inline parts. Redacted parts stay hidden. */
 function textOf(message: ClientState['messages'][number]): string {
@@ -43,7 +52,12 @@ function textOf(message: ClientState['messages'][number]): string {
 }
 
 function render(state: ClientState): void {
-  if (status !== null) status.textContent = state.connectionStatus
+  if (status !== null) {
+    status.textContent =
+      state.accessDenied === undefined
+        ? state.connectionStatus
+        : 'This conversation belongs to someone else.'
+  }
   if (streaming !== null) streaming.textContent = state.streamingText ?? ''
   if (messages === null) return
   messages.replaceChildren(
@@ -59,8 +73,59 @@ function render(state: ClientState): void {
   )
 }
 
-client.subscribe(render)
+/** The list so far, by id, so a conversation that moved between two pages shows once. */
+const listed = new Map<string, ConversationListItem>()
+let nextCursor: string | undefined
+
+/** Shows the first page of the list, or adds the next one below it. */
+async function showConversations(which: 'first' | 'next'): Promise<void> {
+  const cursor = which === 'next' ? nextCursor : undefined
+  const page = await listConversations({ ...host, ...(cursor === undefined ? {} : { cursor }) })
+  if (which === 'first') listed.clear()
+  for (const row of page.conversations) listed.set(row.conversationId, row)
+  nextCursor = page.nextCursor
+  if (more !== null) more.hidden = nextCursor === undefined
+  earlier?.replaceChildren(
+    ...[...listed.values()].map((row) => {
+      const item = document.createElement('li')
+      const link = document.createElement('a')
+      link.href = `#${encodeURIComponent(row.conversationId)}`
+      link.textContent = row.preview ?? 'No text'
+      if (row.conversationId === conversationId) link.setAttribute('aria-current', 'page')
+      const when = document.createElement('time')
+      when.dateTime = new Date(row.lastActivity).toISOString()
+      when.textContent = new Date(row.lastActivity).toLocaleString()
+      item.append(link, ' ', when)
+      return item
+    }),
+  )
+}
+
+function refresh(which: 'first' | 'next'): void {
+  showConversations(which).catch((error: unknown) => {
+    console.error('could not list conversations', error)
+  })
+}
+
+// A finished run changes the list: a new conversation joins it, or this one
+// moves to the top.
+let finishedRun: string | undefined
+client.subscribe((state) => {
+  render(state)
+  const run = state.activeRun
+  if (run?.finished !== true || run.runId === finishedRun) return
+  finishedRun = run.runId
+  refresh('first')
+})
 render(client.getState())
+refresh('first')
+
+more?.addEventListener('click', () => refresh('next'))
+document.querySelector('#new')?.addEventListener('click', () => {
+  location.hash = `conv_${crypto.randomUUID()}`
+})
+// The client is for one conversation, so opening another starts the page over.
+addEventListener('hashchange', () => location.reload())
 
 form?.addEventListener('submit', (event) => {
   event.preventDefault()

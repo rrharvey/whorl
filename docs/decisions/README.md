@@ -103,3 +103,4 @@ below. Link the record from the page that describes the behavior.
 | [0067](./0067-images-and-files-reach-the-model-as-bytes-from-the-log.md)         | Images and files reach the model as bytes from the log                           |
 | [0068](./0068-a-turn-a-model-call-and-a-tool-call-can-each-have-a-time-limit.md) | A turn, a model call and a tool call can each have a time limit                  |
 | [0069](./0069-providers-are-checked-against-recorded-exchanges.md)               | Providers are checked against recorded HTTP exchanges                            |
+| [0072](./0072-the-host-decides-who-may-use-a-conversation.md)                    | The host decides who may use a conversation, through one check                   |

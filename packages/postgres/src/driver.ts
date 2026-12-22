@@ -42,6 +42,8 @@ import {
   type LogRecord,
   type OpenOptions,
   type OpenedStream,
+  type RecentConversation,
+  type RecentConversationsQuery,
   type StorageDriver,
   type StreamId,
   type VerifiedTail,
@@ -326,6 +328,35 @@ export class PostgresDriver implements StorageDriver {
       [query.tenantId, query.principal ?? null, limit, query.after ?? null],
     )
     return result.rows.map((row) => conversationId(row.conversation))
+  }
+
+  async listRecentConversations(
+    query: RecentConversationsQuery,
+  ): Promise<readonly RecentConversation[]> {
+    this.#assertOpen()
+    const limit = query.limit ?? 100
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new RangeError(`limit must be a positive integer, got ${limit}`)
+    }
+    // The cursor sits in HAVING, because a conversation's activity is the
+    // newest tick across all its streams. In WHERE it would drop a busy
+    // conversation's newest streams and list it by an older one. A tick is
+    // given to one stream only, so the order has no ties.
+    const result = await this.pool.query<{ conversation: string; activity: string }>(
+      `SELECT conversation, MAX(updated) AS activity
+       FROM ${this.#s}.streams
+       WHERE tenant = $1 AND NOT destroyed
+       GROUP BY conversation
+       HAVING ($2::text IS NULL OR COALESCE(bool_or(principal = $2), false))
+         AND ($4::bigint IS NULL OR MAX(updated) < $4)
+       ORDER BY activity DESC
+       LIMIT $3`,
+      [query.tenantId, query.principal ?? null, limit, query.before ?? null],
+    )
+    return result.rows.map((row) => ({
+      conversationId: conversationId(row.conversation),
+      activity: asInteger(row.activity),
+    }))
   }
 
   async listTenants(): Promise<readonly TenantId[]> {

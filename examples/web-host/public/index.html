@@ -33,6 +33,16 @@
         color: #5f6368;
         font-size: 0.875rem;
       }
+      #earlier {
+        padding-left: 1.25rem;
+      }
+      #earlier time {
+        color: #5f6368;
+        font-size: 0.875rem;
+      }
+      #earlier [aria-current] {
+        font-weight: 600;
+      }
       form {
         display: flex;
         gap: 0.5rem;
@@ -53,6 +63,10 @@
       <input name="text" autocomplete="off" placeholder="Something to remember" required />
       <button>Send</button>
     </form>
+    <h2>Your conversations</h2>
+    <button id="new" type="button">New conversation</button>
+    <ul id="earlier"></ul>
+    <button id="more" type="button" hidden>Show more</button>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

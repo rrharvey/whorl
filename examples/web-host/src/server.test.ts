@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createConversationClient, type ClientState } from '@rharvey/whorl/browser'
+import {
+  AccessDeniedError,
+  createConversationClient,
+  listConversations,
+  type ClientState,
+} from '@rharvey/whorl/browser'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { scripted } from './agent.js'
 import { placeholderIdentity } from './identity.js'
@@ -62,6 +67,35 @@ describe('the web host example', () => {
       expect(state.messages.map((message) => message.role)).toContain('user')
     } finally {
       client.close()
+    }
+  })
+
+  it('lists a conversation for the person who started it, and keeps others out', async () => {
+    const as = (name: string) => ({
+      baseUrl: `${server.url}/whorl`,
+      headers: { authorization: `Bearer ${name}` },
+    })
+    const ada = createConversationClient({ ...as('ada'), conversationId: 'conv_test' })
+    try {
+      await until(ada, (state) => state.connectionStatus === 'live')
+      await ada.sendMessage('buy oat milk')
+      await until(ada, (state) => state.activeRun?.finished === true)
+    } finally {
+      ada.close()
+    }
+
+    expect((await listConversations(as('ada'))).conversations).toMatchObject([
+      { conversationId: 'conv_test', preview: 'buy oat milk' },
+    ])
+    expect((await listConversations(as('sam'))).conversations).toStrictEqual([])
+
+    const sam = createConversationClient({ ...as('sam'), conversationId: 'conv_test' })
+    try {
+      const state = await until(sam, (each) => each.accessDenied !== undefined)
+      expect(state.messages).toStrictEqual([])
+      await expect(sam.sendMessage('hello')).rejects.toBeInstanceOf(AccessDeniedError)
+    } finally {
+      sam.close()
     }
   })
 

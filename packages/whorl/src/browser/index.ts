@@ -23,11 +23,22 @@ export { currentPath, pathTo, type BranchPoint, type ConversationTree } from './
 
 export { type ToolCallProgress, type ToolCallStatus } from './reconcile.js'
 
-export { type FileUpload, type RequestHeaders } from './transport.js'
+export {
+  listConversations,
+  type FileUpload,
+  type ListConversationsOptions,
+  type RequestHeaders,
+} from './transport.js'
 
-export type { MessageFile, UploadedFile } from '../client/index.js'
+export type {
+  ConversationListItem,
+  ConversationListPage,
+  MessageFile,
+  UploadedFile,
+} from '../client/index.js'
 
 export {
+  AccessDeniedError,
   ConversationDeletedError,
   NoSuchRunError,
   OtherAgentError,

@@ -235,6 +235,8 @@ Stable. Imported from `@rharvey/whorl/log`. The [reference page](../../docs/refe
 - type `ReaderRegister`: Which readers destruction waits for.
 - interface `ReaderRegistration`: A reader a deletion waits for, by the name it saves its position under.
 - type `ReaderState`: Whether a reader's position holds up destruction.
+- interface `RecentConversation`: One conversation in a recency listing, and its place in the order.
+- interface `RecentConversationsQuery`: Which page of the most recently active conversations to list.
 - class `StaleEpochError`: Thrown when a write arrives under a superseded epoch.
 - interface `StorageDriver`: Where the log lives.
 - class `StreamDestroyedError`: Thrown by StorageDriver.open for a stream whose conversation was destroyed.
@@ -309,6 +311,9 @@ Stable. Imported from `@rharvey/whorl/conversation`. The [reference page](../../
 - class `ConversationDeletedError`: Thrown by ConversationWriter.recordEvent when the conversation has been deleted.
 - interface `ConversationDeletionMarkedPayload`: A conversation was deleted.
 - interface `ConversationEraser`: Removes one store's rows for a conversation, such as a host recorder's.
+- interface `ConversationSummary`: One conversation in a history list.
+- interface `ConversationSummaryPage`: One page of a history list.
+- interface `ConversationSummaryQuery`: Which conversations to summarize, and which page of them.
 - interface `ConversationTree`: The conversation as the log records it: every message node, how they connect, the head, and whether it is archived or marked deleted.
 - class `ConversationWriter`: The one writer for a conversation's own stream.
 - interface `ConversationWriterOptions`: Settings for a ConversationWriter.
@@ -321,6 +326,7 @@ Stable. Imported from `@rharvey/whorl/conversation`. The [reference page](../../
 - type `ErasedRows`: What one eraser did: how many rows it removed, or why it failed.
 - function `findMarkedConversations(query: MarkedConversationQuery): Promise<readonly MarkedConversation[]>`: Every conversation in a tenant that is marked deleted and still stored, longest wait first.
 - function `listAgentConversations(driver: StorageDriver, query: AgentConversationQuery): Promise<readonly ConversationId[]>`: A tenant's conversations that belong to one agent, in the order the driver lists them.
+- function `listConversationSummaries(driver: StorageDriver, query: ConversationSummaryQuery): Promise<ConversationSummaryPage>`: A page of a tenant's conversations, most recently active first, each with a preview and its dates.
 - interface `MarkDeletedCommand`: Deletes the conversation.
 - type `MarkDeletedResult`: What MarkDeletedCommand answers with.
 - interface `MarkedConversation`: A conversation that was marked deleted and whose bytes are still here.
@@ -659,6 +665,8 @@ Stable. Imported from `@rharvey/whorl/client`. The [reference page](../../docs/r
 - interface `ClientToolCallFailedPayload`: Why a tool call failed, as a client sees it.
 - interface `ClientToolCallRequestedPayload`: What a client receives in `tool.call.requested`.
 - interface `ClientToolCallStartedPayload`: What a client receives in `tool.call.started`.
+- interface `ConversationListItem`: One conversation in the list `GET /conversations` answers with.
+- interface `ConversationListPage`: One page of the conversation list, most recently active first.
 - interface `MessageFile`: One entry of a message's `files`: the uri the upload answered with, the media type, and the name.
 - interface `RedactedContent`: Metadata only.
 - function `toClientEvent(event: WhorlEvent, options: ClientProjectionOptions): ClientEvent | undefined`: Turns one raw event into what the client-stream sink may forward, or `undefined` when the event is not client surface at all.
@@ -950,6 +958,9 @@ Stable. Imported from `@rharvey/whorl/sqlite-stores`. The [reference page](../..
 
 Stable. Imported from `@rharvey/whorl/http`. The [reference page](../../docs/reference/api/@rharvey/whorl/http.md) has the full comments.
 
+- type `ConversationAccessCheck`: Decides whether a caller may use a conversation.
+- interface `ConversationAccessRequest`: One access question: may this caller do this to this conversation?
+- type `ConversationAction`: What a request would do to a conversation.
 - function `createHttpHost(options: HttpHostOptions): HttpHost`: Builds an HTTP host that serves one or more agents over the client protocol.
 - const `DEFAULT_UPLOAD_MEDIA_TYPES: readonly string[]`: The media types a host takes when `uploads.mediaTypes` is unset: the four image types every provider reads, PDF, and plain text, Markdown, CSV and JSON.
 - interface `DeltaBus`: Fan-out for transient client events, as an interface so a host can swap in one that crosses processes (Redis, NATS).
@@ -966,6 +977,7 @@ Stable. Imported from `@rharvey/whorl/http`. The [reference page](../../docs/ref
 - class `RunBus`: A delta bus that hands a run's streamed deltas to every listener in this process.
 - type `RunBusListener`: Receives each streamed client event published under a key.
 - interface `SingleAgentHostOptions`: A host that serves one agent, given inline.
+- const `startedByCaller: ConversationAccessCheck`: A `canAccess` check that keeps each conversation to the person who started it.
 - interface `UploadOptions`: Which files a host takes from a client.
 
 ## @rharvey/whorl/mcp
@@ -988,6 +1000,7 @@ Stable. Imported from `@rharvey/whorl/mcp`. The [reference page](../../docs/refe
 
 Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/reference/api/@rharvey/whorl/browser.md) has the full comments.
 
+- class `AccessDeniedError`: Any route — `403 {error: 'access-denied'}`.
 - interface `ActiveRun`: The run currently answering in a conversation, as the browser client sees it.
 - interface `BranchPoint`: Where a branch started, and why: an edit, regenerate, retry or fork.
 - interface `CancelResult`: Whether a cancel request reached a running run.
@@ -995,10 +1008,14 @@ Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/
 - interface `ConversationClient`: A browser-side handle on one conversation.
 - interface `ConversationClientOptions`: Settings for createConversationClient.
 - class `ConversationDeletedError`: `POST /conversations/:id/messages` — `410 {error: 'deleted'}`.
+- re-export `ConversationListItem`
+- re-export `ConversationListPage`
 - interface `ConversationTree`: The conversation as the client sees it: every message node, how they connect, and the current head.
 - function `createConversationClient(options: ConversationClientOptions): ConversationClient`: Connects to one conversation on a Whorl HTTP host and returns a client that keeps its state current.
 - function `currentPath(tree: ConversationTree): readonly ClientMessageNode[]`: The path down to the head — the primary view most consumers want.
 - interface `FileUpload`: A file to upload: its bytes, its media type, and the name it goes by.
+- function `listConversations(options: ListConversationsOptions): Promise<ConversationListPage>`: Asks the host for a page of the signed-in user's conversations, most recently active first.
+- interface `ListConversationsOptions`: Settings for listConversations: where the host is, and which page to ask for.
 - re-export `MessageFile`
 - class `NoSuchRunError`: `GET /runs/:id` — `404 {error: 'no-such-run'}`.
 - class `OtherAgentError`: `409 {error: 'other-agent', agent}`: the conversation belongs to an agent other than the one this message named, or one this host does not serve.

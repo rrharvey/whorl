@@ -98,3 +98,42 @@ export interface MessageFile {
   readonly mediaType: string
   readonly name?: string
 }
+
+/**
+ * The `error` code in the body of a 403 from the host's `canAccess` check.
+ *
+ * @internal
+ */
+export const ACCESS_DENIED = 'access-denied'
+
+/**
+ * One conversation in the list `GET /conversations` answers with.
+ *
+ * @stable
+ */
+export interface ConversationListItem {
+  readonly conversationId: string
+  /** The start of the first user message, on one line. Absent when it has no text. */
+  readonly preview?: string
+  /** When the conversation started, in milliseconds since the epoch. */
+  readonly startedAt: number
+  /** When it last changed, in milliseconds since the epoch. */
+  readonly lastActivity: number
+  readonly archived: boolean
+  /** The agent the conversation belongs to, on a host whose agents have names. */
+  readonly agent?: string
+}
+
+/**
+ * One page of the conversation list, most recently active first.
+ *
+ * @stable
+ */
+export interface ConversationListPage {
+  readonly conversations: readonly ConversationListItem[]
+  /**
+   * Send it back as `cursor` for the next page. Absent on the last page. A
+   * page can be short, or empty, and still have one.
+   */
+  readonly nextCursor?: string
+}

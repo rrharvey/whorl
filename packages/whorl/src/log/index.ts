@@ -25,6 +25,8 @@ export type {
   LogRecord,
   OpenOptions,
   OpenedStream,
+  RecentConversation,
+  RecentConversationsQuery,
   StorageDriver,
   VerifiedTail,
 } from './driver.js'

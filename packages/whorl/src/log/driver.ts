@@ -218,6 +218,39 @@ export interface ConversationQuery {
 }
 
 /**
+ * Which page of the most recently active conversations to list.
+ *
+ * @stable
+ */
+export interface RecentConversationsQuery {
+  readonly tenantId: TenantId
+  /** Match only conversations this principal opened a stream on, as in {@link ConversationQuery}. */
+  readonly principal?: PrincipalId
+  /** Defaults to 100. */
+  readonly limit?: number
+  /**
+   * List only conversations whose `activity` is below this number: the last
+   * row's `activity` from the page before. Omit for the first page.
+   */
+  readonly before?: number
+}
+
+/**
+ * One conversation in a recency listing, and its place in the order.
+ *
+ * @stable
+ */
+export interface RecentConversation {
+  readonly conversationId: ConversationId
+  /**
+   * The store's counter at the last write to any of the conversation's
+   * streams. A higher number is more recent, and no two conversations in a
+   * tenant share one. It is not a time.
+   */
+  readonly activity: number
+}
+
+/**
  * Where the log lives. A host picks a driver, such as SQLite or Postgres, and
  * every part of Whorl reads and writes the log through it.
  *
@@ -303,6 +336,23 @@ export interface StorageDriver {
    * loops until it gets one.
    */
   listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
+
+  /**
+   * Optional. A page of the conversations in a tenant, most recently active
+   * first, each with its `activity`, so a caller can ask for the page after.
+   * `principal` matches the way {@link StorageDriver.listConversations} does.
+   *
+   * No row repeats across pages for a store nobody is writing to. A
+   * conversation that is written to between two pages gets a new, higher
+   * `activity` and moves to the front. If it had not been listed yet, the
+   * later pages do not hold it, and a fresh first page does. That suits a
+   * person scrolling a history list. A program that must see every
+   * conversation walks `listConversations` with `order: 'id'` instead.
+   *
+   * A page shorter than `limit` means there is no more. Every driver Whorl
+   * ships has this method. One without it cannot serve a history list.
+   */
+  listRecentConversations?(query: RecentConversationsQuery): Promise<readonly RecentConversation[]>
 
   /**
    * Every tenant the driver holds a stream for, ordered by id.

@@ -3,7 +3,7 @@
 <!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts examples/web-host/** -->
 
 Three entries put whorl in front of real users. `whorl/http` is the runtime server: it
-turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into eight HTTP routes, streams [events](./glossary.md#event)
+turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into HTTP routes, streams [events](./glossary.md#event)
 to connected clients, and redacts everything on the way out through `whorl/client`, so
 the browser only ever sees what the least-trusted consumer may see. `whorl/browser` is
 the matching client library: it connects to that server, rebuilds the conversation tree
@@ -27,10 +27,14 @@ to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
 
+**Users who share a tenant can open each other's conversations unless you set `canAccess`.**
+Read [`access-control.md`](./access-control.md) before you serve real users.
+
 ## The routes
 
 | Route                              | What it does                                                                                                                 |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET /conversations`               | Lists the caller's conversations, most recent first ([`access-control.md`](./access-control.md#the-history-list))            |
 | `POST /conversations/:id/messages` | Appends a user message at `expectedHeadNodeId` and starts a turn. Answers when the message write is durable; the run streams |
 | `POST /conversations/:id/branches` | Creates a branch: edit, regenerate, retry, or fork                                                                           |
 | `POST /conversations/:id/path`     | Moves the head without appending: a rewind or a branch switch                                                                |
@@ -123,6 +127,17 @@ and checks nothing. It is for a laptop, behind localhost, and its name says so.
 one local developer, so it needed no resolver.
 
 The host answers browser preflight requests and unknown paths before the resolver runs.
+
+### Users inside one tenant
+
+The tenant is the only wall the host builds by itself. With no `canAccess` option, every user
+of a tenant can read, write and delete every conversation in it, given its id. Leave it that
+way only when each tenant is one person, or a group that shares everything.
+
+Otherwise pass `canAccess`, a function the host asks about every request for a conversation.
+`canAccess: startedByCaller` keeps each conversation to the person who started it.
+[`access-control.md`](./access-control.md) shows each setup, what the function is told, and
+what to check before you go live.
 
 ## Which pages can call the host
 
@@ -272,7 +287,12 @@ effect. The client sets `Whorl-Protocol` on every request itself. A refused stre
 reaches `onError` as a `WhorlHttpError` with the status, and the client retries it like a
 dropped connection. A 406 is the exception, because no retry can fix it. The client stops
 reconnecting, sets `connectionStatus` to `closed`, and puts an `UnsupportedProtocolError`
-in the state's `unsupportedProtocol` field.
+in the state's `unsupportedProtocol` field. A 403 from `canAccess` stops it the same way, with
+an `AccessDeniedError` in `accessDenied`.
+
+`listConversations({baseUrl, headers})` fetches a page of the signed-in user's conversations for
+a history list. Each row has a `preview` and dates. Pass a page's `nextCursor` back as
+`cursor` for the next one, until a page has none.
 
 It keeps three layers of state:
 
@@ -302,5 +322,4 @@ way, with a browser page.
 
 ## Open issues
 
-- Per-conversation access in a tenant ([#38](https://github.com/rrharvey/whorl/issues/38))
 - Resolver input beyond headers ([#39](https://github.com/rrharvey/whorl/issues/39))
