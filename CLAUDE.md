@@ -34,7 +34,8 @@ Node 24+, pnpm 12 (`packageManager` is pinned). The dev container has both.
 
 The "Pull request checks" workflow (`.github/workflows/pull-request-checks.yml`) runs
 `pnpm check` and `pnpm test:postgres` on every PR. A docs-only PR (every file under
-`docs/` or ending in `.md`) runs only `pnpm lint`. The Postgres job runs only when code
+`docs/`, ending in `.md`, or a docs or manifest script: `scripts/*.mjs`,
+`tools/api-docs/*.mjs`) runs only `pnpm lint` and the type-aware lint of those scripts. The Postgres job runs only when code
 under `packages/` or `examples/`, the dependencies, the TypeScript or vitest config, or the
 workflow changed. A merge to `main` starts no second run. The Postgres job uses a service container and sets
 `WHORL_POSTGRES_URL`, so the script starts no container of its own.

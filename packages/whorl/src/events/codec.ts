@@ -48,8 +48,10 @@ export function decodeEvent(bytes: Uint8Array): ParseResult<WhorlEvent> {
   let parsed: unknown
   try {
     parsed = JSON.parse(decoder.decode(bytes))
-  } catch (error) {
-    return { ok: false, issues: [`record is not JSON: ${String(error)}`] }
+  } catch {
+    // The parser's own message quotes the text it was given, and issues reach
+    // diagnostics, which never sends content. So the issue says only this much.
+    return { ok: false, issues: ['record is not JSON'] }
   }
   return parseEnvelope(parsed)
 }

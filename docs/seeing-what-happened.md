@@ -126,7 +126,8 @@ over is one.
 Three rules keep it safe to turn on. It never slows a run, because nothing waits on it.
 It keeps nothing, so it never holds up a deletion. It never sends content, only each
 part's type, size, hash and tags, because the destination is often another company's
-service. [Diagnostics](./diagnostics.md) covers setup and sampling.
+service. A failure goes out as its code, and its message only when you ask, because a
+message can quote a reply. [Diagnostics](./diagnostics.md) covers setup and sampling.
 
 ## OpenTelemetry
 
