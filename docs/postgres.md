@@ -181,14 +181,16 @@ The Postgres tests run only when `WHORL_POSTGRES_URL` names a server, so `pnpm c
 passes on a machine with no Postgres.
 
 `pnpm test:postgres` starts a throwaway `postgres:18-alpine` container on
-`127.0.0.1:54329`, builds the workspace, runs every Postgres test against it, and
+`127.0.0.1:54329`, builds the packages the tests import, runs every Postgres test against it, and
 removes the container. `WHORL_POSTGRES_PORT` and `WHORL_POSTGRES_IMAGE` change the port
 and image. With `WHORL_POSTGRES_URL` already set, it starts no container and uses that
 server.
 
-On every pull request that changes more than docs, `.github/workflows/pull-request-checks.yml`
-runs `pnpm check` in one job and `pnpm test:postgres` in another, against a Postgres
-service container.
+`.github/workflows/pull-request-checks.yml` runs `pnpm test:postgres` against a Postgres
+service container on a pull request that changes `packages/postgres`, a workspace package it
+depends on, a file at the repository root, any `package.json` or `tsconfig.json`, or the
+workflow. The job deletes every other file
+first, so a test that comes to need one fails there until the workflow lists it.
 
 Each test gets a fresh schema and drops it when it finishes. The test files:
 

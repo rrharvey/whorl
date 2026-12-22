@@ -18,8 +18,10 @@
 set -euo pipefail
 
 run_tests() {
-  # The crash tests run a child process that imports built packages.
-  pnpm build
+  # The crash tests run a child process that imports built packages. Building
+  # only these two and what they reference keeps the run independent of the
+  # other packages.
+  pnpm exec tsc --build packages/postgres packages/testing
   pnpm vitest run --project node packages/postgres "$@"
 }
 

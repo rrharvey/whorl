@@ -1,22 +1,22 @@
 # Runs on every pull request. A merge to main starts no second run, because the
 # pull request already ran the same commands on the same changes.
 #
-# `changes` lists the pull request's files. When every one is under docs/, ends
-# in .md, or is a script that writes and checks the docs or the package
-# manifests, the pull request is docs-only. The build and the tests load none of
-# those files, so `check` runs only `pnpm lint`, which checks the docs' links,
-# names, ts examples and API pages by running those same scripts. It also runs
-# the type-aware lint rules on the scripts, which `pnpm lint` leaves out.
-# `postgres` is skipped. A skipped job reports success, so a required check
-# still passes.
+# Lint runs on every pull request. The build, the unit tests and the Postgres
+# tests each run only when a file they can read changed. UNIT_TEST_FILES and
+# POSTGRES_TEST_FILES below name those files, and a file that matches neither,
+# such as one in a new top-level folder, starts no tests.
 #
-# `changes` also decides whether the Postgres tests can be affected. They run
-# only when a file they load changed: code under packages/ or examples/, the
-# dependencies, the TypeScript or vitest config, their script, or this
-# workflow. A change to scripts/ that only lint uses skips them.
+# Those two lists cannot leave out a file the tests need. Before a job builds or
+# tests, it deletes every file its list does not match. A test that reads an
+# unlisted file fails there, in the pull request that adds the read, until the
+# list names the file.
 #
-# `check` runs `pnpm check`, the same command a developer runs before calling
-# work done. The Postgres tests skip there, because WHORL_POSTGRES_URL is unset.
+# `changes` compares the pull request's files with the lists. A skipped job
+# reports success, so a required check still passes.
+#
+# `check` runs the same commands as `pnpm check`, which a developer runs before
+# calling work done. The Postgres tests skip there, because WHORL_POSTGRES_URL
+# is unset. When no build or test is needed, it runs lint alone.
 #
 # `postgres` runs `pnpm test:postgres` against a Postgres service container.
 # The job sets WHORL_POSTGRES_URL, so scripts/test-postgres.sh starts no Docker
@@ -31,6 +31,19 @@ on:
 permissions:
   contents: read
 
+# Extended regular expressions, matched against paths from the repository root.
+# Every file at the root counts, because tools look for their config there by
+# name and carry on without it when it is missing, so deleting one would not
+# reliably make a test fail. A Markdown file never counts, even in a package.
+env:
+  #
+  # Both lists hold every workspace package.json and tsconfig, because pnpm
+  # reads all the manifests and vitest follows the root tsconfig's references.
+  UNIT_TEST_FILES: '^(packages|examples)/|^tools/[^/]+/(package|tsconfig)\.json$|^[^/]+$|^\.github/workflows/pull-request-checks\.yml$'
+  # packages/postgres, the workspace packages it depends on, and the config the
+  # root vitest.config.ts names, which vitest opens on every run.
+  POSTGRES_TEST_FILES: '^packages/(postgres|testing|whorl)/|^packages/devtools/ui/vitest\.config\.ts$|^(packages|examples|tools)/[^/]+/(package|tsconfig)\.json$|^[^/]+$|^scripts/test-postgres\.sh$|^\.github/workflows/pull-request-checks\.yml$'
+
 # A new push to a pull request cancels the run still going for the old one.
 concurrency:
   group: pull-request-checks-${{ github.event.pull_request.number }}
@@ -44,32 +57,30 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      docs-only: ${{ steps.files.outputs.docs-only }}
+      unit: ${{ steps.files.outputs.unit }}
       postgres: ${{ steps.files.outputs.postgres }}
     steps:
       # A renamed file counts by both its old and new path, so moving code
-      # into docs/ is not docs-only. The files API stops at 3,000 files, so a
-      # larger pull request always gets the full run.
+      # out of packages/ still runs the tests. The files API stops at 3,000
+      # files, so a larger pull request always gets the full run.
       - id: files
         run: |
           if [ "$CHANGED_FILES" -gt 3000 ]; then
-            echo "docs-only=false" >> "$GITHUB_OUTPUT"
+            echo "unit=true" >> "$GITHUB_OUTPUT"
             echo "postgres=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # Listing first, on its own, means a failed call fails the step
-          # instead of looking like an empty, docs-only list.
+          # instead of looking like a pull request that needs no tests.
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
             --jq '.[] | .filename, (.previous_filename // empty)')
           [ -n "$files" ]
-          docs_files='^docs/|\.md$|^scripts/[^/]+\.mjs$|^tools/api-docs/[^/]+\.mjs$'
-          others=$(grep -Ev "$docs_files" <<< "$files" || true)
-          if [ -z "$others" ]; then docs_only=true; else docs_only=false; fi
-          echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "Docs-only: $docs_only"
-          postgres_files='^(packages|examples)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig[^/]*\.json|vitest\.config\.ts|scripts/test-postgres\.sh|\.github/workflows/pull-request-checks\.yml)$'
-          if grep -Ev '\.md$' <<< "$others" | grep -Eq "$postgres_files"; then postgres=true; else postgres=false; fi
+          code=$(grep -v '\.md$' <<< "$files" || true)
+          if grep -Eq "$UNIT_TEST_FILES" <<< "$code"; then unit=true; else unit=false; fi
+          if grep -Eq "$POSTGRES_TEST_FILES" <<< "$code"; then postgres=true; else postgres=false; fi
+          echo "unit=$unit" >> "$GITHUB_OUTPUT"
           echo "postgres=$postgres" >> "$GITHUB_OUTPUT"
+          echo "Build and unit tests needed: $unit"
           echo "Postgres tests needed: $postgres"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,10 +103,17 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: needs.changes.outputs.docs-only != 'true'
-        run: pnpm check
-      - if: needs.changes.outputs.docs-only == 'true'
-        run: pnpm lint && pnpm exec oxlint --type-aware scripts tools
+      - run: pnpm lint
+      # The type-aware rules for scripts outside the packages. `pnpm lint`
+      # leaves these rules out, and the packages need a build first.
+      - run: pnpm lint:types --ignore-pattern 'packages/**' --ignore-pattern 'examples/**'
+      - if: needs.changes.outputs.unit == 'true'
+        name: Delete the files UNIT_TEST_FILES leaves out
+        run: |
+          git ls-files -z | grep -zEv "$UNIT_TEST_FILES" | xargs -0 rm -f
+          git ls-files -z '*.md' | xargs -0 rm -f
+      - if: needs.changes.outputs.unit == 'true'
+        run: pnpm build && pnpm typecheck && pnpm lint:types && pnpm test
 
   postgres:
     name: Postgres tests
@@ -130,4 +148,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Delete the files POSTGRES_TEST_FILES leaves out
+        run: |
+          git ls-files -z | grep -zEv "$POSTGRES_TEST_FILES" | xargs -0 rm -f
+          git ls-files -z '*.md' | xargs -0 rm -f
       - run: pnpm test:postgres
