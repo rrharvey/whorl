@@ -1,7 +1,23 @@
 {
   "name": "@rharvey/whorl-react",
   "version": "0.3.1",
-  "description": "React hooks for Whorl: a live conversation, and the list of past ones",
+  "description": "React hooks for an AI agent chat built with Whorl: streaming answers, tool approvals and past conversations",
+  "keywords": [
+    "agent-framework",
+    "ai-agent",
+    "ai-agents",
+    "ai-chat",
+    "chat",
+    "chatbot",
+    "human-in-the-loop",
+    "llm",
+    "react",
+    "react-hooks",
+    "streaming",
+    "typescript",
+    "whorl"
+  ],
+  "homepage": "https://whorl.rharv.com/",
   "license": "MIT",
   "repository": {
     "type": "git",

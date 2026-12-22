@@ -1,7 +1,21 @@
 {
   "name": "@rharvey/whorl-anthropic",
   "version": "0.3.1",
-  "description": "The Anthropic renderer and model adapter",
+  "description": "Claude models for AI agents built with Whorl, through the Anthropic SDK",
+  "keywords": [
+    "agent-framework",
+    "ai-agent",
+    "ai-agents",
+    "anthropic",
+    "claude",
+    "claude-api",
+    "llm",
+    "streaming",
+    "tool-calling",
+    "typescript",
+    "whorl"
+  ],
+  "homepage": "https://whorl.rharv.com/",
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -26,7 +26,7 @@ const BORROWED = {
   'devtools-dark.png': 'docs/images/devtools-dark.png',
   'whorl.svg': 'packages/devtools/ui/public/whorl.svg',
 }
-const OWN = ['index.html', 'style.css', 'copy.js', 'fonts', 'screens']
+const OWN = ['index.html', 'style.css', 'copy.js', 'fonts', 'screens', 'robots.txt', 'sitemap.xml']
 
 function build() {
   rmSync(DIST, { recursive: true, force: true })

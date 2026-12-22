@@ -39,6 +39,11 @@ const NODE_ENGINE = '>=24.0.0'
 const REGISTRY = 'https://registry.npmjs.org/'
 const ACCESS = 'public'
 const REPOSITORY = 'git+https://github.com/rrharvey/whorl.git'
+// Where npm's page for every package sends a reader.
+const HOMEPAGE = 'https://whorl.rharv.com/'
+// npm search matches a package on its keywords and description. These terms are
+// on every package, and each adds the ones for its own job.
+const SHARED_KEYWORDS = ['ai-agents', 'ai-agent', 'agent-framework', 'llm', 'typescript', 'whorl']
 const GUARD = 'node ../../scripts/packages.mjs guard-publish'
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
@@ -81,6 +86,16 @@ function check(tag) {
     }
     if (manifest.repository?.url !== REPOSITORY || manifest.repository?.directory !== dir) {
       problems.push(`${dir}: repository must be ${REPOSITORY} with directory ${dir}`)
+    }
+    if (manifest.homepage !== HOMEPAGE) {
+      problems.push(`${dir}: homepage must be ${HOMEPAGE}`)
+    }
+    if (typeof manifest.description !== 'string' || manifest.description === '') {
+      problems.push(`${dir}: add a description, which npm search shows and matches`)
+    }
+    const missing = SHARED_KEYWORDS.filter((word) => !manifest.keywords?.includes(word))
+    if (missing.length > 0) {
+      problems.push(`${dir}: keywords must include ${missing.join(', ')}`)
     }
     if (!Array.isArray(manifest.files) || !manifest.files.includes('dist')) {
       problems.push(`${dir}: files must list "dist", or the built code does not ship`)

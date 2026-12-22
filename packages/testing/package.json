@@ -1,7 +1,19 @@
 {
   "name": "@rharvey/whorl-testing",
   "version": "0.3.1",
-  "description": "Conformance kits that qualify a storage driver, a family of durable stores and a model provider, on vitest",
+  "description": "Test kits for writing a storage driver or model provider for the Whorl AI agent framework",
+  "keywords": [
+    "agent-framework",
+    "ai-agent",
+    "ai-agents",
+    "conformance",
+    "llm",
+    "testing",
+    "typescript",
+    "vitest",
+    "whorl"
+  ],
+  "homepage": "https://whorl.rharv.com/",
   "license": "MIT",
   "repository": {
     "type": "git",
