@@ -77,7 +77,7 @@ import {
   type ToolCallStartedPayload,
 } from '../run/index.js'
 import { DEFAULT_REVEAL_TAGS, projectContent, type ClientContent } from './content.js'
-import { projectMessageNode, type ClientMessageNode } from './message.js'
+import { projectArguments, projectMessageNode, type ClientMessageNode } from './message.js'
 
 /**
  * A redacted envelope. The full field list a client ever sees.
@@ -107,6 +107,14 @@ export interface ClientEvent {
 export interface ClientProjectionOptions {
   /** Defaults to {@link DEFAULT_REVEAL_TAGS}. */
   readonly revealTags?: ReadonlySet<ContentTag>
+  /**
+   * Whether the client sees the arguments of calls to the tool with this name.
+   * A yes shows the arguments of that tool's calls and nothing else tagged
+   * `tool-io`, so its results stay hidden. Content tagged `secret` has no
+   * bytes on the log and stays hidden either way. Left out, `revealTags` alone
+   * decides.
+   */
+  readonly showArguments?: (toolName: string) => boolean
 }
 
 function envelope(event: WhorlEvent, payload: unknown): ClientEvent {
@@ -231,6 +239,7 @@ export function toClientEvent(
   options: ClientProjectionOptions = {},
 ): ClientEvent | undefined {
   const revealTags = options.revealTags ?? DEFAULT_REVEAL_TAGS
+  const { showArguments } = options
 
   switch (event.type) {
     // ── Reused unchanged: no ContentPart inside, nothing internal to strip ──
@@ -307,7 +316,7 @@ export function toClientEvent(
       const payload = event.payload as ToolCallRequestedPayload
       const projected: ClientToolCallRequestedPayload = {
         name: payload.name,
-        arguments: projectContent(payload.arguments, revealTags),
+        arguments: projectArguments(payload, revealTags, showArguments),
         ...(payload.candidateIds === undefined ? {} : { candidateIds: payload.candidateIds }),
       }
       return envelope(event, projected)
@@ -359,7 +368,7 @@ export function toClientEvent(
     case MESSAGE_APPENDED: {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const node = event.payload as MessageNode
-      const projected: ClientMessageNode = projectMessageNode(node, revealTags)
+      const projected: ClientMessageNode = projectMessageNode(node, revealTags, showArguments)
       return envelope(event, projected)
     }
 

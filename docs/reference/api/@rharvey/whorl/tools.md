@@ -256,6 +256,27 @@ reason `rendererVersion` bumps: both move bytes the hash covers.
 
 `ToolDeclarationBase.schemaVersion`
 
+##### showArguments?
+
+```ts
+readonly showArguments?: boolean;
+```
+
+Whether a client, such as a browser, sees the arguments the model called
+this tool with. Left out, it does for a [clientSide](#clientside) tool and for a
+tool whose handler sets `needsApproval`, because a person has to read those
+arguments to answer. For every other tool the client learns the call's name
+and that its arguments were withheld.
+
+It is read each time an event goes out to a client and is never written to
+the log, so a change covers old conversations too.
+
+Not part of what the model sees, so it does not move `schemaVersion`.
+
+###### Inherited from
+
+`ToolDeclarationBase.showArguments`
+
 ##### strict?
 
 ```ts
@@ -634,6 +655,27 @@ reason `rendererVersion` bumps: both move bytes the hash covers.
 ###### Inherited from
 
 `ToolDeclarationBase.schemaVersion`
+
+##### showArguments?
+
+```ts
+readonly showArguments?: boolean;
+```
+
+Whether a client, such as a browser, sees the arguments the model called
+this tool with. Left out, it does for a [clientSide](#clientside) tool and for a
+tool whose handler sets `needsApproval`, because a person has to read those
+arguments to answer. For every other tool the client learns the call's name
+and that its arguments were withheld.
+
+It is read each time an event goes out to a client and is never written to
+the log, so a change covers old conversations too.
+
+Not part of what the model sees, so it does not move `schemaVersion`.
+
+###### Inherited from
+
+`ToolDeclarationBase.showArguments`
 
 ##### strict?
 

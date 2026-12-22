@@ -54,6 +54,8 @@ import type {
   DeletionReason,
   SecretHashKey,
 } from '../conversation/index.js'
+import { CONVERSATION_AGENT_BOUND } from '../conversation/events.js'
+import { decodeEvent } from '../events/codec.js'
 import {
   conversationStart,
   listConversationSummaries,
@@ -83,6 +85,7 @@ import {
   StreamHub,
   type ConversationScope,
   type LogNotifier,
+  type Projection,
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
@@ -94,7 +97,9 @@ import {
   runTurn,
   type AgentRunConfig,
   type ToolCallDecision,
+  type TurnResult,
 } from '../run/index.js'
+import { cancelPausedRun } from '../run/cancel.js'
 import { type ToolResult } from '../tools/index.js'
 import { NO_TOOLS } from '../tools/execute.js'
 import { projectContent } from '../client/content.js'
@@ -117,6 +122,7 @@ import {
   type ResolvedIdentity,
 } from './identity.js'
 import { toRequestListener } from './node.js'
+import { FollowedConversations } from './projections.js'
 import { RunBus, type DeltaBus } from './run-bus.js'
 import { formatSseFrame, SSE_HEADERS, type SseFrame } from './sse.js'
 import { tailStream } from './tail.js'
@@ -207,6 +213,17 @@ const RESPONSE_HEADERS = {
 } as const
 
 /**
+ * What a host reads its log through, handed to its `projections` so they read
+ * through the same hub and wake as soon as a run writes.
+ *
+ * @stable
+ */
+export interface HttpHostLog {
+  readonly driver: StorageDriver
+  readonly hub: StreamHub
+}
+
+/**
  * What every host takes, however many agents it serves.
  *
  * @stable
@@ -287,8 +304,27 @@ export interface HttpHostSharedOptions {
    * turns a quiet-but-alive conversation into a full fold per message, and the
    * right number depends on how many conversations a deployment holds against
    * how long they sit between turns.
+   *
+   * The host's {@link projections} let go of a conversation when its writer is
+   * closed, so unset also means they follow every conversation this process
+   * has ever written.
    */
   readonly idleWriterSweepMs?: number
+  /**
+   * Builds the projections this host runs, such as metrics and audit. It is
+   * called once, when the host is created, with the driver and the stream hub
+   * the host reads through, which are what each projection's own config needs.
+   *
+   * The host tells each one to follow a conversation when it opens a writer on
+   * it, and to let go once `idleWriterSweepMs` closes that writer. `close`
+   * stops them, after they have read what the runs still going at that moment
+   * wrote. So a host never calls `followConversation`, `unfollowConversation`
+   * or `stop` on them itself.
+   *
+   * A projection that fails costs no request. It reports the failure to the
+   * `onError` in its own config.
+   */
+  readonly projections?: (log: HttpHostLog) => readonly Projection[]
   /**
    * The largest request body, in bytes, a route will read. A larger body
    * answers 413 and the host stops reading it. Defaults to 1 MiB
@@ -654,7 +690,22 @@ function visibleRef(writer: ConversationWriter, uri: string): ContentPart | unde
 }
 
 async function readJsonBody(request: Request, limit: number): Promise<unknown> {
+  return parseJson(await readBodyText(request, limit))
+}
+
+/** The conversation a cancel names. A cancel may have no body at all, and then names none. */
+async function readCancelBody(
+  request: Request,
+  limit: number,
+): Promise<ConversationId | undefined> {
   const text = await readBodyText(request, limit)
+  if (text === '') return undefined
+  const fields = expectRecord(parseJson(text))
+  if (fields['conversationId'] === undefined) return undefined
+  return conversationId(requireString(fields, 'conversationId'))
+}
+
+function parseJson(text: string): unknown {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -763,6 +814,11 @@ function conversationKey(scope: ConversationScope): string {
 interface LiveRun {
   readonly controller: AbortController
   readonly conversationId: ConversationId
+  /**
+   * Who asked to stop it, once somebody has. The abort alone cannot say,
+   * because a host that shuts down aborts its runs too.
+   */
+  cancelledBy?: CommandContext
 }
 
 /**
@@ -795,13 +851,18 @@ function requireGroup(match: RegExpExecArray, index: number): string {
  * writer would go after one interval instead of two. Nothing unsafe happens
  * either way, since both still skip a leased writer.
  */
-function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () => void } {
+function startIdleSweep(
+  pool: ConversationPool,
+  followed: FollowedConversations,
+  intervalMs: number,
+): { stop: () => void } {
   let sweeping = false
   const timer = setInterval(() => {
     if (sweeping) return
     sweeping = true
     void pool
       .closeIdle()
+      .then(() => followed.releaseIdle((scope) => pool.has(scope)))
       .catch((error: unknown) => {
         // `closeIdle` swallows each writer's own close failure, so reaching
         // here means the sweep itself broke. Nowhere to report it but the log.
@@ -1023,6 +1084,21 @@ function chooseAgent(
   return { ok: true, name: served.defaultAgent, agent }
 }
 
+/**
+ * Whether a client sees the arguments of an agent's calls to one tool. The
+ * tool's own `showArguments` wins. Left out, a tool a person has to answer
+ * shows them: one the client runs, or one that needs approval. A name the
+ * agent has no tool for, such as one it had last year, shows nothing.
+ */
+function showsArguments(agent: HttpHostAgent | undefined, name: string): boolean {
+  const handler = agent?.tools?.get(name)
+  const declaration =
+    agent?.assembly.tools?.find((tool) => tool.name === name) ?? handler?.declaration
+  if (declaration === undefined) return false
+  const asks = handler?.needsApproval !== undefined && handler.needsApproval !== false
+  return declaration.showArguments ?? (declaration.clientSide === true || asks)
+}
+
 /** The optional `agent` field of a message body. */
 function readAgent(fields: Record<string, unknown>): string | undefined {
   const value = fields['agent']
@@ -1082,21 +1158,26 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     notifier,
   })
   const bus = options.bus ?? new RunBus()
+  const followed = new FollowedConversations(
+    options.driver,
+    options.projections?.({ driver: options.driver, hub }) ?? [],
+  )
 
   // Unset means no timer at all, which is the behavior every host had before
   // this option existed: a writer, once opened, stays open until shutdown.
   const idleSweep =
     options.idleWriterSweepMs === undefined
       ? undefined
-      : startIdleSweep(pool, options.idleWriterSweepMs)
+      : startIdleSweep(pool, followed, options.idleWriterSweepMs)
 
   // Keyed by `liveRunKey`, so one tenant's run is invisible to another's
   // cancel, tool-result and run-state requests. Each names its conversation,
   // because a cancel names only the run and the access check needs both.
   const liveRuns = new Map<string, LiveRun>()
   // Every run promise still in flight, so `close()` can wait for them to
-  // finish writing before closing the writers underneath them.
-  const runsInFlight = new Set<Promise<unknown>>()
+  // finish writing before closing the writers underneath them, and the
+  // conversation each one writes, so the projections can read it to the end.
+  const runsInFlight = new Map<Promise<unknown>, ConversationScope>()
 
   /**
    * Only transient events go on the bus. Durable events are already visible
@@ -1244,7 +1325,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    */
   async function leaseOrDeleted(scope: ConversationScope): Promise<ConversationLease> {
     try {
-      return await pool.lease(scope)
+      const lease = await pool.lease(scope)
+      followed.follow(scope)
+      return lease
     } catch (error) {
       if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
       throw error
@@ -1427,10 +1510,11 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       const startedRunId = runId(`run_${ulid()}`)
       const liveKey = liveRunKey(scope.tenantId, startedRunId)
       const controller = new AbortController()
-      liveRuns.set(liveKey, { controller, conversationId: scope.conversationId })
+      const live: LiveRun = { controller, conversationId: scope.conversationId }
+      liveRuns.set(liveKey, live)
       const key = conversationKey(scope)
 
-      const run = runTurn({
+      const turn = runTurn({
         driver: options.driver,
         conversation,
         context: { ...context, initiator: 'system', causedBy: asked.eventId },
@@ -1442,7 +1526,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         sink: (event) => publishClientEvent(key, event),
         notifier,
       })
-      runsInFlight.add(run)
+      const run = settleTurn(turn, live, conversation)
+      runsInFlight.set(run, scope)
       void run
         .catch((error: unknown) => {
           // Another host took over our writer mid-run. The run stays failed —
@@ -1639,13 +1724,21 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       lease.release()
       throw error
     }
+    // Asked again, because another answer or a cancel may have taken the run
+    // while the read above was out. Nothing below waits before the run is
+    // registered, so this answer is the one that holds.
+    if (liveRuns.get(liveKey)?.conversationId === scope.conversationId) {
+      lease.release()
+      return json(409, { error: 'already-running' })
+    }
     // One try over the whole window, for the reason `handleSendMessage` gives.
     try {
       const controller = new AbortController()
-      liveRuns.set(liveKey, { controller, conversationId: scope.conversationId })
+      const live: LiveRun = { controller, conversationId: scope.conversationId }
+      liveRuns.set(liveKey, live)
       const key = conversationKey(scope)
 
-      const run = resumeTurn({
+      const turn = resumeTurn({
         driver: options.driver,
         conversation,
         context,
@@ -1659,7 +1752,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         sink: (event) => publishClientEvent(key, event),
         notifier,
       })
-      runsInFlight.add(run)
+      const run = settleTurn(turn, live, conversation)
+      runsInFlight.set(run, scope)
       void run
         .catch((error: unknown) => {
           // See the same branch in `handleSendMessage`.
@@ -1681,12 +1775,109 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     return json(202, { runId: targetRunId })
   }
 
-  async function handleCancel(caller: Caller, runIdParam: string): Promise<Response> {
-    const live = liveRuns.get(liveRunKey(caller.tenantId, runId(runIdParam)))
-    if (live === undefined) return json(404, { error: 'not-running' })
-    await requireAccess(caller, live.conversationId, 'write')
-    live.controller.abort()
-    return json(202, { runId: runIdParam })
+  /**
+   * Waits for a turn, and stops the run if a cancel arrived too late to abort
+   * it. A run can reach its pause just as the cancel lands, and a tool that
+   * ignores its signal can carry the run there. The caller of the cancel was
+   * told the run would stop, so it must not stay paused.
+   */
+  async function settleTurn(
+    turn: Promise<TurnResult>,
+    live: LiveRun,
+    conversation: ConversationWriter,
+  ): Promise<void> {
+    const result = await turn
+    if (result.status !== 'suspended' || live.cancelledBy === undefined) return
+    await cancelPausedRun({
+      driver: options.driver,
+      conversation,
+      runId: result.runId,
+      context: live.cancelledBy,
+      notifier,
+      now,
+    })
+  }
+
+  /**
+   * Stops a run. One this process is running is aborted. One that is paused is
+   * held by no process, so it is ended on its log, and only the conversation
+   * the body names says where that log is. A body without `conversationId`
+   * therefore reaches running runs only.
+   */
+  async function handleCancel(
+    request: Request,
+    caller: Caller,
+    runIdParam: string,
+  ): Promise<Response> {
+    const named = await readCancelBody(request, maxBodyBytes)
+    const targetRunId = runId(runIdParam)
+    const liveKey = liveRunKey(caller.tenantId, targetRunId)
+    const context: CommandContext = {
+      traceId: traceFromHeaders(request.headers),
+      initiator: 'user',
+      principal: caller.principal,
+    }
+    const liveHere = (): LiveRun | undefined => {
+      const live = liveRuns.get(liveKey)
+      return named === undefined || live?.conversationId === named ? live : undefined
+    }
+    const abortLive = (live: LiveRun): Response => {
+      live.cancelledBy ??= context
+      live.controller.abort()
+      return json(202, { runId: targetRunId })
+    }
+
+    const target = named ?? liveHere()?.conversationId
+    if (target === undefined) return json(404, { error: 'not-running' })
+    await requireAccess(caller, target, 'write')
+    const live = liveHere()
+    if (live !== undefined) return abortLive(live)
+    if (named === undefined) return json(404, { error: 'not-running' })
+
+    // Read before a writer is opened. Opening one takes the conversation over
+    // from any other process, which must not happen for a run that process is
+    // still working on.
+    const scope: ConversationScope = { tenantId: caller.tenantId, conversationId: named }
+    const events = await readStream(options.driver, {
+      scope: 'run',
+      ...scope,
+      runId: targetRunId,
+    })
+    if (reconcile(targetRunId, events).pausedToolCallId === undefined) {
+      return json(404, { error: 'not-running' })
+    }
+    // An answer may have resumed the run while the log was read.
+    const resumed = liveHere()
+    if (resumed !== undefined) return abortLive(resumed)
+
+    // Registered like a running run, so an answer sent while this writes gets
+    // a 409 and cannot resume the run underneath it.
+    const cancelling: LiveRun = {
+      controller: new AbortController(),
+      conversationId: named,
+      cancelledBy: context,
+    }
+    liveRuns.set(liveKey, cancelling)
+    const ending = withConversation(scope, async (conversation) => {
+      if (conversation.deleted) throw new HttpError(410, 'deleted')
+      return await cancelPausedRun({
+        driver: options.driver,
+        conversation,
+        runId: targetRunId,
+        context,
+        notifier,
+        now,
+      })
+    })
+    runsInFlight.set(ending, scope)
+    try {
+      const { result: cancelled, lease } = await ending
+      lease.release()
+      return cancelled ? json(202, { runId: targetRunId }) : json(404, { error: 'not-running' })
+    } finally {
+      runsInFlight.delete(ending)
+      if (liveRuns.get(liveKey) === cancelling) liveRuns.delete(liveKey)
+    }
   }
 
   async function handleRunState(
@@ -1727,6 +1918,34 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   }
 
   /**
+   * The agent a conversation's first event says it belongs to. A first event
+   * that is not a binding means the default agent. `undefined` for an agent
+   * this host does not serve.
+   */
+  function agentFrom(first: DurableEvent): HttpHostAgent | undefined {
+    if (first.type !== CONVERSATION_AGENT_BOUND) return served.byName.get(served.defaultAgent)
+    const name = isRecord(first.payload) ? first.payload['agent'] : undefined
+    return typeof name === 'string' ? served.byName.get(name) : undefined
+  }
+
+  /**
+   * The agent of a conversation that has started. `undefined` when it has not,
+   * or when its log cannot be read, which the stream's own tail then reports.
+   */
+  async function startedAgent(scope: ConversationScope): Promise<HttpHostAgent | undefined> {
+    try {
+      const [first] = await options.driver.read({ scope: 'conversation', ...scope }, 1, 1)
+      if (first === undefined) return undefined
+      const decoded = decodeEvent(first.bytes)
+      return decoded.ok && decoded.value.durability === 'durable'
+        ? agentFrom(decoded.value)
+        : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
    * The live event stream, as a body that is written to while the tails run.
    *
    * The stream stops for whichever comes first: the client goes away (the
@@ -1741,17 +1960,20 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    * access was taken away stops receiving. A no, or a check that throws, ends
    * the stream, and the client's reconnect gets the answer any request would.
    */
-  function handleStream(
+  async function handleStream(
     request: Request,
     caller: Caller,
     conversationIdParam: string,
     params: URLSearchParams,
     isNew: boolean,
-  ): Response {
+  ): Promise<Response> {
     const scope: ConversationScope = {
       tenantId: caller.tenantId,
       conversationId: conversationId(conversationIdParam),
     }
+    // Its tools say which calls' arguments go out. Until the agent is known,
+    // none do.
+    let agent = await startedAgent(scope)
     const runIdParam = params.get('runId')
     const watchedRunId =
       runIdParam === null || runIdParam.length === 0 ? undefined : runId(runIdParam)
@@ -1766,6 +1988,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       unsubscribe = undefined
     }
     request.signal.addEventListener('abort', finish, { once: true })
+    // A client that left during the read above fired its abort before this
+    // listener was there to hear it.
+    if (request.signal.aborted) finish()
 
     const encoder = new TextEncoder()
     const body = new ReadableStream<Uint8Array>({
@@ -1830,7 +2055,12 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         }
 
         function forward(event: DurableEvent): void {
-          const clientEvent = toClientEvent(event)
+          // A stream opened before the conversation started learns the agent
+          // from the first event, which comes ahead of any tool call.
+          if (event.runId === undefined && event.seq === 1) agent = agentFrom(event)
+          const clientEvent = toClientEvent(event, {
+            showArguments: (name) => showsArguments(agent, name),
+          })
           if (clientEvent === undefined) return
           send({
             event: clientEvent.type,
@@ -1914,7 +2144,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       handleStream(request, caller, id, params, isNew),
     'tool-result': (request, caller, id) => handleAnswer(request, caller, id, 'result'),
     'tool-decision': (request, caller, id) => handleAnswer(request, caller, id, 'decision'),
-    cancel: (_request, caller, id) => handleCancel(caller, id),
+    cancel: (request, caller, id) => handleCancel(request, caller, id),
     run: (_request, caller, id, params) => handleRunState(caller, id, params),
   }
 
@@ -1988,7 +2218,10 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       for (const run of liveRuns.values()) run.controller.abort()
       // Let aborted runs finish writing their cancellation events before the
       // writers underneath them are closed.
-      await Promise.allSettled(runsInFlight)
+      const finishing = [...runsInFlight.values()]
+      await Promise.allSettled(runsInFlight.keys())
+      // Before the hub, because the projections read through it.
+      await followed.close(finishing)
       // The hub before the pool, and both before the caller closes the
       // driver — a tail read must never land on a closed driver.
       await hub.close()

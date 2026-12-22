@@ -166,10 +166,14 @@ describe('useConversation', () => {
       expect(result.current.connectionStatus).toBe('live')
       expect(host.open.size).toBe(1)
     })
-    // The connection's own list of calls starts empty again. The hook does not rely on it.
-    expect(result.current.pendingToolCalls).toEqual([])
+    expect(result.current.pendingToolCalls).toMatchObject([{ name: 'delete_note' }])
     const paused = result.current.pausedToolCall
-    expect(paused).toMatchObject({ name: 'delete_note', waitingFor: 'approval' })
+    // The page can say which note, because an approval tool shows its arguments.
+    expect(paused).toMatchObject({
+      name: 'delete_note',
+      waitingFor: 'approval',
+      arguments: { kind: 'inline', data: '{"title":"shopping"}' },
+    })
     expect(deleted).toBe(0)
 
     if (paused !== undefined) {
@@ -177,6 +181,41 @@ describe('useConversation', () => {
     }
     await waitFor(() => expect(texts(result.current).at(-1)).toBe('Done.'))
     expect(deleted).toBe(1)
+  })
+
+  it('stops a run that waits for approval, and the call never runs', async () => {
+    let deleted = 0
+    const remove = tool({
+      name: 'delete_note',
+      description: 'Deletes a note.',
+      inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
+      needsApproval: true,
+      run: () => {
+        deleted += 1
+        return 'Deleted.'
+      },
+    })
+    const host = await startHost(
+      scriptedModel([
+        { calls: [{ name: 'delete_note', arguments: { title: 'shopping' } }] },
+        { text: 'Hello.' },
+      ]),
+      notes([remove]),
+    )
+    const { result } = await mount({
+      baseUrl: host.baseUrl,
+      conversationId: 'c1',
+      headers: HEADERS,
+    })
+    await result.current.sendMessage('delete my shopping note')
+    await waitFor(() => expect(result.current.pausedToolCall?.name).toBe('delete_note'))
+
+    expect(await result.current.cancelActiveRun()).toEqual({ ok: true })
+    await waitFor(() => expect(result.current.pausedToolCall).toBeUndefined())
+    await waitFor(() => expect(result.current.messages.at(-1)?.role).toBe('tool'))
+    await result.current.sendMessage('just say hello')
+    await waitFor(() => expect(texts(result.current).at(-1)).toBe('Hello.'))
+    expect(deleted).toBe(0)
   })
 
   it('moves to another conversation when the id changes, and closes the first', async () => {

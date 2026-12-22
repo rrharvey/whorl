@@ -4,7 +4,8 @@
  * Everything here comes off the envelope, which carries no content by
  * construction, plus two things read out of the payload: the failure block that
  * every `*.failed` shares, and the shape of any content the payload mentioned.
- * The payload itself is never copied.
+ * The failure's message stays behind unless the host asks for it, because it can
+ * quote content. The rest of the payload is never copied.
  */
 
 import type { DurableEvent } from '../events/index.js'
@@ -23,6 +24,8 @@ export interface TraceRecordInput {
   readonly stream: StreamId
   /** When diagnostics saw it, which is not the event's own `ts`. */
   readonly at: number
+  /** Whether a failure's message is copied out beside its code. Defaults to false. */
+  readonly revealErrorMessages?: boolean
 }
 
 /**
@@ -32,7 +35,7 @@ export interface TraceRecordInput {
  */
 export function traceRecord(input: TraceRecordInput): TraceRecord {
   const { event, stream, at } = input
-  const failure = failureOf(event.payload)
+  const failure = failureOf(event.payload, input.revealErrorMessages === true)
   return {
     kind: 'trace',
     type: event.type,
@@ -62,17 +65,20 @@ export function traceRecord(input: TraceRecordInput): TraceRecord {
  *
  * Read by shape rather than by event type, because `run.failed`,
  * `step.failed`, and `model.response.failed` deliberately share it and a newer
- * `*.failed` will too. `message` is a string for a human and is copied as-is;
- * it is the one string from a payload that comes through, and it is written by
- * the framework rather than taken from content.
+ * `*.failed` will too.
+ *
+ * `message` is free text with no content tags, and it can quote content: a
+ * reply that was not valid JSON is quoted by the parser's error, and a tool can
+ * put anything in its own. So only the code goes out unless the host asks for
+ * the message too.
  */
-function failureOf(payload: unknown): FailureDetail | undefined {
+function failureOf(payload: unknown, revealMessage: boolean): FailureDetail | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
   const candidate = payload as { code?: unknown; message?: unknown; retriable?: unknown }
   if (typeof candidate.code !== 'string' || typeof candidate.message !== 'string') return undefined
   return {
     code: candidate.code,
-    message: candidate.message,
+    ...(revealMessage ? { message: candidate.message } : {}),
     ...(typeof candidate.retriable === 'boolean' ? { retriable: candidate.retriable } : {}),
   }
 }

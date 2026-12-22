@@ -453,6 +453,62 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## Interfaces
 
+### CancelPausedRunRequest
+
+**`Advanced`**
+
+What stopping a paused run needs.
+
+#### Properties
+
+##### context
+
+```ts
+readonly context: CommandContext;
+```
+
+Who is stopping it. The events it writes name this principal.
+
+##### conversation
+
+```ts
+readonly conversation: ConversationWriter;
+```
+
+The writer the caller already holds for the run's conversation.
+
+##### driver
+
+```ts
+readonly driver: StorageDriver;
+```
+
+##### notifier?
+
+```ts
+readonly notifier?: LogNotifier;
+```
+
+##### now?
+
+```ts
+readonly now?: () => number;
+```
+
+The clock, in milliseconds since the epoch. Defaults to `Date.now`.
+
+###### Returns
+
+`number`
+
+##### runId
+
+```ts
+readonly runId: RunId;
+```
+
+***
+
 ### EvictionResult
 
 **`Advanced`**
@@ -816,6 +872,35 @@ readonly [`GuardrailNote`](../run.md#guardrailnote)[]
 #### Returns
 
 readonly [`Block`](../run.md#block)[]
+
+***
+
+### cancelPausedRun()
+
+```ts
+function cancelPausedRun(request): Promise<boolean>;
+```
+
+**`Advanced`**
+
+Ends a run that is paused on a client-side tool or on an approval. Answers
+`true` when it did, and `false` when the run is not paused, which includes a
+run that has already ended. To stop a run that is working, abort the
+`signal` its turn was given.
+
+The waiting call gets a `tool` message that says the run was stopped, so the
+conversation takes its next message like any other. When the user has moved
+on to another branch, that message is left out and the run still ends.
+
+#### Parameters
+
+##### request
+
+[`CancelPausedRunRequest`](#cancelpausedrunrequest)
+
+#### Returns
+
+`Promise`\<`boolean`\>
 
 ***
 

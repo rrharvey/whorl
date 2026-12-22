@@ -89,6 +89,20 @@ interface ToolDeclarationBase {
   readonly clientSide?: boolean
 
   /**
+   * Whether a client, such as a browser, sees the arguments the model called
+   * this tool with. Left out, it does for a {@link clientSide} tool and for a
+   * tool whose handler sets `needsApproval`, because a person has to read those
+   * arguments to answer. For every other tool the client learns the call's name
+   * and that its arguments were withheld.
+   *
+   * It is read each time an event goes out to a client and is never written to
+   * the log, so a change covers old conversations too.
+   *
+   * Not part of what the model sees, so it does not move `schemaVersion`.
+   */
+  readonly showArguments?: boolean
+
+  /**
    * How many of this tool's newest results the default assembly policy keeps
    * when the request runs over budget. Left out, the tool's results are
    * trimmed like any other turn, oldest first.

@@ -44,7 +44,7 @@ Read [`access-control.md`](./access-control.md) before you serve real users.
 | `GET /conversations/:id/blobs`     | Serves a stored file back to a caller who can see the message that names it                                                  |
 | `POST /runs/:id/tool-result`       | Submits a [client-side tool](./client-side-tools.md)'s answer; `resumeTurn` continues the run                                |
 | `POST /runs/:id/tool-decision`     | Approves or declines a [call that waits for approval](./approving-tool-calls.md); `resumeTurn` continues the run             |
-| `POST /runs/:id/cancel`            | Cancels a running turn                                                                                                       |
+| `POST /runs/:id/cancel`            | Stops a run that is working, or one paused on a call when the body names its `conversationId`                                |
 | `GET /runs/:id`                    | Reads one run's events back                                                                                                  |
 
 Two routes start model work (`messages`, `tool-result`) and neither waits for the run:
@@ -251,8 +251,10 @@ the host's own store, keyed by the `runId` and `toolCallId` the handler receives
 ## What goes down the stream
 
 The stream carries two kinds of event. Durable events pass through `whorl/client`'s
-`toClientEvent`, which strips content whose tags the client may not see (`revealTags` is
-the setting), so the stream can go to a browser. Streamed text and partial tool arguments
+`toClientEvent`, which strips content whose tags the client may not see, so the stream can
+go to a browser. A tool's results never go out. Its arguments go out when a person has to
+answer the call, or when the tool sets `showArguments`
+([Choose what the person sees](./approving-tool-calls.md#choose-what-the-person-sees)). Streamed text and partial tool arguments
 ride the same connection through `DeltaBus`, and may be dropped or merged, because
 everything they carry reappears in a durable event.
 
@@ -267,13 +269,10 @@ With `idleWriterSweepMs` set, the host closes conversation writers nobody has us
 that long, to save memory. [`running-on-several-machines.md`](./running-on-several-machines.md)
 covers running the host on several machines.
 
-A [projection](./glossary.md#projection) the host runs has the same shape of cost. Each conversation passed to
-`followConversation` keeps a discovery loop and subscriptions to its streams until the
-host lets go of it. Calling it again for a followed conversation starts nothing new. A host calls `unfollowConversation`
-when a conversation goes quiet, on an idle timer of its own, and the [checkpoints](./glossary.md#checkpoint) it
-leaves let the next follow resume
-([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#following-and-letting-go-of-a-conversation)).
-The diagnostics reader from `createDiagnosticsReader` has the same pair of methods.
+The host also runs [projections](./glossary.md#projection) such as metrics and audit, given as
+its `projections` option. It follows each conversation while somebody is writing to it, and
+lets go on the same idle sweep
+([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#running-metrics-and-audit-on-the-http-host)).
 
 ## The browser client
 
@@ -307,8 +306,9 @@ It keeps three layers of state:
 - **Connection status.** `connecting`, `live`, `reconnecting`, or `closed`, so a UI can
   say honestly whether what it shows is current.
 
-On reconnect, the provisional layer resets and rebuilds, because [deltas](./glossary.md#delta) are allowed to
-have been dropped, and the tree layer resumes from its cursor. The client's writes go
+On reconnect, streamed text starts over, because [deltas](./glossary.md#delta) are allowed to
+have been dropped. The tree and the pending tool calls stay and resume from their cursors,
+so a call that waits for the user is still there. The client's writes go
 through the same routes as anyone's, carrying `expectedHeadNodeId`, and a 409 surfaces as
 a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refresh."
 

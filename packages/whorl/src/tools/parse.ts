@@ -54,6 +54,7 @@ const KNOWN_DECLARATION_FIELDS = new Set([
   'schemaVersion',
   'suspensionTimeoutMs',
   'clientSide',
+  'showArguments',
   'effectful',
   'honorsIdempotencyKey',
   'keepNewestResults',
@@ -209,6 +210,10 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
 
   if (value['clientSide'] !== undefined && typeof value['clientSide'] !== 'boolean') {
     issues.push('clientSide must be a boolean when present')
+  }
+
+  if (value['showArguments'] !== undefined && typeof value['showArguments'] !== 'boolean') {
+    issues.push('showArguments must be a boolean when present')
   }
 
   // Only a tool that reads and runs on the server can share a step's time with

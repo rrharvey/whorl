@@ -31,6 +31,7 @@ import {
   TOOL_ARGUMENTS_DELTA,
   TOOL_CALL_COMPLETED,
   TOOL_CALL_FAILED,
+  TOOL_CALL_REQUESTED,
   type ModelDeltaPayload,
   type ModelRequestStartedPayload,
   type ModelResponseCompletedPayload,
@@ -39,6 +40,7 @@ import {
   type RunStatusChangedPayload,
   type ToolCallCompletedPayload,
   type ToolCallFailedPayload,
+  type ToolCallRequestedPayload,
 } from '../run/index.js'
 import { describe, expect, it } from 'vitest'
 import { toClientEvent } from './project.js'
@@ -457,5 +459,37 @@ describe('toClientEvent — run.status.changed (reused unchanged)', () => {
     }
     const client = toClientEvent(conversationEvent(RUN_STATUS_CHANGED, payload))
     expect(client?.payload).toStrictEqual(payload)
+  })
+})
+
+const showArguments = (name: string): boolean => name === 'delete_note'
+
+describe('a tool that shows its arguments', () => {
+  const requested = (name: string, tags: readonly ContentTag[]) =>
+    runEvent<typeof TOOL_CALL_REQUESTED, ToolCallRequestedPayload>(TOOL_CALL_REQUESTED, {
+      name,
+      arguments: inlineText('{"title":"Taxes"}', tags, 'application/json'),
+    })
+  const shown = (event: ReturnType<typeof requested>, reveal?: ReadonlySet<ContentTag>): boolean =>
+    JSON.stringify(
+      toClientEvent(event, {
+        showArguments,
+        ...(reveal === undefined ? {} : { revealTags: reveal }),
+      }),
+    ).includes('Taxes')
+
+  it('reveals that tool and no other', () => {
+    expect(shown(requested('delete_note', ['tool-io']))).toBe(true)
+    expect(shown(requested('search', ['tool-io']))).toBe(false)
+  })
+
+  it('keeps arguments that also carry a more restricted tag hidden', () => {
+    expect(shown(requested('delete_note', ['tool-io', 'internal']))).toBe(false)
+    expect(shown(requested('delete_note', ['tool-io', 'secret']))).toBe(false)
+    expect(shown(requested('delete_note', []))).toBe(false)
+  })
+
+  it('leaves what revealTags reveals as it was', () => {
+    expect(shown(requested('search', ['tool-io']), new Set<ContentTag>(['tool-io']))).toBe(true)
   })
 })

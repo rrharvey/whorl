@@ -188,6 +188,11 @@ export class ConversationPool {
     await Promise.all(closing)
   }
 
+  /** Whether this pool holds a writer on the conversation, or is opening one. */
+  has(scope: ConversationScope): boolean {
+    return this.#entries.has(poolKey(scope))
+  }
+
   async closeAll(): Promise<void> {
     const pending = [...this.#entries.values()].map((entry) => entry.opening)
     this.#entries.clear()

@@ -27,6 +27,7 @@ import {
   type ArgumentsOf,
   type ToolInputSchema,
 } from './schema.js'
+import { toToolResult } from '../tools/result.js'
 import { checkTimeLimit } from '../run/policy.js'
 
 /**
@@ -70,6 +71,13 @@ interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
     | boolean
     | ((args: ArgumentsOf<Schema>, context: ToolContext<HostContext>) => boolean | Promise<boolean>)
   /**
+   * Whether a browser sees the arguments of this tool's calls. Left out, it
+   * sees them when the tool sets `needsApproval`, because a person has to read
+   * them to decide, and otherwise not. Everyone who may read the conversation
+   * sees what one browser sees.
+   */
+  readonly showArguments?: boolean
+  /**
    * How long one call may take, in milliseconds. Wins over the agent's
    * `toolTimeoutMs`. When it runs out, the call's signal aborts and the call
    * fails with the code `tool-timeout`, which the model reads like any other
@@ -78,7 +86,8 @@ interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
   readonly timeoutMs?: number
   /**
    * Runs the call. `context.host` is the value the host passed for this turn,
-   * typed by the tool's `HostContext` parameter.
+   * typed by the tool's `HostContext` parameter. Without type checking, any
+   * other value it returns is sent to the model as JSON text.
    */
   run(
     args: ArgumentsOf<Schema>,
@@ -137,10 +146,6 @@ export type ToolSpec<HostContext = unknown, Schema extends ToolInputSchema = Pla
   | ReadOnlyToolSpec<HostContext, Schema>
   | EffectfulToolSpec<HostContext, Schema>
 
-function toResult(outcome: ToolOutcome): ToolResult {
-  return typeof outcome === 'string' ? { content: outcome } : outcome
-}
-
 /**
  * Builds a tool the model can call from a name, a description, an input
  * schema and a function. `run` may return the text the model reads, or a full
@@ -174,7 +179,8 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
     // The schema's output type is what `run` declared it takes, and the check
     // above produced it. The host's value is typed by the agent that runs
     // this tool, and the loop hands every handler the value the host passed.
-    return toResult(
+    return toToolResult(
+      spec.name,
       await spec.run(
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
         checked as ArgumentsOf<Schema>,
@@ -213,6 +219,7 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
     ...(spec.keepNewestResults === undefined ? {} : { keepNewestResults: spec.keepNewestResults }),
     // Written only when true, so a tool that never asked carries no field.
     ...(spec.strict === true ? { strict: true } : {}),
+    ...(spec.showArguments === undefined ? {} : { showArguments: spec.showArguments }),
   }
   if (spec.effectful === true) {
     // The type refuses this, but a plain JavaScript config can still pass it,
@@ -266,6 +273,11 @@ export interface ClientToolSpec {
   /** Asks the provider to guarantee that every call's arguments match `inputSchema`. */
   readonly strict?: boolean
   /**
+   * Whether the browser sees the arguments of this tool's calls. Left out, it
+   * does, because the page needs them to run the tool.
+   */
+  readonly showArguments?: boolean
+  /**
    * How long a call may wait for the client's answer before it expires.
    * Left out, the agent's default applies.
    */
@@ -318,6 +330,7 @@ export function clientTool(spec: ClientToolSpec): ClientTool {
       effectful: false,
       clientSide: true,
       ...(spec.strict === true ? { strict: true } : {}),
+      ...(spec.showArguments === undefined ? {} : { showArguments: spec.showArguments }),
       ...(spec.suspensionTimeoutMs === undefined
         ? {}
         : { suspensionTimeoutMs: spec.suspensionTimeoutMs }),

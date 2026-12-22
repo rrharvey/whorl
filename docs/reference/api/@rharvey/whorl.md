@@ -1105,6 +1105,15 @@ Plain JSON Schema, or a Standard Schema whose JSON Schema the model is sent.
 readonly name: string;
 ```
 
+##### showArguments?
+
+```ts
+readonly showArguments?: boolean;
+```
+
+Whether the browser sees the arguments of this tool's calls. Left out, it
+does, because the page needs them to run the tool.
+
 ##### strict?
 
 ```ts
@@ -1738,6 +1747,21 @@ it does not ask, because `run` refuses it without running.
 
 `ToolSpecBase.needsApproval`
 
+##### showArguments?
+
+```ts
+readonly showArguments?: boolean;
+```
+
+Whether a browser sees the arguments of this tool's calls. Left out, it
+sees them when the tool sets `needsApproval`, because a person has to read
+them to decide, and otherwise not. Everyone who may read the conversation
+sees what one browser sees.
+
+###### Inherited from
+
+[`ReadOnlyToolSpec`](#readonlytoolspec).[`showArguments`](#showarguments-2)
+
 ##### strict?
 
 ```ts
@@ -1778,7 +1802,8 @@ run(args, context):
 ```
 
 Runs the call. `context.host` is the value the host passed for this turn,
-typed by the tool's `HostContext` parameter.
+typed by the tool's `HostContext` parameter. Without type checking, any
+other value it returns is sent to the model as JSON text.
 
 ###### Parameters
 
@@ -1915,6 +1940,21 @@ it does not ask, because `run` refuses it without running.
 
 `ToolSpecBase.needsApproval`
 
+##### showArguments?
+
+```ts
+readonly showArguments?: boolean;
+```
+
+Whether a browser sees the arguments of this tool's calls. Left out, it
+sees them when the tool sets `needsApproval`, because a person has to read
+them to decide, and otherwise not. Everyone who may read the conversation
+sees what one browser sees.
+
+###### Inherited from
+
+`ToolSpecBase.showArguments`
+
 ##### strict?
 
 ```ts
@@ -1955,7 +1995,8 @@ run(args, context):
 ```
 
 Runs the call. `context.host` is the value the host passed for this turn,
-typed by the tool's `HostContext` parameter.
+typed by the tool's `HostContext` parameter. Without type checking, any
+other value it returns is sent to the model as JSON text.
 
 ###### Parameters
 
