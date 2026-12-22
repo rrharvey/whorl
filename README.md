@@ -5,35 +5,37 @@
 <h1 align="center">Whorl</h1>
 
 <p align="center">
-  Build AI agents in TypeScript, and see exactly what they did.
+  <strong>A TypeScript framework for building AI agents, with dev tools that show exactly what the model saw.</strong>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@rharvey/whorl"><img src="https://img.shields.io/npm/v/@rharvey/whorl" alt="npm version"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://www.npmjs.com/package/@rharvey/whorl"><img src="https://img.shields.io/npm/v/@rharvey/whorl?color=347433" alt="npm version"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-347433" alt="MIT license"></a>
 </p>
 
-Whorl runs the agent loop for you. You give it a system prompt, a model and a few tools,
-and it sends the conversation to the model, runs the tools the model asks for, and
-repeats until the model answers. You get a working agent from one call, with a local web
-UI to chat with it and watch every step.
+<p align="center">
+  <a href="./docs/start-here.md">Start here</a> ·
+  <a href="./docs/README.md">Docs</a> ·
+  <a href="./examples">Examples</a> ·
+  <a href="./CHANGELOG.md">Changelog</a>
+</p>
 
-Under the hood, Whorl writes every fact about a conversation to one log: each message,
-model call, tool call and result. The chat history, the costs, the audit trail and the
-dev tools are all read from that log, so they always agree with each other. When an
-answer looks wrong, you can see the exact text the model was sent.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/devtools-dark.png">
+  <img src="./docs/images/devtools-light.png" alt="The Whorl dev tools: a chat on the left, and on the right each step of the run with its cost, its time and the full request the model was sent">
+</picture>
 
-## Why you might like it
+## Find out why an answer was wrong
 
-- **Small to start.** One `createAgent()` call and the `whorl-dev` command give you a
-  running agent, a chat UI and a SQLite file. No server to write first.
-- **Nothing hidden.** The dev tools show each request as the model received it, with its
-  tokens, cost and timing.
-- **Your choice of model.** Providers for Anthropic, OpenAI, and any host that copies
-  OpenAI's API, such as Ollama or Groq, ship today. A provider is a small interface you
-  can write for any other.
-- **Grows with you.** Move from SQLite to Postgres, serve agents over HTTP to a browser,
-  and test with a scripted model that needs no API key.
+The agent above told someone to wear a winter coat on a mild day. Its weather tool had
+answered `{"city":"Chicago","temp":18,"sky":"clear"}`. The tool meant 18°C, and the model
+guessed 18°F. The dev tools show the request as it was sent, so you can see that no unit
+was in it. Returning `"temp_c": 18` in its place fixed the answer.
+
+Whorl runs the agent loop for you. It sends the conversation to the model, runs the tools
+the model asks for, and repeats until the model answers. It writes each of those steps to
+one log in your own database. The chat, the costs and the dev tools all read that log, so
+they always agree.
 
 ## Try it in five minutes
 
@@ -83,10 +85,26 @@ To use OpenAI, swap in `@rharvey/whorl-openai` ([`docs/openai.md`](./docs/openai
 same package runs local models on Ollama or LM Studio, and hosted ones on Groq or
 OpenRouter ([`docs/openai-compatible-hosts.md`](./docs/openai-compatible-hosts.md)).
 
+## What you get
+
+- **[Dev tools](./docs/devtools.md).** Chat with your agent and open any step to see its
+  request, tokens, cost and timing.
+- **[Approvals](./docs/approving-tool-calls.md).** Mark a tool as needing approval, and the
+  run waits for a person.
+- **[Crash recovery](./docs/surviving-a-crash.md).** A restarted server picks up the
+  conversation from the log.
+- **[Evals](./docs/evals.md).** Try a new prompt or model on recorded conversations, with
+  the tool results they had the first time.
+- **[A chat for your app](./docs/hosting.md).** Serve agents over HTTP, and use the browser
+  client or the [React hooks](./docs/react.md).
+- **[MCP tools](./docs/mcp-tools.md).** Give your agent the tools from an MCP server.
+- **[SQLite or Postgres](./docs/storage.md).** Start with a file, and move to Postgres when
+  you need more than one server.
+
 ## Learn more
 
-- [Start here](./docs/start-here.md) explains what Whorl is and walks through the
-  example above in more detail. It opens a five-page reading path on how Whorl works.
+- [Start here](./docs/start-here.md) walks through the example above in more detail, then
+  opens a five-page reading path on how Whorl works.
 - [The user guide](./docs/user-guide.md) covers building a real agent: tools, prompt
   slots, hooks, guardrails and skills.
 - [The docs index](./docs/README.md) lists every page by task, and the
