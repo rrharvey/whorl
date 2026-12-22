@@ -126,6 +126,16 @@ async function append(
   await handle.close()
 }
 
+/** The message Node's parser gives for text that is not JSON, which quotes the text. */
+function quotingParserError(text: string): string {
+  try {
+    JSON.parse(text)
+  } catch (error) {
+    if (error instanceof Error) return `the reply is not JSON: ${error.message}`
+  }
+  throw new Error('expected the text not to parse')
+}
+
 function encoded(event: Parameters<typeof encodeEvent>[0], seq: number): LogRecord {
   return { seq, bytes: encodeEvent(event) }
 }
@@ -284,10 +294,58 @@ describe('the diagnostics reader', () => {
 
     const record = traceAt(sink.records, 0)
     expect(record.severity).toBe('error')
-    expect(record.failure).toStrictEqual({
-      code: 'overloaded',
-      message: 'the provider is busy',
-      retriable: true,
+    expect(record.failure).toStrictEqual({ code: 'overloaded', retriable: true })
+  })
+
+  /**
+   * A failure's message is free text that can quote content. Node's JSON parser
+   * quotes the text it was given, and a tool writes whatever it likes.
+   */
+  it.each([
+    ['run.failed', { code: 'reply-invalid', message: quotingParserError('my salary is 90000') }],
+    ['tool.call.failed', { code: 'tool-threw', message: 'no account for my salary is 90000' }],
+  ])('keeps back the message of a %s, which can quote content', async (type, payload) => {
+    const driver = newDriver()
+    const hub = newHub(driver)
+    const sink = new MemoryDiagnosticSink()
+    await append(driver, RUN_STREAM, [encoded(runEvent(type, 1, payload), 1)])
+
+    const reader = createDiagnosticsReader({ driver, hub, sink })
+    await reader.follow(RUN_STREAM)
+    await reader.stop()
+
+    expect(traceAt(sink.records, 0).failure).toStrictEqual({ code: payload.code })
+    expect(JSON.stringify(sink.records)).not.toContain('my salary')
+  })
+
+  it('sends the message when the host asks for it', async () => {
+    const driver = newDriver()
+    const hub = newHub(driver)
+    const sink = new MemoryDiagnosticSink()
+    const payload = { code: 'overloaded', message: 'the provider is busy', retriable: true }
+    await append(driver, RUN_STREAM, [encoded(runEvent('model.response.failed', 1, payload), 1)])
+
+    const reader = createDiagnosticsReader({ driver, hub, sink, revealErrorMessages: true })
+    await reader.follow(RUN_STREAM)
+    await reader.stop()
+
+    expect(traceAt(sink.records, 0).failure).toStrictEqual(payload)
+  })
+
+  it('does not quote a record that is not JSON', async () => {
+    const driver = newDriver()
+    const hub = newHub(driver)
+    const sink = new MemoryDiagnosticSink()
+    const bytes = new TextEncoder().encode('my salary is 90000')
+    await append(driver, RUN_STREAM, [{ seq: 1, bytes }])
+
+    const reader = createDiagnosticsReader({ driver, hub, sink })
+    await reader.follow(RUN_STREAM)
+    await reader.stop()
+
+    expect(faultAt(sink.records, 0).detail).toMatchObject({
+      kind: 'unreadable-record',
+      issues: ['record is not JSON'],
     })
   })
 

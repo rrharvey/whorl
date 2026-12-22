@@ -23,7 +23,8 @@ Three rules keep diagnostics safe to turn on:
   never holds up the deletion of a [conversation](./glossary.md#conversation).
 - **It never sends content.** A piece of content reaches the destination as its type,
   size, hash and tags, never its bytes. The destination is often another company's
-  service.
+  service. An error's message can quote content, so only its code goes out unless you ask
+  for more.
 
 Whorl decides what is worth reporting. You decide where it goes. If that place is a
 tracing service that accepts OpenTelemetry, [the OpenTelemetry reader](./opentelemetry.md)
@@ -87,6 +88,23 @@ A [content part](./glossary.md#content-part) reaches the sink as its `mediaType`
 leave. If you truly need content in your diagnostics, write a sink that reads the log
 itself, where a security review can see it. Whorl offers no setting to send content.
 
+## What a record says about a failure
+
+A trace record for a `*.failed` event carries a `failure` with the error's `code`, and
+`retriable` when the event says. The code is enough to count failures and alert on them.
+
+The error's message stays behind, because it is free text that can quote content. When a
+reply should be JSON and is not, the message quotes the start of the reply. A tool can put
+anything in its own error. The full message is always in the log, where
+[the dev tools](./devtools.md) show it.
+
+Pass `revealErrorMessages: true` to `createDiagnosticsReader` to send the message too. Do
+that when the destination is as trusted as your database, such as a file on the same
+machine ([0073](./decisions/0073-diagnostics-keeps-back-error-messages.md)).
+
+A fault can carry a message of its own, such as a database error. It describes Whorl or
+your infrastructure, and it is always sent.
+
 ## Severity
 
 `severityOf` works out a record's severity from its event type:
@@ -125,3 +143,5 @@ can change in a point release.
   keep every fault.
 - [0020](./decisions/0020-diagnostics-sends-shape-never-content.md): diagnostics sends
   the shape of content, never the content.
+- [0073](./decisions/0073-diagnostics-keeps-back-error-messages.md): diagnostics keeps back
+  an error's message unless the host asks for it.
