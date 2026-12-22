@@ -29,13 +29,16 @@ no database. `pnpm test:postgres` starts a throwaway Postgres container on port 
 runs those tests against it, and removes it. It needs Docker. With `WHORL_POSTGRES_URL`
 already set, it uses that server instead.
 
-The "Pull request checks" workflow runs `pnpm check` and `pnpm test:postgres` on every
-pull request. A docs-only pull request runs only `pnpm lint` and the type-aware lint
-of the scripts, because it cannot break the build or a test. Every file in one is under
-`docs/`, ends in `.md`, or is a script that writes and checks the docs or the package
-manifests (`scripts/*.mjs` and `tools/api-docs/*.mjs`).
-`pnpm test:postgres` runs only when a file the Postgres tests load changed: code under
-`packages/` or `examples/`, the dependencies, the TypeScript or vitest config, or the workflow.
+The "Pull request checks" workflow runs `pnpm lint` on every pull request. It builds and
+runs the unit tests only when a file they can read changed: code under `packages/` or
+`examples/`, a file at the repository root, or the workflow. The Postgres tests run only
+when the Postgres package, a package it depends on, or shared config changed. Shared config
+is a file at the root, or any package's `package.json` or `tsconfig.json`.
+Markdown files never count.
+
+`UNIT_TEST_FILES` and `POSTGRES_TEST_FILES` in the workflow hold the two lists. Each job
+deletes every file its list leaves out before it runs the tests. If your test passes locally
+and fails there on a missing file, add that file to the list.
 [`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
 
 ### Commands

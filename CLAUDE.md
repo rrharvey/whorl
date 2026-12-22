@@ -33,11 +33,12 @@ pnpm vitest run -t 'gapless prefix'
 Node 24+, pnpm 12 (`packageManager` is pinned). The dev container has both.
 
 The "Pull request checks" workflow (`.github/workflows/pull-request-checks.yml`) runs
-`pnpm check` and `pnpm test:postgres` on every PR. A docs-only PR (every file under
-`docs/`, ending in `.md`, or a docs or manifest script: `scripts/*.mjs`,
-`tools/api-docs/*.mjs`) runs only `pnpm lint` and the type-aware lint of those scripts. The Postgres job runs only when code
-under `packages/` or `examples/`, the dependencies, the TypeScript or vitest config, or the
-workflow changed. A merge to `main` starts no second run. The Postgres job uses a service container and sets
+lint on every PR. It runs the build, typecheck and unit tests only when a file under
+`packages/` or `examples/`, a file at the repository root, or the workflow changed. It runs
+the Postgres tests only when `packages/postgres`, `packages/testing`, `packages/whorl` or
+shared config changed: a root file, or any package's `package.json` or `tsconfig.json`. `.md` files never count. `UNIT_TEST_FILES` and
+`POSTGRES_TEST_FILES` in the workflow hold the lists. Each job deletes every file its list
+leaves out before it tests, so a test that reads an unlisted file fails until you list it. A merge to `main` starts no second run. The Postgres job uses a service container and sets
 `WHORL_POSTGRES_URL`, so the script starts no container of its own.
 
 ## Scope
