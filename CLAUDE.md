@@ -87,10 +87,10 @@ never heard of the host that asked for it.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.
   Depend on siblings with `workspace:^`; take shared tool versions from the `catalog:` in
   `pnpm-workspace.yaml`, never a literal range. The `package.json` also carries the shared
-  version, `files`, `repository` with its `directory`, `publishConfig` (`access: "public"`,
-  `registry: "https://registry.npmjs.org/"`) and the `prepublishOnly` guard. The package also
-  needs a `README.md` whose links are full URLs, because npm shows it and cannot follow a
-  relative link. `pnpm lint` names any that are missing.
+  version, a `description`, `keywords` and `homepage` for npm search, `files`, `repository` with
+  its `directory`, `publishConfig` (`access: "public"`, `registry: "https://registry.npmjs.org/"`)
+  and the `prepublishOnly` guard. The package also needs a `README.md` whose links are full
+  URLs, because npm shows it and cannot follow a relative link. `pnpm lint` names any that are missing.
 - **Publishing** goes to the public npm registry, through trusted publishing from the
   workflow. Every package under `packages/` is published, and `examples/*` and the root stay `"private": true`.
   Releases are batched: a feature or fix PR never changes the version, and a release PR that

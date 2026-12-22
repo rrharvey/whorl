@@ -107,6 +107,9 @@ A package is `packages/<name>/` containing:
 ```
 package.json          name "@rharvey/whorl-<name>", "type": "module", the version every
                       other package carries, license "MIT", engines { node >=24.0.0 },
+                      a description and keywords people would search npm for, starting
+                      from the keywords every package shares,
+                      homepage https://whorl.rharv.com/,
                       files ["dist"],
                       repository { type git, url git+https://github.com/rrharvey/whorl.git,
                                    directory packages/<name> },

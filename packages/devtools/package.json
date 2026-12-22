@@ -1,7 +1,23 @@
 {
   "name": "@rharvey/whorl-devtools",
   "version": "0.3.1",
-  "description": "The dev tools surface: one function library, an HTTP server, and the whorl CLI",
+  "description": "Dev tools for AI agents built with Whorl: the exact request, tokens, cost and timing of every step",
+  "keywords": [
+    "agent-framework",
+    "agent-observability",
+    "ai-agent",
+    "ai-agents",
+    "cli",
+    "debugging",
+    "devtools",
+    "llm",
+    "llm-cost",
+    "llm-observability",
+    "tracing",
+    "typescript",
+    "whorl"
+  ],
+  "homepage": "https://whorl.rharv.com/",
   "license": "MIT",
   "repository": {
     "type": "git",

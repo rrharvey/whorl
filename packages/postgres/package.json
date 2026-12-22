@@ -1,7 +1,21 @@
 {
   "name": "@rharvey/whorl-postgres",
   "version": "0.3.1",
-  "description": "A storage driver on Postgres, for hosts that already run one",
+  "description": "Postgres storage for AI agents built with Whorl: conversations, the event log and the audit trail",
+  "keywords": [
+    "agent-framework",
+    "ai-agent",
+    "ai-agents",
+    "audit-trail",
+    "event-sourcing",
+    "event-store",
+    "llm",
+    "postgres",
+    "postgresql",
+    "typescript",
+    "whorl"
+  ],
+  "homepage": "https://whorl.rharv.com/",
   "license": "MIT",
   "repository": {
     "type": "git",
