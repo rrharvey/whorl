@@ -74,8 +74,9 @@ After the rows of what it did, a run has eight rows about the run as a whole:
 - **start and end**: `runKind`, `agent`, `eval`, the envelope's `initiator`, `principal`
   and `traceId`, a failure, `endedBy`, and any `run.cancelled`, `run.paused` or
   `run.status.changed`. A cancelled run shows what the model had sent when it stopped.
-- **waiting on**: the form that answers a client-side tool call. It shows only while
-  the run waits.
+- **waiting on**: the form that answers a client-side tool call, or the Approve and
+  Decline buttons for a call that waits for [approval](./approving-tool-calls.md). It
+  shows only while the run waits.
 - **time**: the server's buckets, which add up to the run's elapsed time.
 - **cost**: the run's full cost, the parts that add up to it and what it leaves out.
 - **deviations**: every [deviation](./glossary.md#deviation) across the run's steps.

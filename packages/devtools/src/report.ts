@@ -245,7 +245,7 @@ export interface TimeBucket {
 export interface TimeSplit {
   /** First event to last. */
   readonly elapsedMs: number
-  /** Elapsed less the wait on a client. */
+  /** Elapsed less `clientWait`. */
   readonly activeMs: number
   /** The run has not ended. */
   readonly open: boolean
@@ -256,7 +256,7 @@ export interface TimeSplit {
     readonly guardrail: TimeBucket
     /** Handlers the host ran. */
     readonly tools: TimeBucket
-    /** Paused on a client-side tool. */
+    /** Paused for a client-side tool's result, or for a person's approval of a call. */
     readonly clientWait: TimeBucket
     readonly subRuns: TimeBucket
     /** Event writes and anything no span covered. */
@@ -376,7 +376,7 @@ export interface RunReport {
   readonly runKind?: string
   readonly agent?: string
   readonly outcome: RunOutcome
-  /** The tool call the run is paused on, when it waits on a client. */
+  /** The tool call the run is paused on: one that waits for a client's result or for approval. */
   readonly waitingOnToolCallId?: string
   readonly span: Span
   /** This run and every run beneath it. */
@@ -903,9 +903,17 @@ function buildOne(
   let firstTokenAt: number | undefined
   let current: StepBuild | undefined
   let openModel: ModelBuild | undefined
+  const approvalWaits: Window[] = []
+  let approvalAskedTs: number | undefined
 
   for (const event of events) {
     const payload = event.payload
+    // A run that waits for approval writes nothing until the wait is over, so
+    // the wait runs from its `run.paused` to the run's next event.
+    if (approvalAskedTs !== undefined) {
+      approvalWaits.push({ start: approvalAskedTs, end: event.ts })
+      approvalAskedTs = undefined
+    }
     switch (event.type) {
       case STEP_STARTED: {
         current = {
@@ -1087,6 +1095,10 @@ function buildOne(
         tool.outcome = 'denied'
         break
       }
+      case RUN_PAUSED: {
+        if (stringField(payload, 'waitingFor') === 'approval') approvalAskedTs = event.ts
+        break
+      }
       default:
         break
     }
@@ -1115,16 +1127,18 @@ function buildOne(
     tool.end = runEnd
   }
 
-  // An open call is waiting on a client only when the run paused for it. A
-  // run still going, or one whose process died mid-handler, has an open call
-  // too, and that time belongs to the handler.
+  // An open call is waiting on someone only when the run paused for it, and
+  // `run.paused` names that call. A run still going, or one whose process died
+  // mid-handler, has an open call too, and that time belongs to the handler.
+  // A client-side call has started by then. A call that waits for approval has
+  // not, and once approved the tool answers it and not the client.
   let waitingOnToolCallId: string | undefined
-  if (!ended && events.at(-1)?.type === RUN_PAUSED) {
-    for (const tool of tools.values()) {
-      if (tool.outcome === 'open' && tool.startedTs !== undefined) {
-        waitingOnToolCallId = tool.toolCallId
-        tool.fulfilledBy = 'client'
-      }
+  const last = events.at(-1)
+  if (!ended && last?.type === RUN_PAUSED && last.toolCallId !== undefined) {
+    const tool = tools.get(last.toolCallId)
+    if (tool?.outcome === 'open') {
+      waitingOnToolCallId = tool.toolCallId
+      if (stringField(last.payload, 'waitingFor') !== 'approval') tool.fulfilledBy = 'client'
     }
   }
 
@@ -1195,6 +1209,7 @@ function buildOne(
     open: !ended,
     steps,
     loose,
+    approvalWaits,
     retryWaitMs: sum([...modelRows.values()].map((row) => row.retryWaitMs ?? 0)),
   })
 
@@ -1464,6 +1479,8 @@ function splitTime(input: {
   readonly open: boolean
   readonly steps: readonly StepBuild[]
   readonly loose: readonly ReportNode[]
+  /** Each stretch the run was paused for a person's approval of a call. */
+  readonly approvalWaits: readonly Window[]
   readonly retryWaitMs: number
 }): {
   readonly split: TimeSplit
@@ -1503,7 +1520,12 @@ function splitTime(input: {
         spans.push({ ...window, end: window.end ?? runEnd, bucket: 'beforeRequest' })
       } else if (item.kind === 'guardrail') {
         spans.push({ ...window, end: window.end ?? runEnd, bucket: 'guardrail' })
-      } else {
+      } else if (
+        item.startedTs !== undefined ||
+        (item.outcome !== 'open' && item.outcome !== 'expired')
+      ) {
+        // A call that was asked for and never started held no time of its own.
+        // It was waiting for approval, or behind a call that was.
         spans.push({
           ...window,
           end: window.end ?? runEnd,
@@ -1512,6 +1534,10 @@ function splitTime(input: {
         })
       }
     }
+  }
+  for (const wait of input.approvalWaits) {
+    const window = clip(wait.start, wait.end)
+    spans.push({ ...window, end: window.end ?? runEnd, bucket: 'clientWait' })
   }
   for (const node of input.loose) {
     if (node.kind === 'sub-run') addSubRuns([node.report])
