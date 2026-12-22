@@ -1,11 +1,14 @@
 # Runs on every pull request. A merge to main starts no second run, because the
 # pull request already ran the same commands on the same changes.
 #
-# `changes` lists the pull request's files. When every one is under docs/ or
-# ends in .md, the pull request is docs-only. Such a change cannot break the
-# build or a test, so `check` runs only `pnpm lint`, which still checks the
-# docs' links, names, ts examples and API pages, and `postgres` is skipped. A
-# skipped job reports success, so a required check still passes.
+# `changes` lists the pull request's files. When every one is under docs/, ends
+# in .md, or is a script that writes and checks the docs or the package
+# manifests, the pull request is docs-only. The build and the tests load none of
+# those files, so `check` runs only `pnpm lint`, which checks the docs' links,
+# names, ts examples and API pages by running those same scripts. It also runs
+# the type-aware lint rules on the scripts, which `pnpm lint` leaves out.
+# `postgres` is skipped. A skipped job reports success, so a required check
+# still passes.
 #
 # `changes` also decides whether the Postgres tests can be affected. They run
 # only when a file they load changed: code under packages/ or examples/, the
@@ -59,7 +62,8 @@ jobs:
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
             --jq '.[] | .filename, (.previous_filename // empty)')
           [ -n "$files" ]
-          others=$(grep -Ev '^docs/|\.md$' <<< "$files" || true)
+          docs_files='^docs/|\.md$|^scripts/[^/]+\.mjs$|^tools/api-docs/[^/]+\.mjs$'
+          others=$(grep -Ev "$docs_files" <<< "$files" || true)
           if [ -z "$others" ]; then docs_only=true; else docs_only=false; fi
           echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "Docs-only: $docs_only"
@@ -91,7 +95,7 @@ jobs:
       - if: needs.changes.outputs.docs-only != 'true'
         run: pnpm check
       - if: needs.changes.outputs.docs-only == 'true'
-        run: pnpm lint
+        run: pnpm lint && pnpm exec oxlint --type-aware scripts tools
 
   postgres:
     name: Postgres tests

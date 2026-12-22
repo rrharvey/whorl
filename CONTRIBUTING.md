@@ -30,8 +30,10 @@ runs those tests against it, and removes it. It needs Docker. With `WHORL_POSTGR
 already set, it uses that server instead.
 
 The "Pull request checks" workflow runs `pnpm check` and `pnpm test:postgres` on every
-pull request. A docs-only pull request, where every file is under `docs/` or ends in
-`.md`, runs only `pnpm lint`, because it cannot break the build or a test.
+pull request. A docs-only pull request runs only `pnpm lint` and the type-aware lint
+of the scripts, because it cannot break the build or a test. Every file in one is under
+`docs/`, ends in `.md`, or is a script that writes and checks the docs or the package
+manifests (`scripts/*.mjs` and `tools/api-docs/*.mjs`).
 `pnpm test:postgres` runs only when a file the Postgres tests load changed: code under
 `packages/` or `examples/`, the dependencies, the TypeScript or vitest config, or the workflow.
 [`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
