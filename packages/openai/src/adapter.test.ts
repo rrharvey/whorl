@@ -9,7 +9,7 @@ import { openaiRenderer } from './render.js'
 const REQUEST: ProviderRequest = openaiRenderer.render({
   model: 'gpt-6.2-sol',
   blocks: [{ role: 'user', parts: [{ kind: 'text', text: 'hello' }] }],
-  sampling: { maxOutputTokens: 64 },
+  modelSettings: { maxOutputTokens: 64 },
   tools: [],
 })
 

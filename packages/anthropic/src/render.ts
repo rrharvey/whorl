@@ -18,7 +18,7 @@
  *   the flag to the last content block that marked block produced.
  * - **A step that forces a tool call goes out with thinking off.** The API
  *   refuses `tool_choice` `any` or `tool` while thinking is on. A step whose
- *   sampling says `thinking: 'off'` goes out the same way. Models name "off"
+ *   settings say `thinking: 'off'` goes out the same way. Models name "off"
  *   differently: most take `disabled`, and Claude Sonnet 5.5 takes only
  *   `between_tools`.
  * - **A strict tool carries `strict: true` beside its schema.** The API then
@@ -374,10 +374,10 @@ function systemPrompt(
  * conditionally keeps the hash stable for callers who never touch it.
  */
 function body(input: RenderInput): Record<string, unknown> {
-  const { sampling } = input
+  const { modelSettings } = input
   const built: Record<string, unknown> = {
     model: input.model,
-    max_tokens: sampling.maxOutputTokens,
+    max_tokens: modelSettings.maxOutputTokens,
   }
 
   const system = systemPrompt(input.blocks)
@@ -395,28 +395,28 @@ function body(input: RenderInput): Record<string, unknown> {
   // Adaptive is the whole point: the model decides how much to think, and
   // `effort` is the dial. A token budget would be a number we invented. Two
   // things turn it off. A step that forces a tool call has to, because the API
-  // refuses one while thinking is on. A step whose sampling says `off` asked
+  // refuses one while thinking is on. A step whose settings say `off` asked
   // to. How "off" is spelled depends on the model.
   built['thinking'] =
-    forcesCall(input.toolChoice) || sampling.thinking === 'off'
+    forcesCall(input.toolChoice) || modelSettings.thinking === 'off'
       ? thinkingOff(input.model)
       : { type: 'adaptive' }
   // One object holds both the effort and the reply's format. Each key goes
   // in only when set, so a request with neither has no `output_config`.
   const outputConfig: Record<string, unknown> = {}
-  if (sampling.effort !== undefined) outputConfig['effort'] = sampling.effort
+  if (modelSettings.effort !== undefined) outputConfig['effort'] = modelSettings.effort
   if (input.replySchema !== undefined) {
     outputConfig['format'] = { type: 'json_schema', schema: input.replySchema }
   }
   if (Object.keys(outputConfig).length > 0) built['output_config'] = outputConfig
 
-  // Sampling knobs go out only when the caller set one. The current Anthropic
+  // Model settings go out only when the caller set one. The current Anthropic
   // models reject them outright, so writing a default here would break every
   // request to say nothing.
-  if (sampling.temperature !== undefined) built['temperature'] = sampling.temperature
-  if (sampling.topP !== undefined) built['top_p'] = sampling.topP
-  if (sampling.stopSequences !== undefined && sampling.stopSequences.length > 0) {
-    built['stop_sequences'] = [...sampling.stopSequences]
+  if (modelSettings.temperature !== undefined) built['temperature'] = modelSettings.temperature
+  if (modelSettings.topP !== undefined) built['top_p'] = modelSettings.topP
+  if (modelSettings.stopSequences !== undefined && modelSettings.stopSequences.length > 0) {
+    built['stop_sequences'] = [...modelSettings.stopSequences]
   }
 
   return built
@@ -438,7 +438,7 @@ export const anthropicRenderer: Renderer = {
       model,
       rendererVersion: RENDERER_VERSION,
       body: UTF8.encode(JSON.stringify(body({ ...input, model }))),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }

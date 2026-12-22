@@ -342,15 +342,15 @@ function limitsToOne(choice: ToolChoice | undefined): boolean {
  * reasoning models refuse it, and they belong on the Responses renderer.
  */
 function body(input: RenderInput, replyFormat: ReplyFormat): Record<string, unknown> {
-  const { sampling } = input
+  const { modelSettings } = input
   const built: Record<string, unknown> = {
     model: input.model,
     messages: messageList(input.blocks),
-    max_tokens: sampling.maxOutputTokens,
+    max_tokens: modelSettings.maxOutputTokens,
   }
 
-  if (sampling.stopSequences !== undefined && sampling.stopSequences.length > 0) {
-    built['stop'] = sampling.stopSequences
+  if (modelSettings.stopSequences !== undefined && modelSettings.stopSequences.length > 0) {
+    built['stop'] = modelSettings.stopSequences
   }
 
   // No key at all when the run offers none. An empty array is still bytes.
@@ -374,11 +374,11 @@ function body(input: RenderInput, replyFormat: ReplyFormat): Record<string, unkn
   // `thinking: 'off'` is effort `none`. A host or model that refuses either
   // answers with a 400 that says so, so it goes out as asked. With neither
   // set, the model's own default applies.
-  const effort = sampling.thinking === 'off' ? 'none' : sampling.effort
+  const effort = modelSettings.thinking === 'off' ? 'none' : modelSettings.effort
   if (effort !== undefined) built['reasoning_effort'] = effort
 
-  if (sampling.temperature !== undefined) built['temperature'] = sampling.temperature
-  if (sampling.topP !== undefined) built['top_p'] = sampling.topP
+  if (modelSettings.temperature !== undefined) built['temperature'] = modelSettings.temperature
+  if (modelSettings.topP !== undefined) built['top_p'] = modelSettings.topP
 
   return built
 }
@@ -434,7 +434,7 @@ export function chatCompletionsRenderer(options: ChatCompletionsRendererOptions)
         model: input.model,
         rendererVersion: version,
         body: UTF8.encode(JSON.stringify(body(input, replyFormat))),
-        sampling: input.sampling,
+        modelSettings: input.modelSettings,
       }
     },
   }

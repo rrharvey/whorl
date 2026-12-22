@@ -562,9 +562,9 @@ export function settingRows(
     { label: 'model', value: record.model },
     { label: 'providerId', value: record.providerId },
   ]
-  for (const [key, value] of Object.entries(record.sampling)) {
+  for (const [key, value] of Object.entries(record.modelSettings)) {
     rows.push({
-      label: `sampling.${key}`,
+      label: `modelSettings.${key}`,
       value: typeof value === 'string' ? value : JSON.stringify(value),
     })
   }

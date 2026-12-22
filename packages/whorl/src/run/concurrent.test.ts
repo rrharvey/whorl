@@ -67,7 +67,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -121,7 +121,7 @@ async function take(turn: Turn): Promise<{
     renderer: jsonRenderer,
     adapter: fakeModel([{ toolCalls: turn.calls }, {}]),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: {
       budgetLimit: 100_000,
       ...(turn.toolConcurrency === undefined ? {} : { toolConcurrency: turn.toolConcurrency }),
@@ -386,7 +386,7 @@ describe('calls whose tools set concurrent', () => {
         { toolCalls: [call('call_1', 'forecast', 'Oslo'), call('call_2', 'forecast', 'Lima')] },
       ]),
       model: 'fake-1',
-      sampling: { maxOutputTokens: 64 },
+      modelSettings: { maxOutputTokens: 64 },
       assembly: { budgetLimit: 100_000 },
       tools: toolRegistry([forecast]),
       now: () => 1_770_000_000_000,

@@ -18,7 +18,7 @@
 
 import type { DatabaseSync } from 'node:sqlite'
 import type { ExperimentDeclaration, ExperimentInput, ExperimentStore } from '../eval/index.js'
-import type { ExperimentId } from '../eval/experiment.js'
+import { readDeclaration, type ExperimentId } from '../eval/experiment.js'
 import { resolveExperiment, wrongTenant } from '../eval/experiment-store.js'
 import type { SqliteDriver } from '../sqlite/index.js'
 import { asInteger, asText, prepareStoreSchema, transaction } from './schema.js'
@@ -73,7 +73,7 @@ export class SqliteExperimentStore implements ExperimentStore {
     const row = this.#database
       .prepare('SELECT record FROM experiments WHERE experiment = ? AND version = ?')
       .get(experimentId, version)
-    return row === undefined ? undefined : decode(row['record'])
+    return row === undefined ? undefined : readDeclaration(asText(row['record']))
   }
 
   // oxlint-disable-next-line eslint/require-await -- the interface returns a promise
@@ -88,11 +88,6 @@ export class SqliteExperimentStore implements ExperimentStore {
     const row = this.#database
       .prepare('SELECT record FROM experiments WHERE experiment = ? ORDER BY version DESC LIMIT 1')
       .get(experimentId)
-    return row === undefined ? undefined : decode(row['record'])
+    return row === undefined ? undefined : readDeclaration(asText(row['record']))
   }
-}
-
-function decode(value: unknown): ExperimentDeclaration {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return JSON.parse(asText(value)) as ExperimentDeclaration
 }

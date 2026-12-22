@@ -8,7 +8,7 @@ const INPUT: RenderInput = {
     { role: 'system', parts: [{ kind: 'text', text: 'Answer about weather.' }] },
     { role: 'user', parts: [{ kind: 'text', text: 'Lisbon' }] },
   ],
-  sampling: { maxOutputTokens: 64 },
+  modelSettings: { maxOutputTokens: 64 },
   tools: [{ name: 'get_forecast', description: 'The forecast.', inputSchema: {} }],
 }
 

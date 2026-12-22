@@ -15,7 +15,7 @@ import {
   context,
   jsonRenderer,
   recordTurn,
-  SAMPLING,
+  MODEL_SETTINGS,
   scriptedModel,
   SCOPE,
   SECRET_HASH_KEY,
@@ -67,7 +67,7 @@ describe('runCli', () => {
           { text: '', toolCalls: [{ id: 'call_approve', name: 'approve', args: {} }] },
         ]),
         model: 'fake-model',
-        sampling: SAMPLING,
+        modelSettings: MODEL_SETTINGS,
         assembly: {
           budgetLimit: 100_000,
           systemPrompt: { text: 'be terse', version: 'fixture@1' },

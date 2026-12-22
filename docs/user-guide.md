@@ -60,7 +60,7 @@ export const agent = defineAgent({
   model: 'claude-sonnet-5',
   systemPrompt: 'You help people plan trips. Ask where they are going before suggesting anything.',
   systemPromptVersion: 'trips@1',
-  sampling: { maxOutputTokens: 16_000, effort: 'medium' },
+  modelSettings: { maxOutputTokens: 16_000, effort: 'medium' },
 })
 ```
 
@@ -69,7 +69,7 @@ Set these two fields from the start:
 - **`systemPromptVersion`** labels your prompt. Whorl records it on every turn, so later
   you can tell conversations with the old prompt from ones with the new prompt. Change it
   whenever you change the prompt text. If you leave it out, it is `agent@1`.
-- **`sampling`** sets how long a reply may be and how hard the model thinks. The default is
+- **`modelSettings`** sets how long a reply may be and how hard the model thinks. The default is
   4,096 tokens at low effort, and the model's thinking uses up part of those tokens. An
   agent that writes long answers or thinks hard needs more.
 

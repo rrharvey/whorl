@@ -56,7 +56,7 @@ describe.skipIf(!REACHABLE)('a tool call on a Chat Completions host', () => {
     const step = (blocks: readonly Block[]): RenderInput => ({
       model: MODEL,
       blocks,
-      sampling: { maxOutputTokens: 1000 },
+      modelSettings: { maxOutputTokens: 1000 },
       tools,
     })
 
@@ -127,7 +127,7 @@ describe.skipIf(!REACHABLE)('a tool call on a Chat Completions host', () => {
             parts: [{ kind: 'text', text: 'Name the capital of Norway.' }],
           },
         ],
-        sampling: { maxOutputTokens: 200 },
+        modelSettings: { maxOutputTokens: 200 },
         tools: [],
         replySchema: schema,
       }),

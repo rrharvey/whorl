@@ -58,7 +58,7 @@ years ago by calling `render` again. A renderer that stamps the time or reads an
 environment variable writes different bytes the second time, and the rebuild then fails
 to match the hash the log recorded.
 
-Everything that varies arrives in `RenderInput`: the model, the blocks, the sampling
+Everything that varies arrives in `RenderInput`: the model, the blocks, the model
 settings, the tools, the tool choice and the reply schema.
 
 ### Blocks become messages

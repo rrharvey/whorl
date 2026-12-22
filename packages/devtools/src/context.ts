@@ -40,7 +40,7 @@ import {
   type RenderedPart,
   type Renderer,
   type Restated,
-  type SamplingParams,
+  type ModelSettings,
   type ToolChoice,
 } from '@rharvey/whorl/run'
 import {
@@ -256,7 +256,7 @@ export interface RequestBlock {
 export interface StepRecord {
   readonly model: string
   readonly providerId: string
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   /** Absent when the step set none, which sends no tool choice at all. */
   readonly toolChoice?: ToolChoice
   /** The JSON Schema the step's reply had to match. Absent when the reply was free text. */
@@ -603,7 +603,7 @@ async function rebuildStep(
       refContent: await readRefContent(driver, scope, path),
       model: recipe.model,
       providerId: recipe.providerId,
-      sampling: recipe.sampling,
+      modelSettings: recipe.modelSettings,
       assembledAt: recipe.assembledAt,
       stepIndex,
       slots,
@@ -620,7 +620,7 @@ async function rebuildStep(
   const rebuilt = renderer.render({
     model: recipe.model,
     blocks: sent,
-    sampling: recipe.sampling,
+    modelSettings: recipe.modelSettings,
     tools: tools ?? [],
     // Off the record like the rest. Absent on a step that set none, and on
     // every record written before the field existed.
@@ -674,7 +674,7 @@ function recordOf(recipe: ContextAssembledPayload): StepRecord {
   return {
     model: recipe.model,
     providerId: recipe.providerId,
-    sampling: recipe.sampling,
+    modelSettings: recipe.modelSettings,
     ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
     ...(recipe.replySchema === undefined ? {} : { replySchema: recipe.replySchema }),
     assemblyPolicy: `${recipe.assemblyPolicyId}@${recipe.assemblyPolicyVersion}`,

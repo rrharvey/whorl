@@ -19,7 +19,7 @@ const KEY = process.env['ANTHROPIC_API_KEY'] ?? process.env['CLAUDE_API_KEY']
 const reader = defineAgent({
   model: DEFAULT_MODEL,
   systemPrompt: 'Answer with the single word asked for, in capital letters, and nothing else.',
-  sampling: { maxOutputTokens: 2000, effort: 'low' },
+  modelSettings: { maxOutputTokens: 2000, effort: 'low' },
 })
 
 describe.skipIf(KEY === undefined)('images and files on Anthropic', () => {

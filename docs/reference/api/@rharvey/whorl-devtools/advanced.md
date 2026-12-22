@@ -2121,6 +2121,12 @@ readonly memberRendererVersions?: readonly string[];
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### placementPolicy
 
 ```ts
@@ -2188,12 +2194,6 @@ readonly rngSeed?: string;
 ```
 
 The seed assembly drew from, when it drew from one.
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
 
 ##### skills?
 

@@ -10,7 +10,7 @@ import {
   jsonRenderer,
   PRINCIPAL,
   recordTurn,
-  SAMPLING,
+  MODEL_SETTINGS,
   scriptedModel,
   SCOPE,
   SECRET_HASH_KEY,
@@ -408,7 +408,7 @@ describe('sending a message', () => {
     renderer: jsonRenderer,
     adapter: scriptedModel([{ text: 'hi there' }]),
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: {
       budgetLimit: 100_000,
       systemPrompt: { text: 'be terse', version: 'fixture@1' },
@@ -590,7 +590,7 @@ describe('archiving a conversation', () => {
     renderer: jsonRenderer,
     adapter: scriptedModel([{ text: 'hi there' }, { text: 'again' }]),
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: {
       budgetLimit: 100_000,
       systemPrompt: { text: 'be terse', version: 'fixture@1' },
@@ -715,7 +715,7 @@ describe('deleting a conversation', () => {
     renderer: jsonRenderer,
     adapter: scriptedModel([{ text: 'hi there' }]),
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: {
       budgetLimit: 100_000,
       systemPrompt: { text: 'be terse', version: 'fixture@1' },
@@ -871,7 +871,7 @@ describe('sending a message to an agent with slots', () => {
         renderer: jsonRenderer,
         adapter: scriptedModel([{ text: 'noted' }]),
         model: 'fake-model',
-        sampling: SAMPLING,
+        modelSettings: MODEL_SETTINGS,
         assembly: {
           budgetLimit: 100_000,
           systemPrompt: { text: 'be terse', version: 'fixture@1' },
@@ -981,7 +981,7 @@ function freshSuspendingHost() {
       { text: '', toolCalls: [{ id: 'call_approve', name: 'approve', args: {} }] },
     ]),
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: {
       budgetLimit: 100_000,
       systemPrompt: { text: 'be terse', version: 'fixture@1' },
@@ -1108,7 +1108,7 @@ describe('watching a conversation', () => {
     renderer: jsonRenderer,
     adapter: scriptedModel([{ text: 'hi there' }]),
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: {
       budgetLimit: 100_000,
       systemPrompt: { text: 'be terse', version: 'fixture@1' },

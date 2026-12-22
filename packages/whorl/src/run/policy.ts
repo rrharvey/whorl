@@ -21,7 +21,7 @@ import type {
   SlotBlockPosition,
   Substitution,
 } from './events.js'
-import type { Block, SamplingParams } from './render.js'
+import type { Block, ModelSettings } from './render.js'
 import type { SkillCatalogEntry } from './skills.js'
 import type { ResolvedSlot } from './slot-assembly.js'
 
@@ -363,7 +363,7 @@ export interface AssemblyInput {
   readonly model: string
   /** Compared against a node's `reasoning.provider`, never switched on. */
   readonly providerId: string
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   readonly assembledAt: number
   /** Which step of the run this is, counting from 0. */
   readonly stepIndex: number

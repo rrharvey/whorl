@@ -5,7 +5,7 @@
 
 ## Context
 
-`SamplingParams` holds the settings every provider shares. A setting only one provider
+`ModelSettings` holds the settings every provider shares. A setting only one provider
 has, such as OpenAI's `verbosity`, cannot be sent without copying the renderer.
 
 The issue also asked whether `xhigh` and `max` are one provider's words. They are not:
@@ -13,11 +13,11 @@ OpenAI, Anthropic and OpenRouter all take both.
 
 ## Decision
 
-**A `providerOptions` field on `sampling`, keyed by provider id.** The names inside are the
+**A `providerOptions` field on `modelSettings`, keyed by provider id.** The names inside are the
 provider's own, so its API docs are the reference.
 
 ```ts partial
-sampling: {
+modelSettings: {
   maxOutputTokens: 4096,
   effort: 'medium',
   providerOptions: {
@@ -40,7 +40,7 @@ sampling: {
 
 - No existing setting changes, and a request with no options keeps its exact bytes. So
   renderer versions stay, and the dev tools can still check older steps.
-- The record, the hash, step settings and eval variants already carry `sampling`, so they
+- The record, the hash, step settings and eval variants already carry `modelSettings`, so they
   carry the options too. The dev tools mark options whose key the step did not use.
 - Options are stored in the log, so they must never hold a credential.
 - Settings sent as HTTP headers stay out, because the hash covers only the body.

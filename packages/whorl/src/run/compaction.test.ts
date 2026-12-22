@@ -21,7 +21,7 @@ import {
 } from './events.js'
 import { fakeModel } from './fake-model.js'
 import { readStream } from './read.js'
-import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
+import type { ProviderRequest, RenderInput, Renderer, ModelSettings } from './render.js'
 import { openRun } from './writer.js'
 
 const SCOPE: ConversationScope = {
@@ -37,7 +37,7 @@ const USER: CommandContext = {
   principal: principalId('usr_1'),
 }
 
-const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
+const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 64 }
 
 /** A renderer with nothing in it but JSON, same shape `loop.test.ts` uses. */
 const jsonRenderer: Renderer = {
@@ -60,7 +60,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -243,7 +243,7 @@ describe('compactRange', () => {
       renderer: jsonRenderer,
       adapter,
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 100_000 },
       now: () => 1_770_000_000_000,
     }

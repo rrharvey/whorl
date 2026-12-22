@@ -703,6 +703,12 @@ readonly assembledAt: number;
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### path
 
 ```ts
@@ -743,12 +749,6 @@ The bytes of every `ref` part on the path, keyed by its `uri`. The loop
 reads them from the conversation's blob store before `decide` runs, so a
 policy can send a file without waiting on storage. Absent or missing a
 uri, a policy treats that part as one it cannot read.
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
 
 ##### slots
 
@@ -1078,11 +1078,23 @@ again.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](#stepsettings-3) picks others for that step.
 
 ###### Inherited from
 
 [`TurnRequest`](#turnrequest).[`model`](#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`modelSettings`](#modelsettings-8)
 
 ##### now?
 
@@ -1156,18 +1168,6 @@ refused. Absent means free text.
 
 [`TurnRequest`](#turnrequest).[`replySchema`](#replyschema-5)
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](#stepsettings-3) picks another for that step.
-
-###### Inherited from
-
-[`TurnRequest`](#turnrequest).[`sampling`](#sampling-7)
-
 ##### signal?
 
 ```ts
@@ -1218,9 +1218,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.
@@ -1491,6 +1491,12 @@ renderer could have run under a build that had none.
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### placementPolicy
 
 ```ts
@@ -1568,12 +1574,6 @@ readonly rngSeed?: string;
 ```
 
 The only entropy assembly may read. Absent when the policy samples nothing.
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
 
 ##### skills?
 
@@ -3184,6 +3184,62 @@ HTTP status, where the provider gave one. Absent on a connection error.
 
 ***
 
+### ModelSettings
+
+**`Stable`**
+
+Model settings, recorded on `context.assembled` as explainability inputs and
+carried into the request body. Every one of them changes the bytes, so every
+one of them is part of the recipe.
+
+#### Properties
+
+##### effort?
+
+```ts
+readonly effort?: Effort;
+```
+
+##### maxOutputTokens
+
+```ts
+readonly maxOutputTokens: number;
+```
+
+##### stopSequences?
+
+```ts
+readonly stopSequences?: readonly string[];
+```
+
+##### temperature?
+
+```ts
+readonly temperature?: number;
+```
+
+##### thinking?
+
+```ts
+readonly thinking?: "off";
+```
+
+`off` asks the model not to think before it answers. Left out, each
+renderer applies its own default, and says what it is.
+
+A short step is where this matters. A step with a small output ceiling can
+spend that ceiling thinking and stop before it writes any text, and a
+larger ceiling only makes that rarer and dearer. `effort` still applies
+with thinking off, because it also shapes how long the answer runs.
+
+##### topP?
+
+```ts
+readonly topP?: number;
+```
+
+***
+
 ### ModelUsage
 
 **`Stable`**
@@ -3694,6 +3750,12 @@ The exact bytes sent. `renderedHash` covers these and nothing else.
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### providerId
 
 ```ts
@@ -3704,12 +3766,6 @@ readonly providerId: string;
 
 ```ts
 readonly rendererVersion: string;
-```
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
 ```
 
 ***
@@ -4195,6 +4251,12 @@ readonly blocks: readonly Block[];
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### replySchema?
 
 ```ts
@@ -4204,12 +4266,6 @@ readonly replySchema?: Readonly<Record<string, unknown>>;
 The JSON Schema the step's reply must match. Absent means the reply is
 free text, and a renderer writes no format field at all, so a request
 with no schema keeps the bytes it had before the field existed.
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
 
 ##### toolChoice?
 
@@ -4902,11 +4958,23 @@ again.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](#stepsettings-3) picks others for that step.
 
 ###### Inherited from
 
 [`TurnRequest`](#turnrequest).[`model`](#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`modelSettings`](#modelsettings-8)
 
 ##### notifier?
 
@@ -5026,18 +5094,6 @@ readonly runId: RunId;
 
 The run to resume.
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](#stepsettings-3) picks another for that step.
-
-###### Inherited from
-
-[`TurnRequest`](#turnrequest).[`sampling`](#sampling-7)
-
 ##### signal?
 
 ```ts
@@ -5088,9 +5144,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.
@@ -5586,62 +5642,6 @@ readonly sink?: TransientSink;
 
 ***
 
-### SamplingParams
-
-**`Stable`**
-
-Sampling knobs, recorded on `context.assembled` as explainability inputs and
-carried into the request body. Every one of them changes the bytes, so every
-one of them is part of the recipe.
-
-#### Properties
-
-##### effort?
-
-```ts
-readonly effort?: Effort;
-```
-
-##### maxOutputTokens
-
-```ts
-readonly maxOutputTokens: number;
-```
-
-##### stopSequences?
-
-```ts
-readonly stopSequences?: readonly string[];
-```
-
-##### temperature?
-
-```ts
-readonly temperature?: number;
-```
-
-##### thinking?
-
-```ts
-readonly thinking?: "off";
-```
-
-`off` asks the model not to think before it answers. Left out, each
-renderer applies its own default, and says what it is.
-
-A short step is where this matters. A step with a small output ceiling can
-spend that ceiling thinking and stop before it writes any text, and a
-larger ceiling only makes that rarer and dearer. `effort` still applies
-with thinking off, because it also shapes how long the answer runs.
-
-##### topP?
-
-```ts
-readonly topP?: number;
-```
-
-***
-
 ### SendOptions
 
 **`Stable`**
@@ -5943,6 +5943,14 @@ What a step may set. A field left out keeps the turn's own value.
 readonly model?: string;
 ```
 
+##### modelSettings?
+
+```ts
+readonly modelSettings?: ModelSettings;
+```
+
+Replaces the turn's `modelSettings` whole. Half a settings block is not one.
+
 ##### replySchema?
 
 ```ts
@@ -5973,14 +5981,6 @@ The function then sees the same `toolCalls` it saw before, one step later,
 and picks what that step does: a forced call on another model, say.
 `maxSteps` still caps the run, so a model that never calls fails it with
 `max-steps`.
-
-##### sampling?
-
-```ts
-readonly sampling?: SamplingParams;
-```
-
-Replaces the turn's `sampling` whole. Half a sampling block is not one.
 
 ##### systemPrompt?
 
@@ -6698,7 +6698,15 @@ again.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](#stepsettings-3) picks others for that step.
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](#stepsettings-3) picks others for that step.
 
 ##### notifier?
 
@@ -6774,14 +6782,6 @@ refused. Absent means free text.
 readonly runId?: RunId;
 ```
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](#stepsettings-3) picks another for that step.
-
 ##### signal?
 
 ```ts
@@ -6820,9 +6820,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.
@@ -6977,7 +6977,7 @@ type AgentRunConfig = Pick<TurnRequest,
   | "renderer"
   | "adapter"
   | "model"
-  | "sampling"
+  | "modelSettings"
   | "stepSettings"
   | "replySchema"
   | "replyRetries"

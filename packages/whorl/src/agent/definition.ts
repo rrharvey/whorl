@@ -2,7 +2,7 @@
  * An agent definition: what an agent is, with nothing about where it runs.
  *
  * A definition holds the system prompt and its version, the model, the
- * sampling, the per-step settings, the tools, the step ceiling and the budget.
+ * model settings, the per-step settings, the tools, the step ceiling and the budget.
  * It also holds the slots the agent sees beside the transcript and where they
  * go in the request, the resolvers that turn a slot's references into text,
  * the pre-assembly hooks that fill slots, the skills the model may load, and
@@ -30,7 +30,7 @@ import {
   type ModelProvider,
   type ProposalHook,
   type Resolver,
-  type SamplingParams,
+  type ModelSettings,
   type SlotBlockPosition,
   type StepSettingsFunction,
 } from '../run/index.js'
@@ -54,7 +54,7 @@ import {
 import { isClientTool, type AgentTool } from './tool.js'
 
 const DEFAULT_BUDGET_LIMIT = 200_000
-const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 4096, effort: 'low' }
+const DEFAULT_MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 4096, effort: 'low' }
 const DEFAULT_SYSTEM_PROMPT_VERSION = 'agent@1'
 
 /**
@@ -87,7 +87,7 @@ export interface AgentDefinitionOptions {
    * Leave it out for a host that runs one agent and binds nothing.
    */
   readonly name?: string
-  /** The model every step calls, unless `stepSettings` picks another for that step. */
+  /** The model every step calls, unless `stepSettings` picks others for that step. */
   readonly model: string
   /** What the model is told about who it is. Recorded on every turn, with its version. */
   readonly systemPrompt: string
@@ -100,10 +100,10 @@ export interface AgentDefinitionOptions {
    */
   readonly tools?: readonly AgentTool[]
   /** Defaults to 4,096 output tokens at low effort. */
-  readonly sampling?: SamplingParams
+  readonly modelSettings?: ModelSettings
   /**
-   * Picks the model, the sampling and the tool choice for each step of a turn.
-   * Whatever it leaves out falls back to `model` and `sampling`. Leave it out
+   * Picks the model, its settings and the tool choice for each step of a turn.
+   * Whatever it leaves out falls back to `model` and `modelSettings`. Leave it out
    * and every step runs the same way.
    */
   readonly stepSettings?: StepSettingsFunction
@@ -253,7 +253,7 @@ export interface AgentDefinition<HostContext = unknown> {
   readonly systemPrompt: string
   readonly systemPromptVersion: string
   readonly tools: readonly AgentTool[]
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   readonly stepSettings?: StepSettingsFunction
   readonly replySchema?: ReplySchema
   readonly replyRetries?: number
@@ -404,7 +404,7 @@ export function defineAgent<HostContext = undefined>(
     systemPrompt: options.systemPrompt,
     systemPromptVersion: options.systemPromptVersion ?? DEFAULT_SYSTEM_PROMPT_VERSION,
     tools,
-    sampling: options.sampling ?? DEFAULT_SAMPLING,
+    modelSettings: options.modelSettings ?? DEFAULT_MODEL_SETTINGS,
     ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
     ...(options.replySchema === undefined ? {} : { replySchema: options.replySchema }),
     ...(options.replyRetries === undefined ? {} : { replyRetries: options.replyRetries }),
@@ -472,7 +472,7 @@ export function agentRunOptions(
     renderer: provider.renderer,
     adapter: provider.adapter,
     model: definition.model,
-    sampling: definition.sampling,
+    modelSettings: definition.modelSettings,
     ...(definition.stepSettings === undefined ? {} : { stepSettings: definition.stepSettings }),
     ...(definition.replySchema === undefined ? {} : { replySchema: definition.replySchema }),
     ...(definition.replyRetries === undefined ? {} : { replyRetries: definition.replyRetries }),

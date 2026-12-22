@@ -68,7 +68,7 @@ const host = createHttpHost({
 ```
 
 Each entry carries what a [turn](./glossary.md#turn) of that agent runs with: [renderer](./glossary.md#renderer), [adapter](./glossary.md#adapter), model,
-sampling, step settings, assembly, tools, [slots](./glossary.md#slot) and [hooks](./glossary.md#hook). The key names the agent. An
+model settings, step settings, assembly, tools, [slots](./glossary.md#slot) and [hooks](./glossary.md#hook). The key names the agent. An
 entry whose own `agent` field names something else is refused at startup, and so is a
 `defaultAgent` that is not a key.
 

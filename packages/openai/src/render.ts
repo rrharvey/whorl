@@ -475,8 +475,8 @@ function unknownChoice(choice: never): never {
  * set, so a key nobody asked for never moves the hash.
  */
 function body(input: RenderInput): Record<string, unknown> {
-  const { sampling } = input
-  if (sampling.stopSequences !== undefined && sampling.stopSequences.length > 0) {
+  const { modelSettings } = input
+  if (modelSettings.stopSequences !== undefined && modelSettings.stopSequences.length > 0) {
     throw new TypeError(
       'the OpenAI Responses API has no stop sequences, so a step that sets stopSequences cannot be sent',
     )
@@ -485,7 +485,7 @@ function body(input: RenderInput): Record<string, unknown> {
   const built: Record<string, unknown> = {
     model: input.model,
     store: false,
-    max_output_tokens: sampling.maxOutputTokens,
+    max_output_tokens: modelSettings.maxOutputTokens,
   }
 
   const system = systemItem(input.blocks, marks)
@@ -499,7 +499,7 @@ function body(input: RenderInput): Record<string, unknown> {
   // `thinking: 'off'` is effort `none`. Some models refuse `none`, and their 400
   // names the levels they take, so it goes out as asked. With neither set, the
   // model's own default applies.
-  const effort = sampling.thinking === 'off' ? 'none' : sampling.effort
+  const effort = modelSettings.thinking === 'off' ? 'none' : modelSettings.effort
   if (effort !== undefined) built['reasoning'] = { effort }
 
   // A reply schema is a strict `json_schema` text format. The API wants a
@@ -514,10 +514,10 @@ function body(input: RenderInput): Record<string, unknown> {
   // refuse this field too.
   if (marks) built['prompt_cache_options'] = { mode: 'explicit' }
 
-  // Sampling knobs go out only when the caller set one. Reasoning models
+  // Model settings go out only when the caller set one. Reasoning models
   // refuse them, and their 400 says so.
-  if (sampling.temperature !== undefined) built['temperature'] = sampling.temperature
-  if (sampling.topP !== undefined) built['top_p'] = sampling.topP
+  if (modelSettings.temperature !== undefined) built['temperature'] = modelSettings.temperature
+  if (modelSettings.topP !== undefined) built['top_p'] = modelSettings.topP
 
   return built
 }
@@ -538,7 +538,7 @@ export const openaiRenderer: Renderer = {
       model,
       rendererVersion: RENDERER_VERSION,
       body: UTF8.encode(JSON.stringify(body({ ...input, model }))),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }

@@ -146,7 +146,7 @@ const PLACES: Places = {
     resolverVersions: AT.request,
     restatementSteps: AT.request,
     rngSeed: AT.request,
-    sampling: AT.request,
+    modelSettings: AT.request,
     skills: AT.request,
     slotBlockPosition: AT.request,
     slotOrderingVersions: AT.request,

@@ -85,8 +85,8 @@ export function checkRecordedBytes(factory: ProviderFactory, fixture: ProviderFi
     `the request names model "${request.model}" and the input asked for "${fixture.input.model}"`,
   )
   assert(
-    isDeepStrictEqual(request.sampling, fixture.input.sampling),
-    `the request's sampling ${show(request.sampling)} is not the input's ${show(fixture.input.sampling)}`,
+    isDeepStrictEqual(request.modelSettings, fixture.input.modelSettings),
+    `the request's modelSettings ${show(request.modelSettings)} is not the input's ${show(fixture.input.modelSettings)}`,
   )
 }
 

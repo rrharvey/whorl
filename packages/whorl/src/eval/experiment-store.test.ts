@@ -30,7 +30,7 @@ const INPUT: ExperimentInput = {
   datasetVersion: 4,
   baseline: { assembly: { budgetLimit: 20_000 } },
   variants: [
-    { variantId: 'hot', delta: { sampling: { maxOutputTokens: 2048, temperature: 0.9 } } },
+    { variantId: 'hot', delta: { modelSettings: { maxOutputTokens: 2048, temperature: 0.9 } } },
   ],
   trials: 5,
   ceiling: { kind: 'money', currency: 'USD', amount: 40 },

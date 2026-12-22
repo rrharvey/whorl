@@ -28,13 +28,13 @@ import type { SlotTrust } from '../slots/index.js'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /**
- * Sampling knobs, recorded on `context.assembled` as explainability inputs and
+ * Model settings, recorded on `context.assembled` as explainability inputs and
  * carried into the request body. Every one of them changes the bytes, so every
  * one of them is part of the recipe.
  *
  * @stable
  */
-export interface SamplingParams {
+export interface ModelSettings {
   readonly maxOutputTokens: number
   readonly temperature?: number
   readonly topP?: number
@@ -292,7 +292,7 @@ export type ToolChoice =
 export interface RenderInput {
   readonly model: string
   readonly blocks: readonly Block[]
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   /**
    * What the step allows the model to do with the tools. Absent means the host
    * said nothing, and a renderer then writes no tool-choice field at all. A
@@ -331,7 +331,7 @@ export interface ProviderRequest {
   readonly rendererVersion: string
   /** The exact bytes sent. `renderedHash` covers these and nothing else. */
   readonly body: Uint8Array
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
 }
 
 /**

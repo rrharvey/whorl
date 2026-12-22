@@ -35,7 +35,7 @@ export type ReplayInput = Omit<
   | 'renderer'
   | 'adapter'
   | 'model'
-  | 'sampling'
+  | 'modelSettings'
   | 'stepSettings'
   | 'assembly'
   | 'tools'
@@ -57,7 +57,7 @@ export async function runReplay(
     renderer: host.renderer,
     adapter: host.adapter,
     model: host.model,
-    sampling: host.sampling,
+    modelSettings: host.modelSettings,
     ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
     assembly: host.assembly,
     secretHashKey: host.secretHashKey,

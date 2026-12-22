@@ -85,7 +85,7 @@ await runTurn({
       model: input.model,
       rendererVersion: 'fake/json@1',
       body: new TextEncoder().encode(JSON.stringify(input.blocks.length)),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }),
   },
   adapter: {
@@ -95,7 +95,7 @@ await runTurn({
     send: () => process.kill(process.pid, 'SIGKILL'),
   },
   model: 'fake-1',
-  sampling: { maxOutputTokens: 16 },
+  modelSettings: { maxOutputTokens: 16 },
   assembly: { budgetLimit: 100000 },
   runId: ${JSON.stringify(RUN)},
 })

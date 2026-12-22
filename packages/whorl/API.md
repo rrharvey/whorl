@@ -450,6 +450,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `ModelResponseFailed`: The `model.response.failed` event.
 - interface `ModelResponseFailedPayload`: The stream broke.
 - interface `ModelRetryNotice`: One failed attempt the adapter chose to retry.
+- interface `ModelSettings`: Model settings, recorded on `context.assembled` as explainability inputs and carried into the request body.
 - interface `ModelUsage`: The usage a model call reported, normalized for Whorl, plus the provider's own object.
 - interface `NormalizedUsage`: Token counts every provider is expected to report, normalized to one shape so cost and metrics code never has to branch per provider.
 - interface `OfferedTool`: The slice of a tool declaration that enters the request.
@@ -533,7 +534,6 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - function `runTurn(request: TurnRequest & { replySchema?: Schema }): Promise<TurnResult<ReplyOf<Schema>>>`: Runs steps until the model stops asking for tools.
 - class `RunWriter`: Writes the events of one run to the log.
 - interface `RunWriterOptions`: Settings for a RunWriter.
-- interface `SamplingParams`: Sampling knobs, recorded on `context.assembled` as explainability inputs and carried into the request body.
 - interface `SendOptions`: Callbacks for streamed output and retries, and a signal to cancel the call.
 - interface `SkillCatalogEntry`: One line of the catalog: what the model reads to decide whether to load a skill.
 - type `SlotBlockPosition`: Whether the slot block renders after the transcript or in front of it.
@@ -877,6 +877,7 @@ Advanced. Imported from `@rharvey/whorl/eval/advanced`. The [reference page](../
 - class `ExperimentError`: A declaration this build cannot run, or one that belongs to somebody else.
 - type `ExperimentId`: An experiment's identifier, unique within a tenant.
 - function `listRecordedRuns(driver: StorageDriver, scope: ConversationScope): Promise<readonly RecordedRun[]>`: Every run recorded in one conversation, with how it ended.
+- function `readDeclaration(text: string): ExperimentDeclaration`: Reads a declaration back from the JSON text a store kept.
 - function `recipeMatches(expected: Partial<RecipeSummary>): Scorer`: Whether the run was configured the way it was meant to be.
 - function `recordId(sourceEventId: string, scorer: Pick<AnyScorer, "id" | "version">): string`: Length-prefixed, like `streamKey`, so no scorer id can be built to collide with another.
 - class `ReplayError`: A replay could not be set up.

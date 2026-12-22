@@ -28,7 +28,7 @@ import {
   type ProviderRequest,
   type RenderInput,
   type Renderer,
-  type SamplingParams,
+  type ModelSettings,
   type StepSettingsFunction,
   type TurnResult,
 } from '../run/index.js'
@@ -66,7 +66,7 @@ export const CONTEXT: CommandContext = {
   principal: principalId('usr_1'),
 }
 
-export const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
+export const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 64 }
 
 export const NOW = (): number => 1_770_000_000_000
 
@@ -184,7 +184,7 @@ export const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -379,7 +379,7 @@ export async function recordSlotRun(
       renderer: jsonRenderer,
       adapter: scriptedModel(script),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: {
         budgetLimit: 100_000,
         ...(options.tools === undefined ? {} : { tools: options.tools.declarations }),
@@ -412,7 +412,7 @@ export async function recordRun(
     readonly text?: string
     /** How many steps the run may take. Set to 1 with a script that asks for a tool to record a failure. */
     readonly maxSteps?: number
-    /** Per-step model, sampling and tool choice for the recording. */
+    /** Per-step model, its settings and tool choice for the recording. */
     readonly stepSettings?: StepSettingsFunction
   } = {},
 ): Promise<TurnResult> {
@@ -438,7 +438,7 @@ export async function recordRun(
       renderer: jsonRenderer,
       adapter: scriptedModel(script),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
       assembly: {
         budgetLimit: 100_000,

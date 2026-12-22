@@ -156,7 +156,7 @@ const recipe = (head: NodeId): ContextAssembledPayload => {
       path: [{ nodeId: head, role: 'user', parts: [inlineText('hello')] }],
       model: 'claude-opus-5',
       providerId: 'anthropic',
-      sampling: { maxOutputTokens: 64 },
+      modelSettings: { maxOutputTokens: 64 },
       assembledAt: 1_770_000_000_000,
       stepIndex: 0,
       slots: [],

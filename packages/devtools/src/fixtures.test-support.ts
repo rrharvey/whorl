@@ -27,7 +27,7 @@ import {
   type Renderer,
   type AgentRunConfig,
   type Guardrail,
-  type SamplingParams,
+  type ModelSettings,
   type StepSettingsFunction,
   type FileInput,
 } from '@rharvey/whorl/run'
@@ -47,7 +47,7 @@ export const SCOPE: ConversationScope = {
 }
 export const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
 export const PRINCIPAL = principalId('usr_1')
-export const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
+export const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 64 }
 
 export function context(): Omit<CommandContext, 'causedBy'> {
   return { traceId: traceId(`trace_${ulid()}`), initiator: 'user', principal: PRINCIPAL }
@@ -76,7 +76,7 @@ export const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -237,7 +237,7 @@ export async function recordTurn(
     renderer: options.renderer ?? jsonRenderer,
     adapter,
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: {
       budgetLimit: 100_000,
       systemPrompt: { text: 'be terse', version: 'fixture@1' },

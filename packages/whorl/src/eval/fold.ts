@@ -421,7 +421,7 @@ function recipeOf(payload: ContextAssembledPayload): RecipeSummary {
   return {
     model: payload.model,
     providerId: payload.providerId,
-    sampling: payload.sampling,
+    modelSettings: payload.modelSettings,
     ...(payload.toolChoice === undefined ? {} : { toolChoice: payload.toolChoice }),
     restatementSteps: payload.restatementSteps,
     // Absent stays absent, same as the renderer versions below.

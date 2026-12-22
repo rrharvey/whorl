@@ -56,7 +56,7 @@ function renderer(version: string): Renderer {
         model: input.model,
         rendererVersion: version,
         body: new Uint8Array(),
-        sampling: input.sampling,
+        modelSettings: input.modelSettings,
       }
     },
   }
@@ -117,7 +117,7 @@ const BASE: VariantConfig = {
   renderer: renderer('fake/json@1'),
   adapter: adapter('anthropic'),
   model: 'claude-sonnet-5',
-  sampling: { maxOutputTokens: 1024, temperature: 1 },
+  modelSettings: { maxOutputTokens: 1024, temperature: 1 },
   assembly: ASSEMBLY,
   specs: new Map([['search', SEARCH_SPEC]]),
   slots: { declarations: [SLOT] },
@@ -143,16 +143,16 @@ describe('applying a variant', () => {
   it('produces the configuration the delta says', () => {
     const config = applyVariant(BASE, {
       model: 'claude-opus-5',
-      sampling: { maxOutputTokens: 2048, temperature: 0.2 },
+      modelSettings: { maxOutputTokens: 2048, temperature: 0.2 },
     })
     expect(config.model).toBe('claude-opus-5')
-    expect(config.sampling).toStrictEqual({ maxOutputTokens: 2048, temperature: 0.2 })
+    expect(config.modelSettings).toStrictEqual({ maxOutputTokens: 2048, temperature: 0.2 })
   })
 
-  it('replaces the sampling block whole rather than merging half of one', () => {
-    const config = applyVariant(BASE, { sampling: { maxOutputTokens: 2048 } })
+  it('replaces the settings block whole rather than merging half of one', () => {
+    const config = applyVariant(BASE, { modelSettings: { maxOutputTokens: 2048 } })
     // The baseline's temperature is gone, because the delta stated the block.
-    expect(config.sampling).toStrictEqual({ maxOutputTokens: 2048 })
+    expect(config.modelSettings).toStrictEqual({ maxOutputTokens: 2048 })
   })
 
   it('leaves every assembly field the delta did not name exactly as it was', () => {

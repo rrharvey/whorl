@@ -14,7 +14,7 @@ const renderer = chatCompletionsRenderer({ providerId: 'notes-host' })
 const REQUEST: ProviderRequest = renderer.render({
   model: 'local-model',
   blocks: [{ role: 'user', nodeId: nodeId('n1'), parts: [{ kind: 'text', text: 'hello' }] }],
-  sampling: { maxOutputTokens: 64 },
+  modelSettings: { maxOutputTokens: 64 },
   tools: [],
 })
 

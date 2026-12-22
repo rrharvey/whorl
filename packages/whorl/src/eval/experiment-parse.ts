@@ -23,14 +23,14 @@
  * are before any run.
  */
 
-import type { Effort, PlacementPolicy, SamplingParams, SlotBlockPosition } from '../run/index.js'
+import type { Effort, PlacementPolicy, ModelSettings, SlotBlockPosition } from '../run/index.js'
 import type { ParseResult } from '../tools/index.js'
 import { BASELINE_VARIANT_ID, type Variant, type VariantDelta } from './variant.js'
 import type { ExperimentInput } from './experiment.js'
 
 const KNOWN_DELTA_FIELDS = new Set([
   'model',
-  'sampling',
+  'modelSettings',
   'assembly',
   'slotDeclarations',
   'specs',
@@ -57,7 +57,7 @@ const KNOWN_ASSEMBLY_FIELDS = new Set([
   'dataNotice',
 ])
 
-const KNOWN_SAMPLING_FIELDS = new Set([
+const KNOWN_MODEL_SETTINGS = new Set([
   'maxOutputTokens',
   'temperature',
   'topP',
@@ -89,7 +89,7 @@ const KNOWN_RESTATEMENT_FIELDS = new Set(['systemPrompt', 'tools', 'slots'])
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly Effort[]
 
-const THINKING = ['off'] as const satisfies readonly NonNullable<SamplingParams['thinking']>[]
+const THINKING = ['off'] as const satisfies readonly NonNullable<ModelSettings['thinking']>[]
 
 const PLACEMENT_POLICIES = ['substitute', 'supersede'] as const satisfies readonly PlacementPolicy[]
 
@@ -217,30 +217,32 @@ function checkSpecs(value: unknown, name: string, issues: string[]): void {
   }
 }
 
-function checkSampling(value: unknown, at: string, issues: string[]): void {
+function checkModelSettings(value: unknown, at: string, issues: string[]): void {
   if (value === undefined) return
   if (!isRecord(value)) {
-    issues.push(`${at}sampling must be an object`)
+    issues.push(`${at}modelSettings must be an object`)
     return
   }
   // Required on the way out to the provider, and a delta replaces the whole
-  // block, so a variant that names sampling has to state this one.
-  checkCount(value['maxOutputTokens'], `${at}sampling.maxOutputTokens`, 1, issues)
+  // block, so a variant that names modelSettings has to state this one.
+  checkCount(value['maxOutputTokens'], `${at}modelSettings.maxOutputTokens`, 1, issues)
   if (value['maxOutputTokens'] === undefined) {
-    issues.push(`${at}sampling.maxOutputTokens is required, because sampling is replaced whole`)
+    issues.push(
+      `${at}modelSettings.maxOutputTokens is required, because modelSettings is replaced whole`,
+    )
   }
-  checkNumber(value['temperature'], `${at}sampling.temperature`, issues)
-  checkNumber(value['topP'], `${at}sampling.topP`, issues)
+  checkNumber(value['temperature'], `${at}modelSettings.temperature`, issues)
+  checkNumber(value['topP'], `${at}modelSettings.topP`, issues)
   const stops = value['stopSequences']
   if (
     stops !== undefined &&
     (!Array.isArray(stops) || stops.some((one) => typeof one !== 'string'))
   ) {
-    issues.push(`${at}sampling.stopSequences must be an array of strings`)
+    issues.push(`${at}modelSettings.stopSequences must be an array of strings`)
   }
-  checkChoice(value['effort'], `${at}sampling.effort`, EFFORTS, issues)
-  checkChoice(value['thinking'], `${at}sampling.thinking`, THINKING, issues)
-  rejectUnknown(value, KNOWN_SAMPLING_FIELDS, issues, `${at}sampling.`)
+  checkChoice(value['effort'], `${at}modelSettings.effort`, EFFORTS, issues)
+  checkChoice(value['thinking'], `${at}modelSettings.thinking`, THINKING, issues)
+  rejectUnknown(value, KNOWN_MODEL_SETTINGS, issues, `${at}modelSettings.`)
 }
 
 function checkAssembly(value: unknown, at: string, issues: string[]): void {
@@ -322,7 +324,7 @@ export function checkVariantDelta(value: unknown, prefix: string, issues: string
     return
   }
   checkText(value['model'], `${prefix}model`, issues)
-  checkSampling(value['sampling'], prefix, issues)
+  checkModelSettings(value['modelSettings'], prefix, issues)
   checkAssembly(value['assembly'], prefix, issues)
   const declarations = value['slotDeclarations']
   if (

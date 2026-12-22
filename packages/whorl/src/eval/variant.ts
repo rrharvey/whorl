@@ -3,7 +3,7 @@
  * under.
  *
  * The knobs are the ones `context.assembled` already records — the model, the
- * sampling params, the system prompt version, the tool schemas, the placement,
+ * model settings, the system prompt version, the tool schemas, the placement,
  * where the slot block goes. So a run under a variant records the variant
  * automatically, and there is no second vocabulary for configuration to drift
  * out of step with the first.
@@ -22,9 +22,9 @@
  * a catalog mapping ids to the objects at start. Naming an id the catalog does
  * not hold is refused before any run.
  *
- * **A field a variant sets replaces the baseline's, whole.** Half a sampling
- * block is not a sampling block: a variant that names `sampling` states the
- * sampling params in full, including the ones it is not changing. The same goes
+ * **A field a variant sets replaces the baseline's, whole.** Half a settings
+ * block is not a settings block: a variant that names `modelSettings` states the
+ * model settings in full, including the ones it is not changing. The same goes
  * for the restatement cadence and the slot declarations. `specs` is the one
  * exception and it is per tool name, because a miss-policy override is about
  * one tool and says nothing about the rest.
@@ -39,7 +39,7 @@ import type {
   Renderer,
   ResolverRegistry,
   RestatementSteps,
-  SamplingParams,
+  ModelSettings,
   SlotBlockPosition,
   StepSettingsFunction,
   SystemPrompt,
@@ -106,8 +106,8 @@ export interface AssemblyConfigDelta {
  */
 export interface VariantDelta {
   readonly model?: string
-  /** Replaced whole, not merged. Half a sampling block is not a sampling block. */
-  readonly sampling?: SamplingParams
+  /** Replaced whole, not merged. Half a settings block is not a settings block. */
+  readonly modelSettings?: ModelSettings
   readonly assembly?: AssemblyConfigDelta
   /** Replaced whole. These are what the run declares, not what the case holds. */
   readonly slotDeclarations?: readonly SlotDeclaration[]
@@ -121,7 +121,7 @@ export interface VariantDelta {
   /** Picks the whole resolver registry the `ref` slot members are read through. */
   readonly resolversId?: string
   /**
-   * Picks the function that chooses each step's model, sampling and tool
+   * Picks the function that chooses each step's model, its settings and tool
    * choice, so two variants can compare two turn shapes.
    *
    * A function and not a table of steps, because a turn's shape can depend on
@@ -182,7 +182,7 @@ export type VariantConfig = Pick<
   | 'renderer'
   | 'adapter'
   | 'model'
-  | 'sampling'
+  | 'modelSettings'
   | 'stepSettings'
   | 'assembly'
   | 'tools'
@@ -244,7 +244,7 @@ export function applyVariant(
     renderer: pick(catalog.renderers, delta.rendererId, 'renderer', base.renderer),
     adapter: pick(catalog.adapters, delta.adapterId, 'adapter', base.adapter),
     model: delta.model ?? base.model,
-    sampling: delta.sampling ?? base.sampling,
+    modelSettings: delta.modelSettings ?? base.modelSettings,
     assembly: applyAssembly(base.assembly, delta.assembly, delta.estimatorId, catalog),
     // The tool registry itself is handlers, which no declaration can name. The
     // declarations a variant does vary live on `assembly.tools`.

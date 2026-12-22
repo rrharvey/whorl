@@ -2,7 +2,7 @@
 
 <!-- covers: packages/whorl/src/run/step-settings.ts packages/whorl/src/run/loop.ts packages/anthropic/src/render.ts -->
 
-A [turn](./glossary.md#turn) names one model and one set of sampling options, and by default every [step](./glossary.md#step) of the
+A [turn](./glossary.md#turn) names one model and one set of model settings, and by default every [step](./glossary.md#step) of the
 turn uses them. A step is one model call plus the tool calls that follow it. Some turns
 need a fixed shape. Take a support agent: its first step must call one routing tool on a
 cheap model, and its second step must answer on a stronger model with no tools at all.
@@ -13,7 +13,7 @@ failure the [host](./glossary.md#host) has to catch.
 definition. The turn loop calls it once per step, after the step's [hooks](./glossary.md#hook) run and before
 the context is built. It receives the step index, the names of the tool calls the [run](./glossary.md#run) has
 asked for so far, and the [path](./glossary.md#path) of messages the step will read. It returns any of `model`,
-`sampling`, `toolChoice`, `systemPrompt`, `tools` and `replySchema`. Anything it leaves out falls back to
+`modelSettings`, `toolChoice`, `systemPrompt`, `tools` and `replySchema`. Anything it leaves out falls back to
 the turn's own value.
 
 Whorl records each step's choices on the step's [context record](./glossary.md#context-record),
@@ -114,9 +114,9 @@ checked and what a miss does.
 
 ## Turning thinking off for one step
 
-Put `thinking: 'off'` in a step's sampling to turn thinking off for that step. A short
+Put `thinking: 'off'` in a step's `modelSettings` to turn thinking off for that step. A short
 answer step needs this. With a small output limit, the model can spend every token
-thinking and stop before it writes any text. The sampling's `effort` setting still goes
+thinking and stop before it writes any text. The `effort` setting still goes
 out with thinking off, because it also shapes how long the answer runs.
 
 Anthropic models spell "off" differently, so the renderer picks the form the step's model

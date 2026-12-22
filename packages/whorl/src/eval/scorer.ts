@@ -43,7 +43,7 @@ import type {
   ProposalHookVersion,
   RestatementSteps,
   RunKind,
-  SamplingParams,
+  ModelSettings,
   SlotBlockPosition,
   StopReason,
   ToolChoice,
@@ -104,7 +104,7 @@ export interface RecipeSummary {
    * here did not make the same request — and without this a variant that moved
    * only the temperature looks identically configured to a recipe check.
    */
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   /**
    * What the last step allowed the model to do with the tools. It changes the
    * bytes sent, so two runs that disagree here did not make the same request.

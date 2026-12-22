@@ -105,7 +105,7 @@ const TWO_ROLES: StepSettingsFunction = (step) =>
   step.toolCalls.length === 0
     ? {
         model: 'claude-haiku-5-5',
-        sampling: { maxOutputTokens: 256 },
+        modelSettings: { maxOutputTokens: 256 },
         toolChoice: { kind: 'tool', name: 'route', disableParallelToolUse: true },
       }
     : { model: 'claude-opus-5-5', toolChoice: { kind: 'none' } }
@@ -170,7 +170,7 @@ async function expectRebuilds(
         path: pathTo(conversation.tree, recipe.headNodeId),
         model: recipe.model,
         providerId: recipe.providerId,
-        sampling: recipe.sampling,
+        modelSettings: recipe.modelSettings,
         assembledAt: recipe.assembledAt,
         stepIndex,
         slots: [],
@@ -198,7 +198,7 @@ async function expectRebuilds(
     const rebuilt = anthropicRenderer.render({
       model: recipe.model,
       blocks,
-      sampling: recipe.sampling,
+      modelSettings: recipe.modelSettings,
       tools: tools ?? [],
       ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
     })
@@ -240,7 +240,7 @@ describe('a turn whose steps choose their own model and tool choice', () => {
       renderer: anthropicRenderer,
       adapter,
       model: 'claude-sonnet-5',
-      sampling: { maxOutputTokens: 1024, effort: 'low' },
+      modelSettings: { maxOutputTokens: 1024, effort: 'low' },
       stepSettings: TWO_ROLES,
       assembly: {
         budgetLimit: 100_000,
@@ -294,11 +294,11 @@ describe('a turn whose steps choose their own model and tool choice', () => {
       renderer: anthropicRenderer,
       adapter,
       model: 'claude-haiku-5-5',
-      sampling: { maxOutputTokens: 1024, effort: 'low' },
+      modelSettings: { maxOutputTokens: 1024, effort: 'low' },
       stepSettings: (step) =>
         step.toolCalls.length === 0
           ? { toolChoice: { kind: 'tool', name: 'route' } }
-          : { sampling: brief, toolChoice: { kind: 'none' } },
+          : { modelSettings: brief, toolChoice: { kind: 'none' } },
       assembly: {
         budgetLimit: 100_000,
         systemPrompt: { text: 'Route, then answer.', version: '1' },
@@ -318,7 +318,7 @@ describe('a turn whose steps choose their own model and tool choice', () => {
 
     const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
     const recipes = assembled(events)
-    expect(recipes[1]?.sampling).toStrictEqual(brief)
+    expect(recipes[1]?.modelSettings).toStrictEqual(brief)
     await expectRebuilds(store, conversation, events, recipes, adapter.sent)
   })
 })

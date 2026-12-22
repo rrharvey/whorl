@@ -57,7 +57,7 @@ import { readStatement } from './statement.js'
 import type { ModelAdapter } from './model.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
-import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
+import type { ProviderRequest, RenderInput, Renderer, ModelSettings } from './render.js'
 import { resolverRegistry, type Resolver } from './resolver.js'
 import { appendSlotOperation, type AppendSlotOperationResult } from './state-writer.js'
 
@@ -75,7 +75,7 @@ const USER: CommandContext = {
   principal: principalId('usr_8f3k2'),
 }
 
-const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
+const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 64 }
 
 /**
  * A renderer with nothing in it but JSON. The loop only cares that bytes come
@@ -94,7 +94,7 @@ const jsonRenderer: Renderer = {
             .map((part) => (part.kind === 'text' || part.kind === 'data' ? part.text : part.kind))
             .join(''),
         })),
-        sampling: input.sampling,
+        modelSettings: input.modelSettings,
         tools: input.tools.map((tool) => tool.name),
       }),
     )
@@ -103,7 +103,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -167,7 +167,7 @@ async function take(
     renderer: over.renderer ?? jsonRenderer,
     adapter: over.adapter ?? fakeModel(),
     model: 'fake-1',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: over.assembly ?? { budgetLimit: 100_000 },
     ...(over.tools === undefined ? {} : { tools: over.tools }),
     ...(over.slots === undefined ? {} : { slots: over.slots }),
@@ -247,7 +247,7 @@ describe('a turn that works', () => {
       renderer: jsonRenderer,
       adapter: fakeModel(),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 100_000 },
       parentRunId: runId('run_parent'),
       now: () => 1_770_000_000_000,
@@ -326,7 +326,7 @@ describe('a turn that works', () => {
     const recipe = assembled?.payload as ContextAssembledPayload
 
     // A one-step run always states it in full.
-    expect(assembled?.v).toBe(1)
+    expect(assembled?.v).toBe(2)
     expect(recipe.systemPrompt).toStrictEqual({
       value: 'be brief',
       hash: systemPromptHash('be brief'),
@@ -708,7 +708,7 @@ describe('assembly that cannot run', () => {
       renderer: jsonRenderer,
       adapter: fakeModel(),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 1000 },
     })
 

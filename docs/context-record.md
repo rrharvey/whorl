@@ -31,7 +31,7 @@ in the API reference lists every field. They fall into five groups:
 | Group             | Fields                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | What was sent     | `headNodeId`, `substitutions[]`, `slots`, `systemPrompt`, `tools`, `skills`, `guardrailNotes`                                                                |
-| Which model       | `model`, `providerId`, sampling settings, `toolChoice`, `replySchema`                                                                                        |
+| Which model       | `model`, `providerId`, `modelSettings`, `toolChoice`, `replySchema`                                                                                          |
 | Which code        | `assemblyPolicyId`, `assemblyPolicyVersion`, `rendererVersion`, `resolverVersions[]`, `memberRendererVersions[]`, `reducerVersion`, `budgetEstimatorVersion` |
 | Which settings    | `slotBlockPosition`, `includeDate`, `includeInterrupted`, `dataNotice`, `restatementSteps`, `placementPolicy`, `slotOrderingVersions`                        |
 | Proof and choices | `renderedHash`, `contextIntegrity`, `deviations[]`, `cacheBreakpoint`, `assembledAt`, `proposalHookVersions[]`                                               |

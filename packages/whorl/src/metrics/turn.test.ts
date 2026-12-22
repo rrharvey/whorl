@@ -46,7 +46,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body: new TextEncoder().encode(JSON.stringify({ model: input.model })),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -112,7 +112,7 @@ describe('a real turn', () => {
       renderer: jsonRenderer,
       adapter,
       model: 'fake-1',
-      sampling: { maxOutputTokens: 64 },
+      modelSettings: { maxOutputTokens: 64 },
       assembly: { budgetLimit: 100_000 },
       agent: 'weather',
       now: () => 1_770_000_000_000,

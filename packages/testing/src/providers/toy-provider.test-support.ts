@@ -71,10 +71,10 @@ export function toyProvider(harness: ProviderHarness, flaws: Flaws = {}): ModelP
         if (flaws.readsEnvironment === true) void process.env['TOY_REGION']
         const body = {
           model: input.model,
-          max_tokens: input.sampling.maxOutputTokens,
-          ...(input.sampling.temperature === undefined
+          max_tokens: input.modelSettings.maxOutputTokens,
+          ...(input.modelSettings.temperature === undefined
             ? {}
-            : { temperature: input.sampling.temperature }),
+            : { temperature: input.modelSettings.temperature }),
           messages: input.blocks.map((block) => ({
             role: block.role,
             text: block.parts.map((part) => ('text' in part ? part.text : '')).join(''),
@@ -87,7 +87,7 @@ export function toyProvider(harness: ProviderHarness, flaws: Flaws = {}): ModelP
           model: input.model,
           rendererVersion: flaws.wrongRequestVersion === true ? 'toy/v1@0' : VERSION,
           body: new TextEncoder().encode(JSON.stringify(body)),
-          sampling: input.sampling,
+          modelSettings: input.modelSettings,
         }
       },
     },
@@ -301,14 +301,14 @@ const TEXT_INPUT: RenderInput = {
     { role: 'system', parts: [{ kind: 'text', text: 'You keep notes.' }] },
     { role: 'user', parts: [{ kind: 'text', text: 'Summarize my day.' }] },
   ],
-  sampling: { maxOutputTokens: 200, temperature: 0.5 },
+  modelSettings: { maxOutputTokens: 200, temperature: 0.5 },
   tools: [],
 }
 
 const TOOL_INPUT: RenderInput = {
   model: 'toy-large',
   blocks: [{ role: 'user', parts: [{ kind: 'text', text: 'Save a note that says milk.' }] }],
-  sampling: { maxOutputTokens: 200 },
+  modelSettings: { maxOutputTokens: 200 },
   tools: [{ name: 'save_note', description: 'Saves a note.', inputSchema: { type: 'object' } }],
 }
 
