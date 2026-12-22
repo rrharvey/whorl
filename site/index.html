@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Whorl: see exactly what the model saw</title>
+    <meta
+      name="description"
+      content="A TypeScript framework for building AI agents, with dev tools that show exactly what the model saw."
+    />
+    <meta name="theme-color" content="#347433" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Whorl" />
+    <meta
+      property="og:description"
+      content="A TypeScript framework for building AI agents, with dev tools that show exactly what the model saw."
+    />
+    <meta property="og:url" content="https://rrharvey.github.io/whorl/" />
+    <meta property="og:image" content="https://rrharvey.github.io/whorl/devtools-dark.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://rrharvey.github.io/whorl/" />
+    <link rel="icon" href="whorl.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="copy.js" defer></script>
+  </head>
+  <body>
+    <header class="hero">
+      <svg class="swirl" aria-hidden="true" viewBox="0 0 300 300">
+        <path
+          d="M196.36 192.02C188.44 206.47 168.99 206.91 155.52 201.05C134.37 191.86 118.7 165.16 130.44 143.04C132.07 139.98 134.18 137.18 136.67 134.76C141.32 130.25 147.2 127.15 153.43 125.43C161.27 123.27 169.61 123.26 177.57 124.8C215.86 132.2 248.3 177.6 228.2 215.17C225.62 220 222.22 224.37 218.21 228.11C213.33 232.65 207.58 236.21 201.43 238.75C193.45 242.04 184.83 243.62 176.23 243.79C162.92 244.06 149.64 241.01 137.49 235.65C96.75 217.66 66.15 171.34 77.16 126.14C78.65 119.99 80.93 114.02 83.94 108.45C87.61 101.66 92.36 95.48 97.93 90.15C104.89 83.5 113.09 78.21 121.91 74.36C133.58 69.27 146.17 66.78 158.85 66.24C170.52 65.56 179.42 55.55 178.74 43.88C178.05 32.22 168.04 23.32 156.38 24C137.17 25.38 118.23 30.15 101.06 38.98C88.64 45.37 77.27 53.82 67.75 64.06C59.72 72.69 53.04 82.57 48.06 93.26C43.87 102.26 40.89 111.81 39.18 121.59C28.5 182.78 68.33 243.65 124.49 266.5C163.35 282.3 212.7 279.45 242.17 246.69C247.85 240.38 252.52 233.17 255.91 225.39C258.78 218.81 260.74 211.84 261.74 204.73C268.28 158.58 234.55 113.81 190.41 102.2C177.67 98.85 164.09 98.29 151.24 101.39C140.71 103.92 130.76 108.95 122.82 116.36C118.54 120.35 114.87 125 112.02 130.12C94.72 161.23 111.56 200.01 141.62 215.77C164.81 227.92 198.55 225.71 211.36 199.78C213.51 195.63 211.88 190.54 207.74 188.39C203.6 186.25 198.5 187.87 196.36 192.02Z"
+        />
+      </svg>
+      <div class="wrap">
+        <nav aria-label="Main">
+          <a class="brand" href="./"
+            ><svg aria-hidden="true" viewBox="30 15 240 270" width="30" height="34">
+              <path
+                d="M196.36 192.02C188.44 206.47 168.99 206.91 155.52 201.05C134.37 191.86 118.7 165.16 130.44 143.04C132.07 139.98 134.18 137.18 136.67 134.76C141.32 130.25 147.2 127.15 153.43 125.43C161.27 123.27 169.61 123.26 177.57 124.8C215.86 132.2 248.3 177.6 228.2 215.17C225.62 220 222.22 224.37 218.21 228.11C213.33 232.65 207.58 236.21 201.43 238.75C193.45 242.04 184.83 243.62 176.23 243.79C162.92 244.06 149.64 241.01 137.49 235.65C96.75 217.66 66.15 171.34 77.16 126.14C78.65 119.99 80.93 114.02 83.94 108.45C87.61 101.66 92.36 95.48 97.93 90.15C104.89 83.5 113.09 78.21 121.91 74.36C133.58 69.27 146.17 66.78 158.85 66.24C170.52 65.56 179.42 55.55 178.74 43.88C178.05 32.22 168.04 23.32 156.38 24C137.17 25.38 118.23 30.15 101.06 38.98C88.64 45.37 77.27 53.82 67.75 64.06C59.72 72.69 53.04 82.57 48.06 93.26C43.87 102.26 40.89 111.81 39.18 121.59C28.5 182.78 68.33 243.65 124.49 266.5C163.35 282.3 212.7 279.45 242.17 246.69C247.85 240.38 252.52 233.17 255.91 225.39C258.78 218.81 260.74 211.84 261.74 204.73C268.28 158.58 234.55 113.81 190.41 102.2C177.67 98.85 164.09 98.29 151.24 101.39C140.71 103.92 130.76 108.95 122.82 116.36C118.54 120.35 114.87 125 112.02 130.12C94.72 161.23 111.56 200.01 141.62 215.77C164.81 227.92 198.55 225.71 211.36 199.78C213.51 195.63 211.88 190.54 207.74 188.39C203.6 186.25 198.5 187.87 196.36 192.02Z"
+              /></svg
+            >Whorl</a
+          >
+          <div class="links">
+            <a href="https://github.com/rrharvey/whorl/blob/main/docs/README.md">Docs</a>
+            <a href="https://github.com/rrharvey/whorl/tree/main/examples">Examples</a>
+            <a href="https://github.com/rrharvey/whorl">GitHub</a>
+          </div>
+        </nav>
+        <div class="intro">
+          <h1>See exactly what the model saw</h1>
+          <p>
+            Whorl is a TypeScript framework for building AI agents. Its dev tools show every
+            request, tool result and cost, so you can find out why an answer was wrong.
+          </p>
+          <div class="actions">
+            <a class="button" href="#start">Build your first agent</a>
+            <button type="button" data-copy="pnpm add @rharvey/whorl">
+              <code>pnpm add @rharvey/whorl</code><span aria-live="polite">Copy</span>
+            </button>
+          </div>
+        </div>
+        <img
+          src="devtools-dark.png"
+          width="2560"
+          height="1440"
+          alt="The Whorl dev tools. On the left, a chat where the agent says 18°F calls for a winter coat. On the right, each step of the run with its cost and time, and the full request the model was sent."
+        />
+      </div>
+    </header>
+
+    <main>
+      <section class="dark">
+        <div class="wrap">
+          <h2>Find the cause of a wrong answer</h2>
+          <p class="lead">
+            This agent told someone to wear a winter coat on a mild day. Pick a step to see what
+            Whorl recorded.
+          </p>
+          <div class="trace">
+            <fieldset>
+              <legend>Steps of the run</legend>
+              <label
+                ><input type="radio" name="step" id="step-0" /><span>Question</span
+                ><code>user</code></label
+              >
+              <label
+                ><input type="radio" name="step" id="step-1" /><span
+                  >Model asks for the weather</span
+                ><code>1,350 ms</code></label
+              >
+              <label
+                ><input type="radio" name="step" id="step-2" /><span>Weather tool answers</span
+                ><code>1 ms</code></label
+              >
+              <label
+                ><input type="radio" name="step" id="step-3" checked /><span
+                  >Model is called again</span
+                ><code>$0.000303</code></label
+              >
+              <label
+                ><input type="radio" name="step" id="step-4" /><span>Wrong answer</span
+                ><code>707 ms</code></label
+              >
+            </fieldset>
+            <div class="panels" aria-live="polite">
+              <div class="panel" data-step="0">
+                <h3>What the person asked</h3>
+                <pre>I'm heading out for a walk in Chicago. Do I need a winter coat?</pre>
+                <p>A clear question. Nothing wrong here.</p>
+              </div>
+              <div class="panel" data-step="1">
+                <h3>Tool call: get_weather</h3>
+                <pre>{"city":"Chicago"}</pre>
+                <p>The right tool, with the right city.</p>
+              </div>
+              <div class="panel" data-step="2">
+                <h3>Tool result, exactly as recorded</h3>
+                <pre>{"city":"Chicago","temp":18,"sky":"clear"}</pre>
+                <p>The tool meant 18°C, but nothing here says so.</p>
+              </div>
+              <div class="panel" data-step="3">
+                <h3>The tool result inside the request, exactly as sent</h3>
+                <pre>{"city":"Chicago","temp":18,"sky":"clear"}</pre>
+                <p>Here is the cause. The model never saw a unit, so it guessed Fahrenheit.</p>
+              </div>
+              <div class="panel" data-step="4">
+                <h3>What the agent replied</h3>
+                <pre>
+Yes — at 18°F and clear, you’ll want a winter coat. Add gloves, a hat, and a scarf too if you’ll be out a while.</pre>
+                <p>18°C is about 64°F. No coat needed.</p>
+              </div>
+            </div>
+          </div>
+          <div class="fix">
+            <div>
+              <h3>The fix was one name</h3>
+              <pre><del>- temp: 18</del><ins>+ temp_c: 18</ins></pre>
+            </div>
+            <div>
+              <h3>The same question, asked again</h3>
+              <p>
+                “No winter coat needed — it’s about 18°C and clear in Chicago. A light jacket or
+                sweater should be enough for a walk.”
+              </p>
+            </div>
+          </div>
+          <p class="source">
+            Both answers are real, from gpt-5.4-mini on December 22, 2026. The weather tool is a
+            demo that always returns 18.
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap parts">
+          <div>
+            <h2>The parts you’d end up building anyway</h2>
+            <p class="lead">
+              Whorl writes every message, model call and tool call to your own database. Everything
+              here reads from that one record, so the chat, the costs and the traces always agree.
+            </p>
+          </div>
+          <dl>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/approving-tool-calls.md"
+                  >Ask before a risky action</a
+                >
+              </dt>
+              <dd>Mark a tool as needing approval, and the run waits for a person.</dd>
+            </div>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/surviving-a-crash.md"
+                  >Carry on after a crash</a
+                >
+              </dt>
+              <dd>A restarted server picks up the conversation from the record.</dd>
+            </div>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/hosting.md"
+                  >Put the chat in your app</a
+                >
+              </dt>
+              <dd>Serve the agent over HTTP, then use the browser client or the React hooks.</dd>
+            </div>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/evals.md"
+                  >Test a new prompt on old conversations</a
+                >
+              </dt>
+              <dd>Evals rerun recorded turns with the tool results they had the first time.</dd>
+            </div>
+            <div>
+              <dt>
+                <a href="https://github.com/rrharvey/whorl/blob/main/docs/mcp-tools.md"
+                  >Use tools you already have</a
+                >
+              </dt>
+              <dd>Bring in the tools from an MCP server.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="yellow" id="start">
+        <div class="wrap start">
+          <div>
+            <h2>One file gives you a running agent</h2>
+            <p class="lead">
+              You get a chat page, the dev tools and a SQLite database. You need Node.js 24 and a
+              model API key.
+            </p>
+            <pre id="install" tabindex="0" aria-label="Install and run commands">
+pnpm add @rharvey/whorl @rharvey/whorl-anthropic
+pnpm add -D @rharvey/whorl-devtools
+pnpm exec whorl-dev</pre>
+            <p>
+              <a href="https://github.com/rrharvey/whorl/blob/main/docs/start-here.md"
+                >Read the full walkthrough</a
+              >
+            </p>
+          </div>
+          <pre id="config" tabindex="0" aria-label="Example whorl.config.ts">
+// whorl.config.ts
+import { createAgent, tool } from '@rharvey/whorl'
+import { anthropicProvider, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
+
+const time = tool({
+  name: 'current_time',
+  description: 'The current time as an ISO 8601 string.',
+  inputSchema: { type: 'object', properties: {} },
+  run: () =&gt; new Date().toISOString(),
+})
+
+export default createAgent({
+  provider: anthropicProvider(), // reads ANTHROPIC_API_KEY
+  model: DEFAULT_MODEL,
+  systemPrompt: 'You are a concise assistant.',
+  tools: [time],
+})</pre>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap facts">
+          <div>
+            <h3>Your choice of model</h3>
+            <p>
+              Anthropic, OpenAI, and hosts that copy OpenAI’s API, such as Ollama, Groq and
+              OpenRouter.
+            </p>
+          </div>
+          <div>
+            <h3>Your own database</h3>
+            <p>
+              Start on SQLite with nothing to set up. Move to Postgres when you need more than one
+              server.
+            </p>
+          </div>
+          <div>
+            <h3>Open source, and early</h3>
+            <p>
+              MIT licensed, with no account to create. Whorl is still 0.x, so a minor release may
+              change the API.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="dark">
+      <div class="wrap">
+        <strong>Whorl</strong>
+        <div class="links">
+          <a href="https://github.com/rrharvey/whorl/blob/main/docs/README.md">Docs</a>
+          <a href="https://github.com/rrharvey/whorl">GitHub</a>
+          <a href="https://www.npmjs.com/package/@rharvey/whorl">npm</a>
+          <a href="https://github.com/rrharvey/whorl/blob/main/CHANGELOG.md">Changelog</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
