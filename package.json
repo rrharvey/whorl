@@ -17,7 +17,7 @@
     "clean": "tsc --build --clean && rm -rf packages/*/dist packages/*/*.tsbuildinfo examples/*/dist examples/*/*.tsbuildinfo coverage",
     "chat": "pnpm --filter @rharvey/whorl-example-chat run start",
     "typecheck": "pnpm --recursive --if-present run typecheck",
-    "lint": "oxlint --ignore-pattern '.claude/worktrees/**' && oxfmt --check '!.claude/worktrees/**' && pnpm packages:check && pnpm docs:check && pnpm docs:api:check",
+    "lint": "oxlint --ignore-pattern '.claude/worktrees/**' && oxfmt --check '!.claude/worktrees/**' && pnpm packages:check && pnpm docs:check && pnpm docs:api:check && pnpm site:check",
     "lint:types": "oxlint --type-aware --ignore-pattern '.claude/worktrees/**'",
     "format": "oxlint --fix --ignore-pattern '.claude/worktrees/**' && oxfmt '!.claude/worktrees/**'",
     "test": "vitest run",
@@ -32,6 +32,8 @@
     "docs:api": "node tools/api-docs/api-docs.mjs write",
     "docs:api:check": "node tools/api-docs/api-docs.mjs check",
     "packages:version": "node scripts/packages.mjs version",
+    "site:build": "node scripts/site.mjs build",
+    "site:check": "node scripts/site.mjs check",
     "check": "pnpm lint && pnpm build && pnpm typecheck && pnpm lint:types && pnpm test"
   },
   "devDependencies": {

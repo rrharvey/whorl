@@ -6,7 +6,8 @@
 pnpm check          # lint + build + typecheck + type-aware lint + test — run before calling work done
 pnpm build          # tsc --build across the workspace (solution-style project references)
 pnpm typecheck      # per-package `tsc --project tsconfig.test.json` (sources *and* tests)
-pnpm lint           # oxlint + oxfmt --check + package manifests + the docs check
+pnpm lint           # oxlint + oxfmt --check + package manifests + the docs check + the homepage check
+pnpm site:build     # write the homepage (site/) to site/dist — published to GitHub Pages from main
 pnpm docs:check     # links, names, ts examples, version text and history phrases in the docs
 pnpm docs:generate  # rebuild the generated tables in event-types.md and client-protocol.md
 pnpm docs:api       # rewrite docs/reference/api and each package's API.md from the TSDoc comments

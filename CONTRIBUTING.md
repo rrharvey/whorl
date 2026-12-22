@@ -46,9 +46,10 @@ pnpm test:watch     # re-run tests on change
 pnpm test:live      # the tests that call a real provider, opt-in, costs money
 pnpm test:postgres  # the Postgres tests, against a throwaway Docker container
 pnpm typecheck      # type-check sources and tests
-pnpm lint           # lint rules, formatting, package manifests and the docs check
+pnpm lint           # lint rules, formatting, package manifests, the docs and the homepage
 pnpm lint:types     # the lint rules that need type information (slower)
 pnpm docs:affected  # the docs pages whose code your branch changed
+pnpm site:build     # the homepage, written to site/dist to open in a browser
 pnpm format         # apply fixes
 pnpm clean          # remove build output
 ```
@@ -82,6 +83,9 @@ pnpm clean          # remove build output
   whose code your branch changed. Read each one and fix what your change made wrong.
   [`docs/writing.md`](./docs/writing.md) is the voice guide, and `pnpm docs:check`
   enforces its mechanical rules.
+- **Keep the homepage in step.** The page in `site/` repeats the README's install commands
+  and first example, and `pnpm lint` fails when they differ. A merge to `main` that changes
+  the page publishes it to [rrharvey.github.io/whorl](https://rrharvey.github.io/whorl/).
 - **Record a choice.** A change that settles a design question adds a short record in
   [`docs/decisions/`](./docs/decisions/README.md).
 - **Leave the version alone.** A feature or fix PR never changes the version. Merged work
