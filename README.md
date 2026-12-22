@@ -111,7 +111,7 @@ built and tested together.
 | [`@rharvey/whorl`](./packages/whorl)               | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
 | [`@rharvey/whorl-anthropic`](./packages/anthropic) | Claude models through the Anthropic SDK                             |
 | [`@rharvey/whorl-openai`](./packages/openai)       | OpenAI models, and any host that copies OpenAI's API                |
-| [`@rharvey/whorl-react`](./packages/react)         | A React hook for a chat page                                        |
+| [`@rharvey/whorl-react`](./packages/react)         | React hooks for a chat page                                         |
 | [`@rharvey/whorl-postgres`](./packages/postgres)   | Storage on Postgres                                                 |
 | [`@rharvey/whorl-devtools`](./packages/devtools)   | The `whorl-dev` command and its web UI                              |
 | [`@rharvey/whorl-testing`](./packages/testing)     | Test kits for writing your own storage driver                       |

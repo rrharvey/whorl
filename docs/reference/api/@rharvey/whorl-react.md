@@ -1,11 +1,12 @@
 # @rharvey/whorl-react
 
-A React hook over the browser client in `@rharvey/whorl/browser`.
+React hooks over the browser client in `@rharvey/whorl/browser`.
 
 `useConversation` opens one conversation on a Whorl HTTP host and keeps the
 component current with it: the messages, the text as it streams, and the
 tool call that waits for the user. The same value carries the functions
-that send a message and answer that call.
+that send a message and answer that call. `useConversationList` loads the
+signed-in user's conversations, for the list beside the chat.
 
 ## Interfaces
 
@@ -319,6 +320,76 @@ readonly [`ClientMessageNode`](whorl/client.md#clientmessagenode)[]
 
 ***
 
+### ConversationList
+
+**`Stable`**
+
+What [useConversationList](#useconversationlist) returns: the rows loaded so far, and the
+functions that load more. Both functions keep the same identity while the
+options stay the same. Neither rejects. A failure is in `error`.
+
+#### Properties
+
+##### conversations
+
+```ts
+readonly conversations: readonly ConversationListItem[];
+```
+
+The rows loaded so far, most recently active first. Each conversation appears once.
+
+##### error
+
+```ts
+readonly error: Error | undefined;
+```
+
+Why the last request failed. Cleared when the next one starts.
+
+##### hasMore
+
+```ts
+readonly hasMore: boolean;
+```
+
+Whether the host has more rows for `loadMore` to fetch.
+
+##### loading
+
+```ts
+readonly loading: boolean;
+```
+
+Whether a request is on its way. The rows already loaded stay in place meanwhile.
+
+##### loadMore
+
+```ts
+readonly loadMore: () => Promise<void>;
+```
+
+Adds the next page to the end. Does nothing while a request is on its way,
+or when there are no more rows.
+
+###### Returns
+
+`Promise`\<`void`\>
+
+##### refresh
+
+```ts
+readonly refresh: () => Promise<void>;
+```
+
+Loads the list again from the top, as many rows as it shows now. New and
+changed conversations move up, and deleted ones go.
+
+###### Returns
+
+`Promise`\<`void`\>
+
+***
+
 ### PausedToolCall
 
 **`Stable`**
@@ -359,6 +430,19 @@ readonly waitingFor: "result" | "approval";
 What the run waits for. Send a `result` with `answerToolCall`, and an
 `approval` with `decideToolCall`.
 
+## Type Aliases
+
+### ConversationListOptions
+
+```ts
+type ConversationListOptions = Omit<ListConversationsOptions, "cursor" | "signal">;
+```
+
+**`Stable`**
+
+Settings for [useConversationList](#useconversationlist): where the host is, and which
+conversations to list.
+
 ## Functions
 
 ### useConversation()
@@ -388,3 +472,30 @@ each call opens its own connection.
 #### Returns
 
 [`Conversation`](#conversation)
+
+***
+
+### useConversationList()
+
+```ts
+function useConversationList(options): ConversationList;
+```
+
+**`Stable`**
+
+Lists the signed-in user's conversations, for a history list beside a chat.
+
+The first page loads when the component mounts. The list does not follow the
+server by itself, so call `refresh` when something may have changed, such as
+after a message is sent. A new `baseUrl`, `agent`, `archived` or `limit`
+starts a new list. New `headers` do not: every request reads the latest ones.
+
+#### Parameters
+
+##### options
+
+[`ConversationListOptions`](#conversationlistoptions)
+
+#### Returns
+
+[`ConversationList`](#conversationlist)

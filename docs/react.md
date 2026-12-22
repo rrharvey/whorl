@@ -6,20 +6,21 @@
 component. Give it the address of your [HTTP host](./hosting.md) and a conversation id. It
 returns the messages, the answer as it streams in, and the functions that send a message,
 upload a file, stop a [run](./glossary.md#run) and answer a tool call. The component
-renders again whenever any of that changes. The hook lives in its own package,
+renders again whenever any of that changes. `useConversationList` loads the signed-in user's
+past conversations, for the list beside the chat. The hooks live in their own package,
 `@rharvey/whorl-react`, so an app without React never installs React.
 
-The hook connects when the component mounts and disconnects when it unmounts. Everything
+`useConversation` connects when the component mounts and disconnects when it unmounts. Everything
 it shows comes from the server's log, so a page reload or a second tab rebuilds the same
 conversation, and a dropped connection picks up where it stopped. You keep no copy of the
 messages in your own state.
 
-The hook draws nothing. You write the markup, and the examples below are a starting point
-to copy. It is a thin layer over the browser client that
+The hooks draw nothing. You write the markup, and the examples below are a starting point
+to copy. They are a thin layer over the browser client that
 [`hosting.md`](./hosting.md#the-browser-client) describes, so everything that page says
 about the state and the errors holds here too.
 
-Read this page to build a chat page, to answer a tool that waits for the user, and to
+Read this page to build a chat page with a history list, to answer a tool that waits for the user, and to
 learn what to watch for with sign-in, server rendering and long conversations. You need a
 running host first. [`examples/web-host`](../examples/web-host) is one you can copy, and
 it answers from a scripted model, so you can build the page before you have an API key.
@@ -30,7 +31,7 @@ it answers from a scripted model, so you can build the page before you have an A
 pnpm add @rharvey/whorl @rharvey/whorl-react
 ```
 
-The hook works with React 18 and later.
+The hooks work with React 18 and later.
 
 ```tsx
 import { useState } from 'react'
@@ -105,6 +106,61 @@ function Message({ message }: { message: Conversation['messages'][number] }) {
   `crypto.randomUUID()`, and the first message starts it. Keep the id in the page's
   address or your own database, so the user can come back to it.
 
+## List past conversations
+
+`useConversationList` loads the first page of the user's conversations when the component
+mounts, most recent first. The host decides which ones the user may see
+([`access-control.md`](./access-control.md#the-history-list)).
+
+```tsx
+import { useEffect } from 'react'
+import { useConversationList } from '@rharvey/whorl-react'
+
+interface HistoryProps {
+  token: string
+  /** The open chat's `activeRun?.runId`, which changes with each message sent. */
+  latestRun: string | undefined
+  onSelect: (conversationId: string) => void
+}
+
+export function History({ token, latestRun, onSelect }: HistoryProps) {
+  const { conversations, loading, hasMore, error, loadMore, refresh } = useConversationList({
+    baseUrl: '/whorl',
+    headers: { authorization: `Bearer ${token}` },
+  })
+
+  useEffect(() => {
+    if (latestRun !== undefined) void refresh()
+  }, [latestRun, refresh])
+
+  return (
+    <nav aria-label="Past conversations">
+      {conversations.map((row) => (
+        <button key={row.conversationId} onClick={() => onSelect(row.conversationId)}>
+          {row.preview ?? 'Untitled'} · {new Date(row.lastActivity).toLocaleDateString()}
+        </button>
+      ))}
+      {error !== undefined && <p role="alert">The list did not load.</p>}
+      {hasMore && (
+        <button disabled={loading} onClick={() => void loadMore()}>
+          Show more
+        </button>
+      )}
+    </nav>
+  )
+}
+```
+
+- **The list does not update by itself**, because the host has no stream for it. Call
+  `refresh` when something may have changed. The example does so after each message, so a
+  new conversation appears as soon as its first message is saved.
+- **`refresh` reloads as many rows as the list shows**, so a user who pressed "Show more"
+  keeps their place. The old rows stay on screen until the new ones arrive.
+- **`loadMore` and `refresh` never reject.** A failure goes in `error`, and the rows
+  already loaded stay. The next call clears it.
+- **`agent`, `archived` and `limit` narrow the list.** Archived conversations are left out
+  unless you ask for them, and `limit` sets the rows per page.
+
 ## Answer a tool that waits for the user
 
 Two kinds of tool call stop the run until the user acts. A
@@ -155,11 +211,11 @@ is a new object after every update, so listing it would answer again.
 
 ## What to expect
 
-- **Call the hook once per conversation on a page.** Each call opens its own connection.
+- **Call `useConversation` once per conversation on a page.** Each call opens its own connection.
   Pass the result to child components, or put it in a context of your own.
 - **Inline `headers` are fine.** Every request reads the latest ones, so a refreshed token
   takes effect without a reconnect. `headers` can also be a function that fetches a token.
-- **Give the component a new `key` when another user signs in**, such as
+- **Give the components a new `key` when another user signs in**, such as
   `<Chat key={userId} />`. New headers alone do not clear the messages already on the
   page, so the next user would see the last user's conversation.
 - **A new `conversationId` starts clean.** The old connection closes, and the messages are

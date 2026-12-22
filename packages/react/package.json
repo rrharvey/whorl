@@ -1,7 +1,7 @@
 {
   "name": "@rharvey/whorl-react",
   "version": "0.3.1",
-  "description": "A React hook for a Whorl conversation: messages, streamed text, and waiting tool calls",
+  "description": "React hooks for Whorl: a live conversation, and the list of past ones",
   "license": "MIT",
   "repository": {
     "type": "git",
