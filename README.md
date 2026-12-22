@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://rrharvey.github.io/whorl/">Homepage</a> ·
+  <a href="https://whorl.rharv.com/">Homepage</a> ·
   <a href="./docs/start-here.md">Start here</a> ·
   <a href="./docs/README.md">Docs</a> ·
   <a href="./examples">Examples</a> ·

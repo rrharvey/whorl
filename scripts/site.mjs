@@ -1,5 +1,5 @@
 /**
- * The homepage in `site/`, published at https://rrharvey.github.io/whorl/.
+ * The homepage in `site/`, published at https://whorl.rharv.com/.
  *
  *   node scripts/site.mjs build   write the finished page to site/dist
  *   node scripts/site.mjs check   fail when the page points at something missing
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SITE = join(ROOT, 'site')
 const DIST = join(SITE, 'dist')
-const HOME = 'https://rrharvey.github.io/whorl/'
+const HOME = 'https://whorl.rharv.com/'
 const REPOSITORY = 'https://github.com/rrharvey/whorl'
 
 /** Files the page shows that live elsewhere in the repository. */
