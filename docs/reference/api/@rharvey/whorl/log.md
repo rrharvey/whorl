@@ -1938,6 +1938,73 @@ Defaults to `gating`.
 
 ***
 
+### RecentConversation
+
+**`Stable`**
+
+One conversation in a recency listing, and its place in the order.
+
+#### Properties
+
+##### activity
+
+```ts
+readonly activity: number;
+```
+
+The store's counter at the last write to any of the conversation's
+streams. A higher number is more recent, and no two conversations in a
+tenant share one. It is not a time.
+
+##### conversationId
+
+```ts
+readonly conversationId: ConversationId;
+```
+
+***
+
+### RecentConversationsQuery
+
+**`Stable`**
+
+Which page of the most recently active conversations to list.
+
+#### Properties
+
+##### before?
+
+```ts
+readonly before?: number;
+```
+
+List only conversations whose `activity` is below this number: the last
+row's `activity` from the page before. Omit for the first page.
+
+##### limit?
+
+```ts
+readonly limit?: number;
+```
+
+Defaults to 100.
+
+##### principal?
+
+```ts
+readonly principal?: PrincipalId;
+```
+
+Match only conversations this principal opened a stream on, as in [ConversationQuery](#conversationquery).
+
+##### tenantId
+
+```ts
+readonly tenantId: TenantId;
+```
+
+***
+
 ### StorageDriver
 
 **`Stable`**
@@ -2071,6 +2138,36 @@ loops until it gets one.
 ###### Returns
 
 `Promise`\<readonly [`ConversationId`](events.md#conversationid)[]\>
+
+##### listRecentConversations()?
+
+```ts
+listRecentConversations?(query): Promise<readonly RecentConversation[]>;
+```
+
+Optional. A page of the conversations in a tenant, most recently active
+first, each with its `activity`, so a caller can ask for the page after.
+`principal` matches the way [StorageDriver.listConversations](#listconversations) does.
+
+No row repeats across pages for a store nobody is writing to. A
+conversation that is written to between two pages gets a new, higher
+`activity` and moves to the front. If it had not been listed yet, the
+later pages do not hold it, and a fresh first page does. That suits a
+person scrolling a history list. A program that must see every
+conversation walks `listConversations` with `order: 'id'` instead.
+
+A page shorter than `limit` means there is no more. Every driver Whorl
+ships has this method. One without it cannot serve a history list.
+
+###### Parameters
+
+###### query
+
+[`RecentConversationsQuery`](#recentconversationsquery)
+
+###### Returns
+
+`Promise`\<readonly [`RecentConversation`](#recentconversation)[]\>
 
 ##### listStreams()
 

@@ -63,6 +63,7 @@ const INITIAL_STATE: ClientState = {
   pendingToolCalls: [],
   streamingText: undefined,
   unsupportedProtocol: undefined,
+  accessDenied: undefined,
 }
 
 type Actions = Omit<ConversationClient, 'getState' | 'subscribe' | 'close'>

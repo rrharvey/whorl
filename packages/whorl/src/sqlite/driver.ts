@@ -42,6 +42,8 @@ import {
   type OpenOptions,
   type LogRecord,
   type OpenedStream,
+  type RecentConversation,
+  type RecentConversationsQuery,
   type StorageDriver,
   type StreamId,
   type VerifiedTail,
@@ -328,6 +330,36 @@ export class SqliteDriver implements StorageDriver {
       .all(query.tenantId, query.principal ?? null, limit, query.after ?? null)
 
     return rows.map((row) => conversationId(asText(row['conversation'])))
+  }
+
+  async listRecentConversations(
+    query: RecentConversationsQuery,
+  ): Promise<readonly RecentConversation[]> {
+    this.#assertOpen()
+    const limit = query.limit ?? 100
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new RangeError(`limit must be a positive integer, got ${limit}`)
+    }
+    // The cursor sits in HAVING, because a conversation's activity is the
+    // newest tick across all its streams. In WHERE it would drop a busy
+    // conversation's newest streams and list it by an older one. A tick is
+    // given to one stream only, so the order has no ties.
+    const rows = this.database
+      .prepare(
+        `SELECT conversation, MAX(updated) AS activity
+         FROM streams
+         WHERE tenant = ? AND destroyed = 0
+         GROUP BY conversation
+         HAVING (?2 IS NULL OR SUM(principal = ?2) > 0) AND (?4 IS NULL OR MAX(updated) < ?4)
+         ORDER BY activity DESC
+         LIMIT ?3`,
+      )
+      .all(query.tenantId, query.principal ?? null, limit, query.before ?? null)
+
+    return rows.map((row) => ({
+      conversationId: conversationId(asText(row['conversation'])),
+      activity: asInteger(row['activity']),
+    }))
   }
 
   async listTenants(): Promise<readonly TenantId[]> {

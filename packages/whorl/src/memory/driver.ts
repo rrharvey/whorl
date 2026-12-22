@@ -24,6 +24,8 @@ import {
   type LogRecord,
   type OpenOptions,
   type OpenedStream,
+  type RecentConversation,
+  type RecentConversationsQuery,
   type StorageDriver,
   type StreamId,
   type VerifiedTail,
@@ -38,7 +40,7 @@ interface StreamState {
   records: LogRecord[]
   /** Set once, when the stream is first opened, so streams have a creation order. */
   readonly created: number
-  /** Bumped on open and on append, so "most recently active" has an order. */
+  /** Set on the first open and bumped on append, so "most recently active" has an order. */
   updated: number
   /**
    * The tombstone. The entry outlives its records so a writer that was stalled
@@ -56,9 +58,13 @@ interface Watcher {
   readonly settle: () => void
 }
 
-/** One conversation's blob namespace, keyed the way the driver's maps are. */
+/**
+ * One conversation's blob namespace, keyed the way the driver's maps are. A
+ * plain `tenant:conversation` join would give tenant `a` with conversation
+ * `b:c` the files of tenant `a:b` with conversation `c`.
+ */
 function blobNamespace(scope: ConversationScope): string {
-  return `${scope.tenantId}:${scope.conversationId}`
+  return streamKey({ scope: 'conversation', ...scope })
 }
 
 /**
@@ -97,7 +103,9 @@ export class MemoryDriver implements StorageDriver {
     state.epoch += 1
     // Kept from the first open, so resuming never rewrites who started it.
     state.principal ??= options.principal
-    state.updated = this.#nextTick()
+    // Only the first open counts as activity. Opening an existing stream again,
+    // as a host does to read it, must not move its conversation up a list.
+    if (!this.#streams.has(key)) state.updated = this.#nextTick()
     this.#streams.set(key, state)
 
     const epoch = state.epoch
@@ -177,6 +185,33 @@ export class MemoryDriver implements StorageDriver {
       ? page.toSorted()
       : page.toSorted((a, b) => (latest.get(b) ?? 0) - (latest.get(a) ?? 0))
     return ordered.slice(0, query.limit ?? 100)
+  }
+
+  // `async` for the reason `listConversations` gives.
+  // oxlint-disable-next-line eslint/require-await
+  async listRecentConversations(
+    query: RecentConversationsQuery,
+  ): Promise<readonly RecentConversation[]> {
+    const limit = query.limit ?? 100
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new RangeError(`limit must be a positive integer, got ${limit}`)
+    }
+    const latest = new Map<ConversationId, number>()
+    const matched = new Set<ConversationId>()
+    for (const state of this.#streams.values()) {
+      if (state.destroyed || state.id.tenantId !== query.tenantId) continue
+      const conversation = state.id.conversationId
+      latest.set(conversation, Math.max(latest.get(conversation) ?? 0, state.updated))
+      if (query.principal === undefined || state.principal === query.principal) {
+        matched.add(conversation)
+      }
+    }
+    return [...latest]
+      .filter(([id]) => matched.has(id))
+      .map(([id, activity]) => ({ conversationId: id, activity }))
+      .filter((row) => query.before === undefined || row.activity < query.before)
+      .toSorted((a, b) => b.activity - a.activity)
+      .slice(0, limit)
   }
 
   listTenants(): Promise<readonly TenantId[]> {

@@ -444,6 +444,106 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
       })
     })
 
+    describe('paging the most recent conversations', () => {
+      const ALEX = principalId('usr_alex')
+      const SAM = principalId('usr_sam')
+
+      // `listRecentConversations` is optional, so each test here skips at
+      // runtime when the driver leaves it out, as the `watch` tests do.
+      const recentOrSkip = (ctx: {
+        skip: () => void
+      }): NonNullable<StorageDriver['listRecentConversations']> => {
+        const list = driver.listRecentConversations?.bind(driver)
+        if (list === undefined) {
+          ctx.skip()
+          throw new Error('unreachable: skip() stops the test')
+        }
+        return list
+      }
+
+      /** Opens and writes each conversation in turn, so the last one named is the most recent. */
+      const write = async (...ids: readonly string[]): Promise<void> => {
+        for (const id of ids) {
+          // One at a time, because the order they are written in is the point.
+          // oxlint-disable-next-line eslint/no-await-in-loop
+          const writer = await openWriter(driver, conversationStream(id), { principal: ALEX })
+          // oxlint-disable-next-line eslint/no-await-in-loop
+          await writer.appendDurable(encode('a'))
+        }
+      }
+
+      it('pages from the most recent to the oldest, each conversation once', async (ctx) => {
+        const list = recentOrSkip(ctx)
+        await write('conv_b', 'conv_c', 'conv_a')
+
+        const first = await list({ tenantId: TENANT, limit: 2 })
+        expect(first.map((row) => row.conversationId)).toStrictEqual(['conv_a', 'conv_c'])
+        const before = first.at(-1)?.activity
+        if (before === undefined) throw new Error('the first page was empty')
+        const second = await list({ tenantId: TENANT, limit: 2, before })
+        expect(second.map((row) => row.conversationId)).toStrictEqual(['conv_b'])
+      })
+
+      it('gives every conversation its own activity, higher for a later write', async (ctx) => {
+        const list = recentOrSkip(ctx)
+        await write('conv_1', 'conv_2', 'conv_3')
+        const rows = await list({ tenantId: TENANT })
+        const activity = rows.map((row) => row.activity)
+        expect(new Set(activity).size).toBe(3)
+        expect(activity).toStrictEqual(activity.toSorted((a, b) => b - a))
+      })
+
+      it('places a conversation by its newest stream, never by an older one', async (ctx) => {
+        const list = recentOrSkip(ctx)
+        await write('conv_1', 'conv_2')
+        const [newest] = await list({ tenantId: TENANT, limit: 1 })
+        if (newest === undefined) throw new Error('the first page was empty')
+        // conv_1 had not been listed. A run moves it to the front, so it leaves
+        // the later pages instead of showing there by its older stream.
+        const run = await openWriter(driver, runStream('conv_1', 'run_1'))
+        await run.appendDurable(encode('b'))
+
+        expect(await list({ tenantId: TENANT, before: newest.activity })).toStrictEqual([])
+        const fresh = await list({ tenantId: TENANT })
+        expect(fresh.map((row) => row.conversationId)).toStrictEqual(['conv_1', 'conv_2'])
+      })
+
+      it('does not count opening an existing stream as activity', async (ctx) => {
+        const list = recentOrSkip(ctx)
+        await write('conv_1', 'conv_2')
+        await driver.open(conversationStream('conv_1'))
+        const rows = await list({ tenantId: TENANT })
+        expect(rows.map((row) => row.conversationId)).toStrictEqual(['conv_2', 'conv_1'])
+      })
+
+      it('narrows to a principal through any stream, and never leaves the tenant', async (ctx) => {
+        const list = recentOrSkip(ctx)
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(runStream('conv_1', 'run_1'), { principal: SAM })
+        await driver.open(conversationStream('conv_2'), { principal: ALEX })
+        await driver.open(conversationStream('conv_3', OTHER_TENANT), { principal: SAM })
+
+        const rows = await list({ tenantId: TENANT, principal: SAM })
+        expect(rows.map((row) => row.conversationId)).toStrictEqual(['conv_1'])
+      })
+
+      it('leaves out a destroyed conversation', async (ctx) => {
+        const list = recentOrSkip(ctx)
+        const gone = conversationStream('conv_1')
+        await driver.open(gone, { principal: ALEX })
+        await driver.destroyConversation(
+          { tenantId: TENANT, conversationId: conversationId('conv_1') },
+          [{ stream: gone, tailSeq: 0 }],
+        )
+        expect(await list({ tenantId: TENANT })).toStrictEqual([])
+      })
+
+      it('refuses a limit that is not a positive integer', async (ctx) => {
+        const list = recentOrSkip(ctx)
+        await expect(list({ tenantId: TENANT, limit: 0 })).rejects.toThrow(RangeError)
+      })
+    })
+
     describe('walking every conversation in a tenant', () => {
       /** Pages to the end the way a caller would, and returns everything it saw. */
       async function walk(limit: number): Promise<readonly string[]> {

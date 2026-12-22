@@ -15,6 +15,11 @@
  * That's deliberate — a turn can take a while, and there is no reason to hold
  * an HTTP request open for it when SSE already exists for exactly this.
  *
+ * With a `canAccess` check set, every route that touches a conversation asks it
+ * first. The routes that name the conversation in their path are checked in one
+ * place, before their handler runs. The run routes learn the conversation from
+ * the body, the query string or the live run, and check it there.
+ *
  * Three routes start no run at all (`POST .../branches`, `POST .../path`,
  * `POST .../deletion`). Each is one command against the conversation, and that
  * command's write is on disk before the route answers, so there is nothing
@@ -35,7 +40,12 @@ import type { RequestListener } from 'node:http'
 import type { ClientEvent } from '../client/index.js'
 import type { CaughtUpData, UnsupportedProtocolBody } from '../client/protocol.js'
 import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION, toClientEvent } from '../client/index.js'
-import { parseProtocolVersion, UNSUPPORTED_PROTOCOL } from '../client/protocol.js'
+import {
+  ACCESS_DENIED,
+  parseProtocolVersion,
+  UNSUPPORTED_PROTOCOL,
+  type ConversationListPage,
+} from '../client/protocol.js'
 import type {
   ApplyResult,
   BranchReason,
@@ -45,6 +55,11 @@ import type {
   SecretHashKey,
 } from '../conversation/index.js'
 import {
+  conversationStart,
+  listConversationSummaries,
+  type ConversationSummary,
+} from '../conversation/summaries.js'
+import {
   conversationId,
   nodeId,
   principalId,
@@ -53,6 +68,7 @@ import {
   toolCallId,
   ulid,
   type ContentPart,
+  type ConversationId,
   type DurableEvent,
   type NodeId,
   type PrincipalId,
@@ -92,6 +108,7 @@ import {
   type UploadOptions,
 } from './uploads.js'
 import type { UploadedFile } from '../client/protocol.js'
+import type { ConversationAccessCheck, ConversationAction } from './access.js'
 import { ConversationPool, type ConversationLease } from './conversation-pool.js'
 import {
   IdentityRejectedError,
@@ -204,6 +221,26 @@ export interface HttpHostSharedOptions {
    * else.
    */
   readonly identity: IdentityResolver
+  /**
+   * Decides who may read, write or delete each conversation inside a tenant.
+   * The host asks it on every request for a conversation, and for every row of
+   * the conversation list.
+   *
+   * **Left out, every user in a tenant can read, write and delete every
+   * conversation in it**, given its id. That is right only when each tenant is
+   * one person, or a group that shares everything. Pass `startedByCaller` to
+   * keep each conversation to the person who started it, or your own check to
+   * share them by your app's rules.
+   */
+  readonly canAccess?: ConversationAccessCheck
+  /**
+   * Whose conversations `GET /conversations` lists. `own`, the default, lists
+   * the ones the caller has sent a message in. `tenant` lists every
+   * conversation in the tenant. Either way, `canAccess` then drops each one the
+   * caller may not read, so with no `canAccess`, `tenant` shows every user's
+   * conversations to every other user.
+   */
+  readonly conversationList?: 'own' | 'tenant'
   /**
    * A path prefix the routes sit under, such as `/whorl`. A request
    * outside it answers 404. Leave it unset when the server in front already
@@ -397,6 +434,29 @@ function requireString(fields: Record<string, unknown>, field: string): string {
   }
   return value
 }
+
+/** The most rows a caller may ask the conversation list for at once. */
+const MAX_LIST_LIMIT = 100
+const DEFAULT_LIST_LIMIT = 20
+
+const ARCHIVED_FILTERS = ['exclude', 'include', 'only'] as const
+
+/** Reads a query parameter written in plain digits, from 1 to `max`. */
+function readCount(params: URLSearchParams, name: string, max: number): number | undefined {
+  const value = params.get(name)
+  if (value === null) return undefined
+  const parsed = /^[0-9]{1,16}$/.test(value) ? Number(value) : 0
+  if (parsed < 1 || parsed > max) {
+    throw new HttpError(400, `"${name}" is not a value this host takes`)
+  }
+  return parsed
+}
+
+/**
+ * How often an open stream asks `canAccess` again, so a person whose access was
+ * taken away stops receiving without the host ending every connection.
+ */
+const ACCESS_RECHECK_MS = 60_000
 
 const BRANCH_REASONS: readonly BranchReason[] = ['edit', 'regenerate', 'retry', 'fork']
 const DELETION_REASONS: readonly DeletionReason[] = ['user-request', 'retention', 'admin']
@@ -699,6 +759,12 @@ function conversationKey(scope: ConversationScope): string {
   return JSON.stringify([scope.tenantId, scope.conversationId])
 }
 
+/** A run this process has in flight, and the conversation it belongs to. */
+interface LiveRun {
+  readonly controller: AbortController
+  readonly conversationId: ConversationId
+}
+
 /**
  * The key for a run this process has in flight. The tenant is part of it, so
  * a caller can only see or cancel a run of its own tenant. JSON-encoded for
@@ -754,7 +820,23 @@ function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () 
   }
 }
 
+/**
+ * Where a route's access check happens. `path`: the path names the
+ * conversation, and the host checks `action` before the handler runs. `handler`:
+ * the path names a run, or nothing, so the handler finds the conversation and
+ * checks it. Every route has to say, so a new one cannot skip the question.
+ */
+type RouteAccess =
+  | { readonly at: 'path'; readonly action: ConversationAction }
+  | { readonly at: 'handler' }
+
+const READ: RouteAccess = { at: 'path', action: 'read' }
+const WRITE: RouteAccess = { at: 'path', action: 'write' }
+const DELETE: RouteAccess = { at: 'path', action: 'delete' }
+const IN_HANDLER: RouteAccess = { at: 'handler' }
+
 type RouteName =
+  | 'list'
   | 'messages'
   | 'upload'
   | 'blob'
@@ -771,18 +853,45 @@ const ROUTES: readonly {
   readonly name: RouteName
   readonly method: 'GET' | 'POST'
   readonly pattern: RegExp
+  readonly access: RouteAccess
 }[] = [
-  { name: 'messages', method: 'POST', pattern: /^\/conversations\/([^/]+)\/messages$/ },
-  { name: 'upload', method: 'POST', pattern: /^\/conversations\/([^/]+)\/blobs$/ },
-  { name: 'blob', method: 'GET', pattern: /^\/conversations\/([^/]+)\/blobs$/ },
-  { name: 'branches', method: 'POST', pattern: /^\/conversations\/([^/]+)\/branches$/ },
-  { name: 'path', method: 'POST', pattern: /^\/conversations\/([^/]+)\/path$/ },
-  { name: 'deletion', method: 'POST', pattern: /^\/conversations\/([^/]+)\/deletion$/ },
-  { name: 'stream', method: 'GET', pattern: /^\/conversations\/([^/]+)\/stream$/ },
-  { name: 'tool-result', method: 'POST', pattern: /^\/runs\/([^/]+)\/tool-result$/ },
-  { name: 'tool-decision', method: 'POST', pattern: /^\/runs\/([^/]+)\/tool-decision$/ },
-  { name: 'cancel', method: 'POST', pattern: /^\/runs\/([^/]+)\/cancel$/ },
-  { name: 'run', method: 'GET', pattern: /^\/runs\/([^/]+)$/ },
+  { name: 'list', method: 'GET', pattern: /^\/conversations$/, access: IN_HANDLER },
+  {
+    name: 'messages',
+    method: 'POST',
+    pattern: /^\/conversations\/([^/]+)\/messages$/,
+    access: WRITE,
+  },
+  { name: 'upload', method: 'POST', pattern: /^\/conversations\/([^/]+)\/blobs$/, access: WRITE },
+  { name: 'blob', method: 'GET', pattern: /^\/conversations\/([^/]+)\/blobs$/, access: READ },
+  {
+    name: 'branches',
+    method: 'POST',
+    pattern: /^\/conversations\/([^/]+)\/branches$/,
+    access: WRITE,
+  },
+  { name: 'path', method: 'POST', pattern: /^\/conversations\/([^/]+)\/path$/, access: WRITE },
+  {
+    name: 'deletion',
+    method: 'POST',
+    pattern: /^\/conversations\/([^/]+)\/deletion$/,
+    access: DELETE,
+  },
+  { name: 'stream', method: 'GET', pattern: /^\/conversations\/([^/]+)\/stream$/, access: READ },
+  {
+    name: 'tool-result',
+    method: 'POST',
+    pattern: /^\/runs\/([^/]+)\/tool-result$/,
+    access: IN_HANDLER,
+  },
+  {
+    name: 'tool-decision',
+    method: 'POST',
+    pattern: /^\/runs\/([^/]+)\/tool-decision$/,
+    access: IN_HANDLER,
+  },
+  { name: 'cancel', method: 'POST', pattern: /^\/runs\/([^/]+)\/cancel$/, access: IN_HANDLER },
+  { name: 'run', method: 'GET', pattern: /^\/runs\/([^/]+)$/, access: IN_HANDLER },
 ]
 
 /**
@@ -803,15 +912,20 @@ function stripBasePath(basePath: string, pathname: string): string | undefined {
   return undefined
 }
 
-/** Which route a request is for, and the conversation or run id in its path. */
+/**
+ * Which route a request is for, and the conversation or run id in its path. The
+ * list route has no id, and gets an empty one.
+ */
 function matchRoute(
   method: string,
   pathname: string,
-): { readonly name: RouteName; readonly id: string } | undefined {
+): { readonly name: RouteName; readonly id: string; readonly access: RouteAccess } | undefined {
   for (const route of ROUTES) {
     if (route.method !== method) continue
     const match = route.pattern.exec(pathname)
-    if (match !== null) return { name: route.name, id: requireGroup(match, 1) }
+    if (match === null) continue
+    const id = route.name === 'list' ? '' : requireGroup(match, 1)
+    return { name: route.name, id, access: route.access }
   }
   return undefined
 }
@@ -977,8 +1091,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       : startIdleSweep(pool, options.idleWriterSweepMs)
 
   // Keyed by `liveRunKey`, so one tenant's run is invisible to another's
-  // cancel, tool-result and run-state requests.
-  const abortControllers = new Map<string, AbortController>()
+  // cancel, tool-result and run-state requests. Each names its conversation,
+  // because a cancel names only the run and the access check needs both.
+  const liveRuns = new Map<string, LiveRun>()
   // Every run promise still in flight, so `close()` can wait for them to
   // finish writing before closing the writers underneath them.
   const runsInFlight = new Set<Promise<unknown>>()
@@ -998,6 +1113,90 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     if (clientEvent !== undefined && clientEvent.durability === 'transient') {
       bus.publish(key, clientEvent)
     }
+  }
+
+  /**
+   * Asks the host's `canAccess` whether this caller may do this, and refuses
+   * with a 403 unless it answers exactly `true`. A host with no check lets
+   * every caller of the tenant through, with no read of the log.
+   *
+   * `isNew` comes back for the stream, which has to ask again once somebody
+   * starts the conversation it is watching.
+   */
+  async function requireAccess(
+    caller: Caller,
+    id: ConversationId,
+    action: ConversationAction,
+  ): Promise<{ readonly isNew: boolean }> {
+    if (options.canAccess === undefined) return { isNew: false }
+    const start = await conversationStart(options.driver, {
+      tenantId: caller.tenantId,
+      conversationId: id,
+    })
+    if (!(await askAccess(caller, id, action, start))) throw new HttpError(403, ACCESS_DENIED)
+    return { isNew: start === undefined }
+  }
+
+  /** `start` is what the log says of the conversation's beginning, or `undefined` for a new one. */
+  async function askAccess(
+    caller: Caller,
+    id: ConversationId,
+    action: ConversationAction,
+    start: { readonly startedBy?: PrincipalId } | undefined,
+  ): Promise<boolean> {
+    if (options.canAccess === undefined) return true
+    const allowed: unknown = await options.canAccess({
+      action,
+      tenantId: caller.tenantId,
+      principal: caller.principal,
+      conversationId: id,
+      isNew: start === undefined,
+      ...(start?.startedBy === undefined ? {} : { startedBy: start.startedBy }),
+      ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
+    })
+    // Compared to `true`, because a check written in plain JavaScript can
+    // answer with an object or a string, and either would count as a yes.
+    return allowed === true
+  }
+
+  /**
+   * A page of the caller's conversations, most recent first. Rows leave out who
+   * started each one, because the client never learns a principal.
+   */
+  async function handleList(caller: Caller, params: URLSearchParams): Promise<Response> {
+    if (options.driver.listRecentConversations === undefined) {
+      return json(501, { error: 'not-supported' })
+    }
+    const requested = params.get('agent') ?? undefined
+    if (requested !== undefined && !served.byName.has(requested)) {
+      throw new HttpError(400, `this host serves no agent "${requested}"`)
+    }
+    const archived = ARCHIVED_FILTERS.find((one) => one === (params.get('archived') ?? 'exclude'))
+    if (archived === undefined) {
+      throw new HttpError(400, `"archived" must be one of: ${ARCHIVED_FILTERS.join(', ')}`)
+    }
+    const before = readCount(params, 'cursor', Number.MAX_SAFE_INTEGER)
+
+    const keep = async (summary: ConversationSummary): Promise<boolean> => {
+      const agent = summary.agent ?? served.defaultAgent
+      // A conversation of an agent this host does not serve takes no messages here.
+      if (!served.byName.has(agent)) return false
+      if (requested !== undefined && agent !== requested) return false
+      return await askAccess(caller, summary.conversationId, 'read', summary)
+    }
+    const page = await listConversationSummaries(options.driver, {
+      tenantId: caller.tenantId,
+      ...(options.conversationList === 'tenant' ? {} : { principal: caller.principal }),
+      archived,
+      limit: readCount(params, 'limit', MAX_LIST_LIMIT) ?? DEFAULT_LIST_LIMIT,
+      ...(before === undefined ? {} : { before }),
+      keep,
+    })
+    const body: ConversationListPage = {
+      conversations: page.conversations.map(({ startedBy: _, ...row }) => row),
+      ...(page.next === undefined ? {} : { nextCursor: String(page.next) }),
+    }
+    return json(200, body)
   }
 
   /**
@@ -1228,7 +1427,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       const startedRunId = runId(`run_${ulid()}`)
       const liveKey = liveRunKey(scope.tenantId, startedRunId)
       const controller = new AbortController()
-      abortControllers.set(liveKey, controller)
+      liveRuns.set(liveKey, { controller, conversationId: scope.conversationId })
       const key = conversationKey(scope)
 
       const run = runTurn({
@@ -1262,8 +1461,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
           lease.release()
           // Only remove our own controller — a later request for the same run
           // may have registered a newer one that must stay.
-          if (abortControllers.get(liveKey) === controller) {
-            abortControllers.delete(liveKey)
+          if (liveRuns.get(liveKey)?.controller === controller) {
+            liveRuns.delete(liveKey)
           }
         })
 
@@ -1396,6 +1595,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       tenantId: caller.tenantId,
       conversationId: conversationId(requireString(fields, 'conversationId')),
     }
+    await requireAccess(caller, scope.conversationId, 'write')
     const answeredCallId = toolCallId(requireString(fields, 'toolCallId'))
     const answered =
       kind === 'result' ? { result: readToolResult(fields) } : { decision: readDecision(fields) }
@@ -1413,7 +1613,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // run has no live controller (its promise settled when it paused), so a
     // controller here means the run is mid-flight. Registering ours anyway
     // would clobber the live run's, breaking cancel for it.
-    if (abortControllers.has(liveKey)) {
+    if (liveRuns.get(liveKey)?.conversationId === scope.conversationId) {
       lease.release()
       return json(409, { error: 'already-running' })
     }
@@ -1442,7 +1642,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // One try over the whole window, for the reason `handleSendMessage` gives.
     try {
       const controller = new AbortController()
-      abortControllers.set(liveKey, controller)
+      liveRuns.set(liveKey, { controller, conversationId: scope.conversationId })
       const key = conversationKey(scope)
 
       const run = resumeTurn({
@@ -1469,8 +1669,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         .finally(() => {
           runsInFlight.delete(run)
           lease.release()
-          if (abortControllers.get(liveKey) === controller) {
-            abortControllers.delete(liveKey)
+          if (liveRuns.get(liveKey)?.controller === controller) {
+            liveRuns.delete(liveKey)
           }
         })
     } catch (error) {
@@ -1481,10 +1681,11 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     return json(202, { runId: targetRunId })
   }
 
-  function handleCancel(caller: Caller, runIdParam: string): Response {
-    const controller = abortControllers.get(liveRunKey(caller.tenantId, runId(runIdParam)))
-    if (controller === undefined) return json(404, { error: 'not-running' })
-    controller.abort()
+  async function handleCancel(caller: Caller, runIdParam: string): Promise<Response> {
+    const live = liveRuns.get(liveRunKey(caller.tenantId, runId(runIdParam)))
+    if (live === undefined) return json(404, { error: 'not-running' })
+    await requireAccess(caller, live.conversationId, 'write')
+    live.controller.abort()
     return json(202, { runId: runIdParam })
   }
 
@@ -1498,10 +1699,12 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       return json(400, { error: 'missing conversationId' })
     }
     const targetRunId = runId(runIdParam)
+    const conversation = conversationId(conversationParam)
+    await requireAccess(caller, conversation, 'read')
     const stream: StreamId & { readonly runId: RunId } = {
       scope: 'run',
       tenantId: caller.tenantId,
-      conversationId: conversationId(conversationParam),
+      conversationId: conversation,
       runId: targetRunId,
     }
     const events = await readStream(options.driver, stream)
@@ -1509,7 +1712,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // event is durable, so an empty log alone does not mean "no such run" —
     // it could just be a real run that hasn't flushed yet. Only a run this
     // process never started AND has nothing in the log is truly unknown.
-    if (events.length === 0 && !abortControllers.has(liveRunKey(caller.tenantId, targetRunId))) {
+    // A live run of another conversation is as unknown here as one that never was.
+    const live = liveRuns.get(liveRunKey(caller.tenantId, targetRunId))
+    if (events.length === 0 && live?.conversationId !== conversation) {
       return json(404, { error: 'no-such-run' })
     }
     const state = reconcile(targetRunId, events)
@@ -1528,12 +1733,20 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    * request's signal aborts, or the reader cancels the body), or the hub shuts
    * down. Each of these ends the tails and drops the delta subscription, so a
    * closed connection holds nothing open.
+   *
+   * A stream outlives the request that was checked, so `canAccess` is asked
+   * again in two cases. A stream opened on a conversation nobody had started
+   * asks before it sends that conversation's first event, because somebody else
+   * may have started it. Every stream asks each minute, so a person whose
+   * access was taken away stops receiving. A no, or a check that throws, ends
+   * the stream, and the client's reconnect gets the answer any request would.
    */
   function handleStream(
     request: Request,
     caller: Caller,
     conversationIdParam: string,
     params: URLSearchParams,
+    isNew: boolean,
   ): Response {
     const scope: ConversationScope = {
       tenantId: caller.tenantId,
@@ -1545,8 +1758,10 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
     const stop = new AbortController()
     let unsubscribe: (() => void) | undefined
+    let recheck: NodeJS.Timeout | undefined
     function finish(): void {
       stop.abort()
+      clearInterval(recheck)
       unsubscribe?.()
       unsubscribe = undefined
     }
@@ -1555,10 +1770,48 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const encoder = new TextEncoder()
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        function send(frame: SseFrame): void {
+        function write(frame: SseFrame): void {
           // After a cancel the body is closed, and writing to it would throw.
           if (stop.signal.aborted) return
           controller.enqueue(encoder.encode(formatSseFrame(frame)))
+        }
+        // `waiting`: nobody has started the conversation, so there is nothing
+        // to guard but the `caught-up` frame, which says nothing. `asking`: it
+        // has started, and frames are held until `canAccess` answers.
+        let gate: 'open' | 'waiting' | 'asking' = isNew ? 'waiting' : 'open'
+        const held: SseFrame[] = []
+        function send(frame: SseFrame): void {
+          if (gate === 'open' || (gate === 'waiting' && frame.event === 'caught-up')) {
+            write(frame)
+            return
+          }
+          held.push(frame)
+          if (gate === 'asking') return
+          gate = 'asking'
+          void openGate()
+        }
+        async function openGate(): Promise<void> {
+          if (!(await stillAllowed())) {
+            end()
+            return
+          }
+          gate = 'open'
+          for (const each of held.splice(0)) write(each)
+        }
+        async function endIfRefused(): Promise<void> {
+          if (!(await stillAllowed())) end()
+        }
+        /** Never rejects. A check that throws counts as a no. */
+        async function stillAllowed(): Promise<boolean> {
+          try {
+            const access = await requireAccess(caller, scope.conversationId, 'read')
+            // Still new, though a frame of it is waiting to go out, means the
+            // log and the check disagree about who started it.
+            return gate !== 'asking' || !access.isNew
+          } catch (error) {
+            if (!(error instanceof HttpError)) console.error('canAccess failed', error)
+            return false
+          }
         }
         function end(): void {
           finish()
@@ -1621,6 +1874,11 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
           })
         }
 
+        if (options.canAccess !== undefined && !stop.signal.aborted) {
+          recheck = setInterval(() => void endIfRefused(), ACCESS_RECHECK_MS)
+          recheck.unref()
+        }
+
         void Promise.all(tails).then(end, (error: unknown) => {
           console.error('stream failed', error)
           end()
@@ -1642,15 +1900,18 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       caller: Caller,
       id: string,
       params: URLSearchParams,
+      isNew: boolean,
     ) => Response | Promise<Response>
   > = {
+    list: (_request, caller, _id, params) => handleList(caller, params),
     messages: (request, caller, id) => handleSendMessage(request, caller, id),
     upload: (request, caller, id, params) => handleUpload(request, caller, id, params),
     blob: (_request, caller, id, params) => handleFetchBlob(caller, id, params),
     branches: (request, caller, id) => handleCreateBranch(request, caller, id),
     path: (request, caller, id) => handleMovePath(request, caller, id),
     deletion: (request, caller, id) => handleMarkDeleted(request, caller, id),
-    stream: (request, caller, id, params) => handleStream(request, caller, id, params),
+    stream: (request, caller, id, params, isNew) =>
+      handleStream(request, caller, id, params, isNew),
     'tool-result': (request, caller, id) => handleAnswer(request, caller, id, 'result'),
     'tool-decision': (request, caller, id) => handleAnswer(request, caller, id, 'decision'),
     cancel: (_request, caller, id) => handleCancel(caller, id),
@@ -1688,7 +1949,12 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       headers: request.headers,
     })
 
-    return await routeHandlers[matched.name](request, caller, matched.id, url.searchParams)
+    const { isNew } =
+      matched.access.at === 'path'
+        ? await requireAccess(caller, conversationId(matched.id), matched.access.action)
+        : { isNew: false }
+
+    return await routeHandlers[matched.name](request, caller, matched.id, url.searchParams, isNew)
   }
 
   /** Never rejects. Every failure becomes a JSON error response with its status. */
@@ -1719,7 +1985,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       // hold leases and a sweep would leave them alone, but relying on a second
       // mechanism for that is worse than not asking the question.
       idleSweep?.stop()
-      for (const controller of abortControllers.values()) controller.abort()
+      for (const run of liveRuns.values()) run.controller.abort()
       // Let aborted runs finish writing their cancellation events before the
       // writers underneath them are closed.
       await Promise.allSettled(runsInFlight)

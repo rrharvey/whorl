@@ -10,10 +10,16 @@
  * anyway, so reading `seq` off the parsed envelope skips that step).
  */
 
-import type { ClientEvent, MessageFile, UploadedFile } from '../client/index.js'
+import type {
+  ClientEvent,
+  ConversationListPage,
+  MessageFile,
+  UploadedFile,
+} from '../client/index.js'
 import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '../client/protocol.js'
-import { UNSUPPORTED_PROTOCOL } from '../client/protocol.js'
+import { ACCESS_DENIED, UNSUPPORTED_PROTOCOL } from '../client/protocol.js'
 import {
+  AccessDeniedError,
   NoSuchRunError,
   RunNotRunningError,
   ConversationDeletedError,
@@ -37,8 +43,9 @@ export interface SubscribeHandlers {
   onCaughtUp(): void
   onEvent(event: ClientEvent): void
   /**
-   * Fires for a failed connection. An `UnsupportedProtocolError` is the last
-   * call: the subscription stops reconnecting after it.
+   * Fires for a failed connection. An `UnsupportedProtocolError` or an
+   * `AccessDeniedError` is the last call: the subscription stops reconnecting
+   * after it.
    */
   onError?(error: unknown): void
 }
@@ -110,6 +117,7 @@ function unsupportedProtocol(status: number, body: unknown): UnsupportedProtocol
 
 /** The typed error for a refusal every route can give, or the generic one. */
 function httpError(status: number, body: unknown, message: string): WhorlHttpError {
+  if (status === 403 && errorBody(body) === ACCESS_DENIED) return new AccessDeniedError()
   return unsupportedProtocol(status, body) ?? new WhorlHttpError(status, body, message)
 }
 
@@ -147,19 +155,79 @@ export interface TransportOptions {
   readonly agent?: string
 }
 
+/** The caller's headers, then `extra`, then the protocol version. */
+async function buildHeaders(
+  supplied: RequestHeaders | undefined,
+  extra: Record<string, string> = {},
+): Promise<Headers> {
+  const base = typeof supplied === 'function' ? await supplied() : supplied
+  const headers = new Headers(base)
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value)
+  // Set last, so a supplied header of the same name cannot claim a version
+  // this code does not speak.
+  headers.set(CLIENT_PROTOCOL_HEADER, String(CLIENT_PROTOCOL_VERSION))
+  return headers
+}
+
+/**
+ * Settings for {@link listConversations}: where the host is, and which page to
+ * ask for.
+ *
+ * @stable
+ */
+export interface ListConversationsOptions {
+  readonly baseUrl: string
+  /** The same headers a conversation client sends, with the credential the host reads. */
+  readonly headers?: RequestHeaders
+  /** List only this agent's conversations, on a host that serves several. */
+  readonly agent?: string
+  /**
+   * `exclude`, the default, leaves archived conversations out. `include` keeps
+   * them, and `only` lists nothing else.
+   */
+  readonly archived?: 'exclude' | 'include' | 'only'
+  /** The most rows to return, from 1 to 100. The host defaults to 20. */
+  readonly limit?: number
+  /** The `nextCursor` of the page before. Omit it for the first page. */
+  readonly cursor?: string
+  readonly signal?: AbortSignal
+}
+
+/**
+ * Asks the host for a page of the signed-in user's conversations, most recently
+ * active first.
+ *
+ * Keep asking with each page's `nextCursor` until a page has none. A page can
+ * be short, or empty, and still have one. A conversation that takes a message
+ * between two pages moves to the front, so ask again with no cursor to refresh
+ * the list, and drop a row whose `conversationId` is already shown.
+ *
+ * @stable
+ */
+export async function listConversations(
+  options: ListConversationsOptions,
+): Promise<ConversationListPage> {
+  const params = new URLSearchParams()
+  if (options.agent !== undefined) params.set('agent', options.agent)
+  if (options.archived !== undefined) params.set('archived', options.archived)
+  if (options.limit !== undefined) params.set('limit', String(options.limit))
+  if (options.cursor !== undefined) params.set('cursor', options.cursor)
+  const query = params.size === 0 ? '' : `?${params.toString()}`
+  const res = await fetch(`${options.baseUrl.replace(/\/$/, '')}/conversations${query}`, {
+    headers: await buildHeaders(options.headers),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  })
+  const body = await parseJsonBody(res)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 200 body
+  if (res.status === 200) return body as ConversationListPage
+  throw httpError(res.status, body, `listConversations failed with ${res.status}`)
+}
+
 export function createTransport(options: TransportOptions): Transport {
   const baseUrl = options.baseUrl.replace(/\/$/, '')
 
-  async function requestHeaders(extra: Record<string, string> = {}): Promise<Headers> {
-    const supplied = options.headers
-    const base = typeof supplied === 'function' ? await supplied() : supplied
-    const headers = new Headers(base)
-    for (const [name, value] of Object.entries(extra)) headers.set(name, value)
-    // Set last, so a supplied header of the same name cannot claim a version
-    // this code does not speak.
-    headers.set(CLIENT_PROTOCOL_HEADER, String(CLIENT_PROTOCOL_VERSION))
-    return headers
-  }
+  const requestHeaders = (extra: Record<string, string> = {}): Promise<Headers> =>
+    buildHeaders(options.headers, extra)
 
   async function post(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
     const res = await fetch(`${baseUrl}${path}`, {
@@ -313,8 +381,9 @@ export function createTransport(options: TransportOptions): Transport {
         // connection, so a header function that refreshes the token gets its
         // chance on the next attempt.
         //
-        // A refusal of this client's protocol version is the exception. No
-        // retry can fix it, so the subscription stops for good.
+        // A refusal of this client's protocol version, or of this caller's
+        // access to the conversation, is the exception. Retrying four times a
+        // second fixes neither, so the subscription stops for good.
         if (!res.ok) {
           const failed = httpError(
             res.status,
@@ -322,7 +391,9 @@ export function createTransport(options: TransportOptions): Transport {
             `stream failed with ${res.status}`,
           )
           if (!controller.signal.aborted) handlers.onError?.(failed)
-          if (failed instanceof UnsupportedProtocolError) lifecycle.abort()
+          if (failed instanceof UnsupportedProtocolError || failed instanceof AccessDeniedError) {
+            lifecycle.abort()
+          }
           return
         }
         const body = res.body

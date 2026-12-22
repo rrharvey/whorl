@@ -50,6 +50,7 @@ Serve real users, store the log, track cost, and delete data.
 | Document                                                             | What it covers                                                           |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | [`hosting.md`](./hosting.md)                                         | The HTTP host, the browser client, and the agent package                 |
+| [`access-control.md`](./access-control.md)                           | Who can see which conversation, the default, and the history list        |
 | [`react.md`](./react.md)                                             | A React hook for a chat page, and answering a waiting tool call from it  |
 | [`serving-several-agents.md`](./serving-several-agents.md)           | Naming agents, binding a conversation to one, and one host for several   |
 | [`what-whorl-records.md`](./what-whorl-records.md)                   | What the log holds, what the host keeps, and who enforces a spend cap    |

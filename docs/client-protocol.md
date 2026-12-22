@@ -55,7 +55,10 @@ A client opens `GET /conversations/{id}/stream`. The host answers with server-se
 response, with content type `text/event-stream`.
 
 A client sends whatever credential the host asks for on every request and reconnect.
-The host answers 401 for no identity and 403 for no access, before the route runs. The
+The host answers 401 for no identity and 403 for no access, before the route runs. A 403
+with `{"error":"access-denied"}` is about this one conversation. A client stops reconnecting
+its stream, because asking again gets the same answer. The host may also end an open stream
+when it takes a user's access away, and the reconnect then gets that 403. The
 schema leaves identity out of every request shape. The reference host's `identity` [resolver](./glossary.md#resolver) is in [`hosting.md`](./hosting.md).
 
 The protocol's own query parameters are three:
@@ -265,6 +268,7 @@ first delta for an anchor tells the client it joined part way.
 | `POST /conversations/{id}/deletion`     | `reason`                                                                   | 200 `seq`                                                              | no         |
 | `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`                                   | 202 `runId`                                                            | no         |
 | `POST /runs/{runId}/tool-decision`      | `conversationId`, `toolCallId`, `decision`                                 | 202 `runId`                                                            | no         |
+| `GET /conversations`                    | optional `agent`, `archived`, `limit`, `cursor`                            | 200 `conversations`, and optional `nextCursor`                         | no         |
 | `POST /runs/{runId}/cancel`             | none                                                                       | 202 `runId`                                                            | no         |
 | `GET /runs/{runId}?conversationId={id}` | none                                                                       | 200 `runId`, `finished`, `pausedToolCallId`, and optional `waitingFor` | no         |
 | `POST /conversations/{id}/blobs`        | none                                                                       | 201 `uri`, `mediaType`, `bytes`, `hash`, and optional `name`           | no         |
@@ -294,6 +298,16 @@ A write to a deleted conversation gets `410 {"error":"deleted"}`, and retrying c
 it. Other refusals carry a short `error`: `not-running` from a cancel, `no-such-run` from
 `GET /runs/{runId}`, and `already-running` from a tool result sent to a run that is
 still going.
+
+## Listing conversations
+
+`GET /conversations` answers with a page of the conversations the caller may read, most
+recently active first, as `conversations` and an optional `nextCursor`. The client sends
+`nextCursor` back as `cursor`, unchanged, until a page has none. A page may be short, or
+empty, and still have one, because the host skips conversations the caller may not read. A
+conversation that takes a message between two pages moves to the front. So a client asks
+again with no cursor to refresh, and drops a row whose id it already shows. A host whose
+storage cannot page this way answers 501.
 
 ## Files
 

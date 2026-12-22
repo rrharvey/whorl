@@ -572,6 +572,85 @@ readonly name: string;
 
 ***
 
+### ConversationListItem
+
+**`Stable`**
+
+One conversation in the list `GET /conversations` answers with.
+
+#### Properties
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent the conversation belongs to, on a host whose agents have names.
+
+##### archived
+
+```ts
+readonly archived: boolean;
+```
+
+##### conversationId
+
+```ts
+readonly conversationId: string;
+```
+
+##### lastActivity
+
+```ts
+readonly lastActivity: number;
+```
+
+When it last changed, in milliseconds since the epoch.
+
+##### preview?
+
+```ts
+readonly preview?: string;
+```
+
+The start of the first user message, on one line. Absent when it has no text.
+
+##### startedAt
+
+```ts
+readonly startedAt: number;
+```
+
+When the conversation started, in milliseconds since the epoch.
+
+***
+
+### ConversationListPage
+
+**`Stable`**
+
+One page of the conversation list, most recently active first.
+
+#### Properties
+
+##### conversations
+
+```ts
+readonly conversations: readonly ConversationListItem[];
+```
+
+##### nextCursor?
+
+```ts
+readonly nextCursor?: string;
+```
+
+Send it back as `cursor` for the next page. Absent on the last page. A
+page can be short, or empty, and still have one.
+
+***
+
 ### MessageFile
 
 **`Stable`**

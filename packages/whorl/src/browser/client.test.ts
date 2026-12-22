@@ -21,8 +21,9 @@ import type { ToolDeclaration } from '../tools/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createConversationClient, type ClientState, type ConversationClient } from './client.js'
-import { startRefusingHost } from './protocol.test-support.js'
-import { StaleHeadConflict, UnsupportedProtocolError } from './types.js'
+import { IDENTITY_HEADERS, startHost, startRefusingHost } from './protocol.test-support.js'
+import { listConversations } from './transport.js'
+import { AccessDeniedError, StaleHeadConflict, UnsupportedProtocolError } from './types.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
 const NOW = 1_770_000_000_000
@@ -387,6 +388,79 @@ describe('createConversationClient — protocol version', () => {
       await expect(client.sendMessage('hello')).rejects.toBeInstanceOf(UnsupportedProtocolError)
     } finally {
       client.close()
+      await host.close()
+    }
+  })
+})
+
+describe('a conversation the host keeps this user out of', () => {
+  it('stops reconnecting and says why', async () => {
+    let asked = 0
+    const host = await startHost({
+      canAccess: () => {
+        asked += 1
+        return false
+      },
+    })
+    const client = createConversationClient({
+      baseUrl: host.baseUrl,
+      conversationId: 'c1',
+      headers: IDENTITY_HEADERS,
+    })
+    try {
+      await waitFor(() => client.getState().accessDenied !== undefined)
+      expect(client.getState().connectionStatus).toBe('closed')
+      expect(client.getState().accessDenied).toBeInstanceOf(AccessDeniedError)
+      // Longer than two reconnect delays, so a client that kept trying shows.
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      expect(asked).toBe(1)
+      await expect(client.sendMessage('hello')).rejects.toBeInstanceOf(AccessDeniedError)
+    } finally {
+      client.close()
+      await host.close()
+    }
+  })
+})
+
+describe('listConversations', () => {
+  it('walks the list a page at a time', async () => {
+    const host = await startHost()
+    const clients = ['c1', 'c2', 'c3'].map((id) =>
+      createConversationClient({
+        baseUrl: host.baseUrl,
+        conversationId: id,
+        headers: IDENTITY_HEADERS,
+      }),
+    )
+    try {
+      for (const [index, client] of clients.entries()) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one after another, for the order
+        await waitFor(() => client.getState().connectionStatus === 'live')
+        // oxlint-disable-next-line eslint/no-await-in-loop -- the same conversation
+        await client.sendMessage(`note ${index + 1}`)
+        // oxlint-disable-next-line eslint/no-await-in-loop -- the same conversation
+        await waitFor(() => client.getState().activeRun?.finished === true)
+      }
+      const options = { baseUrl: `${host.baseUrl}/`, headers: () => IDENTITY_HEADERS, limit: 2 }
+      const first = await listConversations(options)
+      expect(first.conversations.map((row) => row.preview)).toStrictEqual(['note 3', 'note 2'])
+      if (first.nextCursor === undefined) throw new Error('expected a second page')
+      const second = await listConversations({ ...options, cursor: first.nextCursor })
+      expect(second.conversations.map((row) => row.preview)).toStrictEqual(['note 1'])
+      expect(second.nextCursor).toBeUndefined()
+    } finally {
+      for (const client of clients) client.close()
+      await host.close()
+    }
+  })
+
+  it('throws the refusal the host gave', async () => {
+    const host = await startHost()
+    try {
+      await expect(listConversations({ baseUrl: host.baseUrl })).rejects.toMatchObject({
+        status: 401,
+      })
+    } finally {
       await host.close()
     }
   })

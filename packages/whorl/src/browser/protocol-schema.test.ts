@@ -267,6 +267,7 @@ function definitionFor(status: number, body: unknown, ok: string): string {
   if (status === 409 && isOtherAgent(body)) return 'OtherAgent'
   if (status === 409) return 'StaleHead'
   if (status === 410) return 'Deleted'
+  if (status === 403) return 'AccessDenied'
   if (status >= 400) return 'Refusal'
   return ok
 }
@@ -480,6 +481,26 @@ function recordedTurns(): Promise<Recording[]> {
         await live.waitFor((frames) => frames.some((raw) => raw.includes('"kind":"ref"')))
       },
     ),
+    // The conversation list, and a conversation the host keeps this caller out of.
+    record(
+      [{ deltas: ['noted'] }],
+      {
+        agent: 'notes',
+        canAccess: ({ conversationId: id }) => id !== 'private',
+      },
+      async ({ host, answer }) => {
+        answer(
+          'list',
+          await get(host.baseUrl, '/conversations', { limit: '1' }),
+          'ConversationList',
+        )
+        const denied = await post(host.baseUrl, '/conversations/private/messages', {
+          text: 'let me in',
+          expectedHeadNodeId: null,
+        })
+        answer('messages', denied, 'SendMessageAccepted')
+      },
+    ),
     // A host with a named agent binds the conversation, and refuses a message
     // that names another agent.
     record([{ deltas: ['sunny'] }], { agent: 'weather' }, async ({ host, answer }) => {
@@ -587,7 +608,7 @@ describe('the schema against the reference host', () => {
     expect(problems).toStrictEqual([])
 
     expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([
-      200, 201, 202, 401, 406, 409, 410, 415,
+      200, 201, 202, 401, 403, 406, 409, 410, 415,
     ])
     const unseen = strict.knownTypes.filter((type) => !seen.has(type)).toSorted()
     expect(unseen).toStrictEqual(NOT_RECORDED)

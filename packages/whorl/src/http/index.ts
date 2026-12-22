@@ -31,6 +31,13 @@ export {
   type ResolvedIdentity,
 } from './identity.js'
 
+export {
+  startedByCaller,
+  type ConversationAccessCheck,
+  type ConversationAccessRequest,
+  type ConversationAction,
+} from './access.js'
+
 // `HttpHostOptions.bus` asks for a `DeltaBus`, so a caller has to be able to
 // name one. `RunBus` is the in-process implementation, exported for a host
 // sharing one bus across several hosts.
