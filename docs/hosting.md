@@ -267,13 +267,10 @@ With `idleWriterSweepMs` set, the host closes conversation writers nobody has us
 that long, to save memory. [`running-on-several-machines.md`](./running-on-several-machines.md)
 covers running the host on several machines.
 
-A [projection](./glossary.md#projection) the host runs has the same shape of cost. Each conversation passed to
-`followConversation` keeps a discovery loop and subscriptions to its streams until the
-host lets go of it. Calling it again for a followed conversation starts nothing new. A host calls `unfollowConversation`
-when a conversation goes quiet, on an idle timer of its own, and the [checkpoints](./glossary.md#checkpoint) it
-leaves let the next follow resume
-([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#following-and-letting-go-of-a-conversation)).
-The diagnostics reader from `createDiagnosticsReader` has the same pair of methods.
+The host also runs [projections](./glossary.md#projection) such as metrics and audit, given as
+its `projections` option. It follows each conversation while somebody is writing to it, and
+lets go on the same idle sweep
+([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#running-metrics-and-audit-on-the-http-host)).
 
 ## The browser client
 
