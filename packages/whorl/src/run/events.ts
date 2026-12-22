@@ -28,7 +28,7 @@ import type {
 } from '../events/index.js'
 import type { ModelUsage, StopReason } from './model.js'
 import type { GuardrailNote } from './guardrail-note.js'
-import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
+import type { OfferedTool, ModelSettings, ToolChoice } from './render.js'
 import type { SkillCatalogEntry } from './skills.js'
 import type { ToolSlotWrite } from '../tools/index.js'
 
@@ -827,11 +827,11 @@ export interface ContextAssembledPayload {
   // being compared, so the recipe states them explicitly rather than leaving a
   // reader to guess them from `rendererVersion` — one renderer serves every
   // model a provider offers, so its version alone doesn't say which model,
-  // provider, or sampling settings were actually used.
+  // provider, or model settings were actually used.
 
   readonly model: string
   readonly providerId: string
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   /**
    * What this step allowed the model to do with the tools, exactly as the
    * renderer was given it. Absent when the host said nothing, which is also
@@ -2069,7 +2069,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [STEP_STARTED]: 1,
   [STEP_COMPLETED]: 1,
   [STEP_FAILED]: 1,
-  [CONTEXT_ASSEMBLED]: 1,
+  [CONTEXT_ASSEMBLED]: 2,
   [CONTEXT_COMPACTED]: CONTEXT_COMPACTED_VERSION,
   [MODEL_REQUEST_STARTED]: 1,
   [MODEL_REQUEST_RETRIED]: 1,

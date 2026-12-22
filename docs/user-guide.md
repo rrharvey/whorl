@@ -60,11 +60,11 @@ import { defineAgent } from '@rharvey/whorl'
 export const agent = defineAgent({
   model: 'claude-sonnet-5',
   systemPrompt: 'You help people plan trips. Ask where they are going before suggesting anything.',
-  sampling: { maxOutputTokens: 16_000, effort: 'medium' },
+  modelSettings: { maxOutputTokens: 16_000, effort: 'medium' },
 })
 ```
 
-Set `sampling` from the start. It sets how long a reply may be and how hard the model thinks. The default is
+Set `modelSettings` from the start. It sets how long a reply may be and how hard the model thinks. The default is
 4,096 tokens at low effort, and the model's thinking uses up part of those tokens. An
 agent that writes long answers or thinks hard needs more.
 

@@ -450,6 +450,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `ModelResponseFailed`: The `model.response.failed` event.
 - interface `ModelResponseFailedPayload`: The stream broke.
 - interface `ModelRetryNotice`: One failed attempt the adapter chose to retry.
+- interface `ModelSettings`: Model settings, recorded on `context.assembled` as explainability inputs and carried into the request body.
 - interface `ModelUsage`: The usage a model call reported, normalized for Whorl, plus the provider's own object.
 - interface `NormalizedUsage`: Token counts every provider is expected to report, normalized to one shape so cost and metrics code never has to branch per provider.
 - interface `OfferedTool`: The slice of a tool declaration that enters the request.
@@ -533,7 +534,6 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - function `runTurn(request: TurnRequest & { replySchema?: Schema }): Promise<TurnResult<ReplyOf<Schema>>>`: Runs steps until the model stops asking for tools.
 - class `RunWriter`: Writes the events of one run to the log.
 - interface `RunWriterOptions`: Settings for a RunWriter.
-- interface `SamplingParams`: Sampling knobs, recorded on `context.assembled` as explainability inputs and carried into the request body.
 - interface `SendOptions`: Callbacks for streamed output and retries, and a signal to cancel the call.
 - interface `SkillCatalogEntry`: One line of the catalog: what the model reads to decide whether to load a skill.
 - type `SlotBlockPosition`: Whether the slot block renders after the transcript or in front of it.
@@ -599,6 +599,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 
 Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/run/advanced.md) has the full comments.
 
+- function `addProviderOptions(body: Record<string, unknown>, providerId: string, settings: ModelSettings, reserved: ReservedFields, without: readonly string[]): void`: Merges the options the settings hold for one provider into a request body.
 - function `appendGuardrailNotes(blocks: readonly Block[], notes: readonly GuardrailNote[]): readonly Block[]`: The blocks with the run's notes added as one user block at the end.
 - class `AssemblyError`: Something about the input assembly cannot honestly render.
 - function `cancelPausedRun(request: CancelPausedRunRequest): Promise<boolean>`: Ends a run that is paused on a client-side tool or on an approval.
@@ -622,6 +623,7 @@ Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../.
 - function `openRun(driver: StorageDriver, conversation: ConversationWriter, context: CommandContext, options: RunWriterOptions): Promise<RunWriter>`: Opens a run's own stream and returns a writer for it.
 - function `proposalHookRegistry(hooks: readonly ProposalHook[]): ProposalHookRegistry`: Builds a registry.
 - function `readRefContent(driver: StorageDriver, scope: ConversationScope, messages: readonly { parts: readonly ContentPart[] }[]): Promise<ReadonlyMap<string, Uint8Array<ArrayBufferLike>>>`: Reads the bytes of every `ref` part in the given messages from the conversation's blob store, keyed by uri.
+- type `ReservedFields`: The request fields a provider option may not name, each with what to do about it.
 - function `resolverRegistry(resolvers: readonly Resolver[]): ResolverRegistry`: Builds a registry.
 - function `sha256(bytes: Uint8Array): `${string}:${string}``: `sha256:<hex>` — an unkeyed hash, so it identifies content by its value and lets anyone verify it wasn't changed, without needing a secret key.
 - function `skillHeldTools(skills: readonly SkillCatalogEntry[], path: readonly SkillPathMessage[], limit: number): ReadonlyMap<string, readonly string[]>`: The tools that skills hold back on this step, each with the names of the skills that would offer it.
@@ -879,6 +881,7 @@ Advanced. Imported from `@rharvey/whorl/eval/advanced`. The [reference page](../
 - class `ExperimentError`: A declaration this build cannot run, or one that belongs to somebody else.
 - type `ExperimentId`: An experiment's identifier, unique within a tenant.
 - function `listRecordedRuns(driver: StorageDriver, scope: ConversationScope): Promise<readonly RecordedRun[]>`: Every run recorded in one conversation, with how it ended.
+- function `readDeclaration(text: string): ExperimentDeclaration`: Reads a declaration back from the JSON text a store kept.
 - function `recipeMatches(expected: Partial<RecipeSummary>): Scorer`: Whether the run was configured the way it was meant to be.
 - function `recordId(sourceEventId: string, scorer: Pick<AnyScorer, "id" | "version">): string`: Length-prefixed, like `streamKey`, so no scorer id can be built to collide with another.
 - class `ReplayError`: A replay could not be set up.

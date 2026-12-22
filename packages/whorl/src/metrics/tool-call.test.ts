@@ -60,7 +60,7 @@ const renderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body: new TextEncoder().encode(JSON.stringify(input.blocks.length)),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -126,7 +126,7 @@ async function toolTurn(): Promise<{ driver: StorageDriver; runId: RunId; hub: S
     renderer,
     adapter: adapter(),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     tools: toolRegistry([
       {

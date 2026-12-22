@@ -45,7 +45,7 @@ import type { RunKind } from '../run/index.js'
  * so none of their numbers change — and this says which derivation each row
  * came out of.
  *
- * It moved to 3 for three more: the sampling params, the restatement cadence,
+ * It moved to 3 for three more: the model settings, the restatement cadence,
  * and the pre-assembly hooks. Nothing rescores. `recipeMatches` builds its
  * scorer id out of the field names it was handed, so a check that names
  * `sampling` is a different scorer whose scores pool on their own, and no check
@@ -56,9 +56,13 @@ import type { RunKind } from '../run/index.js'
  * the recipe itself is never stored on a row, and this number is the only thing
  * that says which derivation a score came out of.
  *
+ * It moved to 4 when the recipe's model settings took the name `modelSettings`.
+ * At 3 the same value was called `sampling`, so a check stored at 3 under that
+ * name and one stored at 4 under the new name looked at the same thing.
+ *
  * @internal
  */
-export const SUMMARY_VERSION = 3
+export const SUMMARY_VERSION = 4
 
 /**
  * What the scorer said, or that it could not say anything.

@@ -204,7 +204,7 @@ describe('a request from a step that picked its own model', () => {
           model: input.model,
           rendererVersion: 'fake/json@1',
           body: new TextEncoder().encode(JSON.stringify(input.blocks.length)),
-          sampling: input.sampling,
+          modelSettings: input.modelSettings,
         }),
       },
       adapter: {
@@ -216,7 +216,7 @@ describe('a request from a step that picked its own model', () => {
           }),
       },
       model: 'fake-1',
-      sampling: { maxOutputTokens: 64 },
+      modelSettings: { maxOutputTokens: 64 },
       assembly: { budgetLimit: 100_000 },
       stepSettings: () => ({ model: 'fake-big' }),
     })

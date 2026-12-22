@@ -155,7 +155,7 @@ function settingsOf(request: RebuiltRequest): Readonly<Record<string, string>> {
   return {
     model: record.model,
     providerId: record.providerId,
-    sampling: JSON.stringify(record.sampling),
+    modelSettings: JSON.stringify(record.modelSettings),
     toolChoice: JSON.stringify(record.toolChoice ?? null),
     replySchema: JSON.stringify(record.replySchema ?? null),
     assemblyPolicy: record.assemblyPolicy,

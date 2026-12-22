@@ -5,7 +5,7 @@
  * `context.assembled` and compares the hash, with no API key, no network and no
  * clock. Everything that varies arrives in `RenderInput`.
  *
- * Eight shapes here are OpenAI's rather than Whorl's:
+ * Nine shapes here are OpenAI's rather than Whorl's:
  *
  * - **The request is a list of items, not a list of messages.** A tool call and
  *   a tool result are items of their own beside the messages, so blocks are
@@ -29,6 +29,7 @@
  *   bytes as a data URL, in the message that carried it.
  * - **A reply schema is a strict `text.format`** named `reply`, and the API
  *   holds the model's text to it.
+ * - **Provider options under `openai` merge into the finished body.**
  *
  * Every request goes out with `store: false`. Whorl's log holds the history,
  * so OpenAI keeps no copy, and each request carries everything it needs.
@@ -44,7 +45,12 @@ import {
   type RenderInput,
   type ToolChoice,
 } from '@rharvey/whorl/run'
-import { AssemblyError, unknownPart } from '@rharvey/whorl/run/advanced'
+import {
+  addProviderOptions,
+  AssemblyError,
+  unknownPart,
+  type ReservedFields,
+} from '@rharvey/whorl/run/advanced'
 
 /**
  * The provider id this package writes on every request and response it handles.
@@ -72,6 +78,35 @@ export const RENDERER_VERSION = 'openai/responses@2'
 export const DEFAULT_MODEL = 'gpt-6.2-sol'
 
 const UTF8 = new TextEncoder()
+
+/**
+ * The fields a provider option may not set. Whorl writes the first group from
+ * the conversation and the settings. The second group makes the API add or
+ * drop content by itself, so the log would no longer hold what the model read.
+ */
+const RESERVED: ReservedFields = {
+  model: 'use model',
+  max_output_tokens: 'use maxOutputTokens',
+  input: 'the conversation supplies it',
+  instructions: 'use systemPrompt',
+  tools: "use the agent's tools",
+  tool_choice: 'use toolChoice',
+  parallel_tool_calls: 'use disableParallelToolUse on toolChoice',
+  temperature: 'use temperature',
+  top_p: 'use topP',
+  stream: 'every request streams',
+  store: 'the log holds the history, so nothing is stored at OpenAI',
+  background: 'every request streams its answer back',
+  'reasoning.effort': 'use effort',
+  'text.format': 'use replySchema',
+  'prompt_cache_options.mode': 'the assembly policy places the cache marks',
+
+  previous_response_id: 'it adds content the log does not hold',
+  conversation: 'it adds content the log does not hold',
+  prompt: 'it adds content the log does not hold',
+  truncation: 'it can drop content the log says was sent',
+  context_management: 'it can drop content the log says was sent',
+}
 
 /** One item of the request's `input` list. Its shape is OpenAI's. */
 type Item = Record<string, unknown>
@@ -475,8 +510,8 @@ function unknownChoice(choice: never): never {
  * set, so a key nobody asked for never moves the hash.
  */
 function body(input: RenderInput): Record<string, unknown> {
-  const { sampling } = input
-  if (sampling.stopSequences !== undefined && sampling.stopSequences.length > 0) {
+  const { modelSettings } = input
+  if (modelSettings.stopSequences !== undefined && modelSettings.stopSequences.length > 0) {
     throw new TypeError(
       'the OpenAI Responses API has no stop sequences, so a step that sets stopSequences cannot be sent',
     )
@@ -485,7 +520,7 @@ function body(input: RenderInput): Record<string, unknown> {
   const built: Record<string, unknown> = {
     model: input.model,
     store: false,
-    max_output_tokens: sampling.maxOutputTokens,
+    max_output_tokens: modelSettings.maxOutputTokens,
   }
 
   const system = systemItem(input.blocks, marks)
@@ -499,7 +534,7 @@ function body(input: RenderInput): Record<string, unknown> {
   // `thinking: 'off'` is effort `none`. Some models refuse `none`, and their 400
   // names the levels they take, so it goes out as asked. With neither set, the
   // model's own default applies.
-  const effort = sampling.thinking === 'off' ? 'none' : sampling.effort
+  const effort = modelSettings.thinking === 'off' ? 'none' : modelSettings.effort
   if (effort !== undefined) built['reasoning'] = { effort }
 
   // A reply schema is a strict `json_schema` text format. The API wants a
@@ -514,10 +549,12 @@ function body(input: RenderInput): Record<string, unknown> {
   // refuse this field too.
   if (marks) built['prompt_cache_options'] = { mode: 'explicit' }
 
-  // Sampling knobs go out only when the caller set one. Reasoning models
+  // Model settings go out only when the caller set one. Reasoning models
   // refuse them, and their 400 says so.
-  if (sampling.temperature !== undefined) built['temperature'] = sampling.temperature
-  if (sampling.topP !== undefined) built['top_p'] = sampling.topP
+  if (modelSettings.temperature !== undefined) built['temperature'] = modelSettings.temperature
+  if (modelSettings.topP !== undefined) built['top_p'] = modelSettings.topP
+
+  addProviderOptions(built, PROVIDER_ID, modelSettings, RESERVED)
 
   return built
 }
@@ -538,7 +575,7 @@ export const openaiRenderer: Renderer = {
       model,
       rendererVersion: RENDERER_VERSION,
       body: UTF8.encode(JSON.stringify(body({ ...input, model }))),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }

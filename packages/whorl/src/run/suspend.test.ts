@@ -36,7 +36,7 @@ import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
 import { resumeTurn } from './resume-turn.js'
-import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
+import type { ProviderRequest, RenderInput, Renderer, ModelSettings } from './render.js'
 
 const SCOPE: ConversationScope = {
   tenantId: tenantId('acme'),
@@ -52,7 +52,7 @@ const USER: CommandContext = {
   principal: principalId('usr_8f3k2'),
 }
 
-const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
+const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 64 }
 const NOW = 1_770_000_000_000
 
 const jsonRenderer: Renderer = {
@@ -67,7 +67,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -130,7 +130,7 @@ function baseRequest(
     renderer: jsonRenderer,
     adapter: fakeModel({ toolCalls: [APPROVE_CALL] }),
     model: 'fake-1',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
     now: () => NOW,
     ...over,

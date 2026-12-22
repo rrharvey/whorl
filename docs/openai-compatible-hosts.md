@@ -103,6 +103,11 @@ the record alone.
 | `disableParallelToolUse` | `parallel_tool_calls: false`                 |
 | `replySchema`            | `response_format`, a strict `json_schema`    |
 
+- **A field only your host has goes in `providerOptions`,** under the `providerId` you gave
+  `chatCompletionsProvider()`. OpenRouter's `provider` routing and a `seed` both work this
+  way ([Settings only one provider has](./step-settings.md#settings-only-one-provider-has)).
+  Whorl refuses the fields it writes, and the ones it knows add or drop content. It cannot
+  know every host's, so check what an option does before you use it.
 - **The system prompt is a `system` message, not `developer`.** Many hosts know only
   `system`.
 - **The limit is `max_tokens`.** Every host takes that name. OpenAI's reasoning models

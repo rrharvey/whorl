@@ -54,7 +54,7 @@ import {
   type ModelAdapter,
   type Renderer,
   type RunSourcedEval,
-  type SamplingParams,
+  type ModelSettings,
   type StepSettingsFunction,
   type Guardrail,
   type TransientSink,
@@ -130,9 +130,9 @@ export interface ReplayRequest {
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
   readonly model: string
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   /**
-   * Picks the model, the sampling and the tool choice per step, the same way
+   * Picks the model, its settings and the tool choice per step, the same way
    * it does on a live turn. A replay of a fixed-shape turn passes the function
    * the recording ran with, or a different one to test a different shape.
    */
@@ -257,7 +257,7 @@ export async function replayRun(request: ReplayRequest): Promise<ReplayResult> {
       renderer: request.renderer,
       adapter: request.adapter,
       model: request.model,
-      sampling: request.sampling,
+      modelSettings: request.modelSettings,
       ...(request.stepSettings === undefined ? {} : { stepSettings: request.stepSettings }),
       ...(request.guardrails === undefined ? {} : { guardrails: request.guardrails }),
       ...(request.guardrail === undefined ? {} : { guardrail: request.guardrail }),

@@ -140,9 +140,9 @@ export function toolSucceeded(name: string): Scorer {
  * This is the scorer that catches a misconfigured experiment, which is
  * otherwise a whole class of wrong conclusions that nothing complains about.
  * Only the fields named are checked, so a check for one model says nothing
- * about the renderer. A field that is itself an object — the sampling params,
+ * about the renderer. A field that is itself an object — the model settings,
  * the restatement cadence — is compared whole, so a check on the temperature
- * has to state the rest of the sampling block too. Half a block matches
+ * has to state the rest of the settings block too. Half a block matches
  * nothing, and reports every run as misconfigured until it is stated in full.
  *
  * A run with no `context.assembled` in reach declines rather than failing. It

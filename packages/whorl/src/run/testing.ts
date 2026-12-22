@@ -149,7 +149,7 @@ const scriptedRenderer: Renderer = {
       model: input.model,
       rendererVersion: SCRIPTED_RENDERER_VERSION,
       body: new TextEncoder().encode(JSON.stringify({ model: input.model, messages, tools })),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }

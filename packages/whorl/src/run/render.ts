@@ -19,22 +19,24 @@ import type { SlotTrust } from '../slots/index.js'
 /**
  * How much thinking to spend, named the same way at every provider.
  *
- * Five levels rather than three, because Anthropic and OpenAI both take these
- * five, and a framework vocabulary narrower than a provider's would make some
- * of its levels unreachable. A model that takes fewer refuses the rest itself.
+ * Six levels, because each is one that some provider's models take, and a
+ * shorter list would put the rest out of reach. No model takes all six. One
+ * that is asked for a level it lacks refuses the request, and its error names
+ * the levels it takes. `low` to `high` work almost everywhere, `xhigh` and
+ * `max` on newer large models, and `minimal` on some small, fast ones.
  *
  * @stable
  */
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export type Effort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /**
- * Sampling knobs, recorded on `context.assembled` as explainability inputs and
+ * Model settings, recorded on `context.assembled` as explainability inputs and
  * carried into the request body. Every one of them changes the bytes, so every
  * one of them is part of the recipe.
  *
  * @stable
  */
-export interface SamplingParams {
+export interface ModelSettings {
   readonly maxOutputTokens: number
   readonly temperature?: number
   readonly topP?: number
@@ -50,6 +52,20 @@ export interface SamplingParams {
    * with thinking off, because it also shapes how long the answer runs.
    */
   readonly thinking?: 'off'
+  /**
+   * Settings only one provider has, keyed by provider id, such as
+   * `{ openai: { text: { verbosity: 'low' } } }`. Inside, the names and values
+   * are the provider's own, and the renderer adds them to the request body.
+   *
+   * A renderer reads only its own provider's options, so one block of settings
+   * can serve steps on different providers. An option that names something
+   * Whorl controls, such as the messages or a setting above, fails the step
+   * before any call. The provider judges everything else.
+   *
+   * They are recorded in the log as they are written here, so never put a
+   * credential in one.
+   */
+  readonly providerOptions?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
 }
 
 /**
@@ -292,7 +308,7 @@ export type ToolChoice =
 export interface RenderInput {
   readonly model: string
   readonly blocks: readonly Block[]
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   /**
    * What the step allows the model to do with the tools. Absent means the host
    * said nothing, and a renderer then writes no tool-choice field at all. A
@@ -331,7 +347,7 @@ export interface ProviderRequest {
   readonly rendererVersion: string
   /** The exact bytes sent. `renderedHash` covers these and nothing else. */
   readonly body: Uint8Array
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
 }
 
 /**

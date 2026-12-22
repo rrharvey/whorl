@@ -35,7 +35,7 @@ const data = (source: string, content: string): RenderedData => ({
 const input = (blocks: readonly Block[], over: Partial<RenderInput> = {}): RenderInput => ({
   model: 'claude-opus-5',
   blocks,
-  sampling: { maxOutputTokens: 1024 },
+  modelSettings: { maxOutputTokens: 1024 },
   tools: [],
   ...over,
 })
@@ -130,7 +130,9 @@ describe('the request body', () => {
       type: 'adaptive',
     })
     const withEffort = decode(
-      input([text('user', 'n1', 'hi')], { sampling: { maxOutputTokens: 64, effort: 'xhigh' } }),
+      input([text('user', 'n1', 'hi')], {
+        modelSettings: { maxOutputTokens: 64, effort: 'xhigh' },
+      }),
     )
     expect(withEffort['output_config']).toStrictEqual({ effort: 'xhigh' })
   })
@@ -144,7 +146,7 @@ describe('the request body', () => {
     }
     const body = decode(
       input([text('user', 'n1', 'hi')], {
-        sampling: { maxOutputTokens: 64, effort: 'low' },
+        modelSettings: { maxOutputTokens: 64, effort: 'low' },
         replySchema,
       }),
     )
@@ -160,10 +162,10 @@ describe('the request body', () => {
     expect('output_config' in decode(input([text('user', 'n1', 'hi')]))).toBe(false)
   })
 
-  it('turns thinking off when the sampling says so, and keeps effort', () => {
+  it('turns thinking off when the settings say so, and keeps effort', () => {
     const body = decode(
       input([text('user', 'n1', 'hi')], {
-        sampling: { maxOutputTokens: 300, effort: 'low', thinking: 'off' },
+        modelSettings: { maxOutputTokens: 300, effort: 'low', thinking: 'off' },
       }),
     )
     expect(body['thinking']).toStrictEqual({ type: 'disabled' })
@@ -175,7 +177,7 @@ describe('the request body', () => {
       decode(
         input([text('user', 'n1', 'hi')], {
           model,
-          sampling: { maxOutputTokens: 300, effort: 'low', thinking: 'off' },
+          modelSettings: { maxOutputTokens: 300, effort: 'low', thinking: 'off' },
         }),
       )['thinking']
     expect(off('claude-sonnet-5-5')).toStrictEqual({ type: 'between_tools' })
@@ -190,7 +192,7 @@ describe('the request body', () => {
     expect(body['thinking']).toStrictEqual({ type: 'adaptive' })
   })
 
-  it('sends no sampling knobs unless the caller set one', () => {
+  it('sends no model settings unless the caller set one', () => {
     // The current models reject `temperature` and `top_p` outright, so a
     // default here would break every request to say nothing.
     const body = decode(input([text('user', 'n1', 'hi')]))
@@ -200,7 +202,12 @@ describe('the request body', () => {
 
     const tuned = decode(
       input([text('user', 'n1', 'hi')], {
-        sampling: { maxOutputTokens: 64, temperature: 0.2, topP: 0.9, stopSequences: ['STOP'] },
+        modelSettings: {
+          maxOutputTokens: 64,
+          temperature: 0.2,
+          topP: 0.9,
+          stopSequences: ['STOP'],
+        },
       }),
     )
     expect(tuned['temperature']).toBe(0.2)
@@ -360,7 +367,7 @@ describe('the renderer contract', () => {
         text('assistant', 'n2', '4'),
         text('user', 'n3', 'And 3 + 3?'),
       ],
-      { sampling: { maxOutputTokens: 1024, effort: 'high' } },
+      { modelSettings: { maxOutputTokens: 1024, effort: 'high' } },
     )
     const request = anthropicRenderer.render(fixed)
 
@@ -776,5 +783,67 @@ describe('files in a tool result', () => {
     expect(() => decode(input([answered('chart', media('image/svg+xml'))]))).toThrow(
       expect.objectContaining({ code: 'unsupported-media' }),
     )
+  })
+})
+
+describe('provider options', () => {
+  const at = (options: Record<string, unknown>, over: Partial<RenderInput> = {}) =>
+    decode(
+      input([text('user', 'n1', 'hi')], {
+        modelSettings: {
+          maxOutputTokens: 64,
+          effort: 'low',
+          providerOptions: { anthropic: options },
+        },
+        ...over,
+      }),
+    )
+
+  it('sit beside what Whorl wrote in the same object', () => {
+    const body = at({
+      thinking: { display: 'summarized' },
+      output_config: { task_budget: { type: 'tokens', total: 20_000 } },
+      service_tier: 'standard_only',
+    })
+    expect(body['thinking']).toStrictEqual({ type: 'adaptive', display: 'summarized' })
+    expect(body['output_config']).toStrictEqual({
+      effort: 'low',
+      task_budget: { type: 'tokens', total: 20_000 },
+    })
+    expect(body['service_tier']).toBe('standard_only')
+  })
+
+  it('can replace the thinking type Whorl defaults to', () => {
+    expect(at({ thinking: { type: 'enabled', budget_tokens: 2048 } })['thinking']).toStrictEqual({
+      type: 'enabled',
+      budget_tokens: 2048,
+    })
+  })
+
+  it('leave thinking out of a step that goes out with thinking off', () => {
+    const options = { thinking: { display: 'summarized' }, service_tier: 'auto' }
+    const forced = at(options, { toolChoice: { kind: 'any' } })
+    expect(forced['thinking']).toStrictEqual({ type: 'disabled' })
+    expect(forced['service_tier']).toBe('auto')
+    const off = at(options, {
+      modelSettings: {
+        maxOutputTokens: 64,
+        thinking: 'off',
+        providerOptions: { anthropic: options },
+      },
+    })
+    expect(off['thinking']).toStrictEqual({ type: 'disabled' })
+  })
+
+  it.each(['model', 'messages', 'top_p', 'container'])('refuse %s', (field) => {
+    expect(() => at({ [field]: 'x' })).toThrow(`providerOptions.anthropic sets ${field}`)
+  })
+
+  it('change no byte when they are for another provider', () => {
+    const plain = input([text('user', 'n1', 'hi')])
+    const other = input([text('user', 'n1', 'hi')], {
+      modelSettings: { ...plain.modelSettings, providerOptions: { openai: { store: true } } },
+    })
+    expect(anthropicRenderer.render(other).body).toStrictEqual(anthropicRenderer.render(plain).body)
   })
 })

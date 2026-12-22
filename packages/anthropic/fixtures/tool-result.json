@@ -47,7 +47,7 @@
         ]
       }
     ],
-    "sampling": {
+    "modelSettings": {
       "maxOutputTokens": 2000
     },
     "tools": [

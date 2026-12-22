@@ -40,7 +40,7 @@ async function ask(
   const reader = defineAgent({
     model,
     systemPrompt: INSTRUCTION,
-    sampling: { maxOutputTokens: 2000 },
+    modelSettings: { maxOutputTokens: 2000 },
   })
   const chat = await startConversation(reader, provider)
   try {
@@ -66,7 +66,7 @@ async function askTool(provider: ModelProvider, model: string): Promise<string> 
   const reader = defineAgent({
     model,
     systemPrompt: INSTRUCTION,
-    sampling: { maxOutputTokens: 2000 },
+    modelSettings: { maxOutputTokens: 2000 },
     tools: [showCard],
   })
   const chat = await startConversation(reader, provider)

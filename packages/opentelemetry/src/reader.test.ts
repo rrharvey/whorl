@@ -336,7 +336,12 @@ describe('what a span says', () => {
       [
         'context.assembled',
         {
-          sampling: { maxOutputTokens: 64, temperature: 0, stopSequences: ['END'], effort: 'low' },
+          modelSettings: {
+            maxOutputTokens: 64,
+            temperature: 0,
+            stopSequences: ['END'],
+            effort: 'low',
+          },
           replySchema: { type: 'object' },
           substitutions: [{}],
         },

@@ -31,6 +31,7 @@
  */
 
 import type { PrincipalId, TenantId } from '../events/index.js'
+import { renameKey } from '../events/upcast.js'
 import type { ToolEvalSpec } from '../tools/index.js'
 import type { DatasetId } from './case.js'
 import {
@@ -221,4 +222,33 @@ export function configFor(
       ? baseline
       : applyVariant(baseline, { specs: declaration.specs }, catalog)
   return applyVariant(overridden, variant.delta, catalog)
+}
+
+/**
+ * Reads a declaration back from the JSON text a store kept.
+ *
+ * A store hands back exactly what it was given. A declaration that Whorl 0.3
+ * stored calls a variant's model settings `sampling`. They come back under
+ * `modelSettings`, so that experiment still runs. The stored text is not
+ * changed.
+ *
+ * @advanced
+ */
+export function readDeclaration(text: string): ExperimentDeclaration {
+  // A store only ever holds declarations that were checked on the way in.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const stored = JSON.parse(text) as ExperimentDeclaration
+  return {
+    ...stored,
+    baseline: currentDelta(stored.baseline),
+    variants: stored.variants.map(currentVariant),
+  }
+}
+
+function currentVariant(variant: Variant): Variant {
+  return { ...variant, delta: currentDelta(variant.delta) }
+}
+
+function currentDelta(delta: VariantDelta): VariantDelta {
+  return renameKey({ ...delta }, 'sampling', 'modelSettings')
 }

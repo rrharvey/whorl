@@ -34,12 +34,12 @@ import {
   type OfferedTool,
   type RenderedData,
   type RenderedPart,
-  type SamplingParams,
+  type ModelSettings,
 } from './render.js'
 import { markSkill, skillCatalog, skillsHash, type SkillCatalogEntry } from './skills.js'
 import type { ResolvedSlot, ResolvedSlotMember } from './slot-assembly.js'
 
-const SAMPLING: SamplingParams = { maxOutputTokens: 1024 }
+const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 1024 }
 
 const node = (id: string, role: MessageRole, text: string, extra: Partial<MessageNode> = {}) =>
   ({ nodeId: nodeId(id), role, parts: [inlineText(text)], ...extra }) satisfies MessageNode
@@ -51,7 +51,7 @@ const input = (
   path,
   model: 'claude-opus-5',
   providerId: 'anthropic',
-  sampling: SAMPLING,
+  modelSettings: MODEL_SETTINGS,
   assembledAt: 1_770_000_000_000,
   stepIndex: 0,
   slots: [],
@@ -1174,7 +1174,7 @@ describe('the recipe', () => {
       deviations: [],
       model: 'claude-opus-5',
       providerId: 'anthropic',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assemblyPolicyId: 'whorl/default',
       assemblyPolicyVersion: 8,
       reducerVersion: 'whorl/reducer@1',

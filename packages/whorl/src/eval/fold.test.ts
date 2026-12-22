@@ -122,7 +122,7 @@ const RECIPE: ContextAssembledPayload = {
   deviations: [],
   model: 'claude-sonnet-5',
   providerId: 'anthropic',
-  sampling: { maxOutputTokens: 1024 },
+  modelSettings: { maxOutputTokens: 1024 },
   toolSchemaVersions: ['search@1'],
   assemblyPolicyId: 'whorl/default',
   assemblyPolicyVersion: 1,
@@ -486,7 +486,7 @@ describe('the scorers', () => {
       recipe: {
         model: 'claude-sonnet-5',
         providerId: 'anthropic',
-        sampling: { maxOutputTokens: 1024 },
+        modelSettings: { maxOutputTokens: 1024 },
         restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
         assemblyPolicyId: 'whorl/default',
         assemblyPolicyVersion: 1,
@@ -525,7 +525,7 @@ describe('the scorers', () => {
       recipe: {
         model: 'claude-sonnet-5',
         providerId: 'anthropic',
-        sampling: { maxOutputTokens: 1024 },
+        modelSettings: { maxOutputTokens: 1024 },
         restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
         assemblyPolicyId: 'whorl/default',
         assemblyPolicyVersion: 3,
@@ -592,7 +592,7 @@ describe('the recipe summary', () => {
     expect(recipe).toEqual({
       model: 'claude-sonnet-5',
       providerId: 'anthropic',
-      sampling: { maxOutputTokens: 1024 },
+      modelSettings: { maxOutputTokens: 1024 },
       restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
       assemblyPolicyId: 'whorl/default',
       assemblyPolicyVersion: 3,
@@ -649,19 +649,19 @@ describe('the recipe summary', () => {
   })
 
   it('lets a recipe check see a variant that moved only the temperature', async () => {
-    // Without the sampling params in the summary, two runs differing only here
+    // Without the model settings in the summary, two runs differing only here
     // look identically configured — which is the silent wrong conclusion this
     // scorer exists to catch.
     const cool = await summaryOf({
       ...RECIPE,
-      sampling: { maxOutputTokens: 1024, temperature: 0.2 },
+      modelSettings: { maxOutputTokens: 1024, temperature: 0.2 },
     })
     const hot = await summaryOf({
       ...RECIPE,
-      sampling: { maxOutputTokens: 1024, temperature: 0.9 },
+      modelSettings: { maxOutputTokens: 1024, temperature: 0.9 },
     })
 
-    const check = recipeMatches({ sampling: { maxOutputTokens: 1024, temperature: 0.2 } })
+    const check = recipeMatches({ modelSettings: { maxOutputTokens: 1024, temperature: 0.2 } })
     expect(check.score(cool)).toEqual({ value: 1, passed: true })
     expect(check.score(hot)).toEqual({ value: 0, passed: false })
   })

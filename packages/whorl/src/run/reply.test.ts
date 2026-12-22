@@ -67,7 +67,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -150,7 +150,7 @@ function request(
     renderer: jsonRenderer,
     adapter: fakeModel(),
     model: 'base-model',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     now: () => NOW,
     ...over,

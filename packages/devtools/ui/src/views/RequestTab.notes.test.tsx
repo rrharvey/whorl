@@ -14,7 +14,7 @@ const NOTE = '<context source="guardrail:no-links">\nAnswer without a link.\n</c
 const RECORD: StepRecord = {
   model: 'nimbus-large',
   providerId: 'nimbus',
-  sampling: { maxOutputTokens: 512 },
+  modelSettings: { maxOutputTokens: 512 },
   assemblyPolicy: 'whorl/default@3',
   rendererVersion: 'nimbus/json@1',
   budgetEstimatorVersion: 'whorl/chars-4@1',

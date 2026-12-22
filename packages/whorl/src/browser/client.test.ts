@@ -40,7 +40,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -134,7 +134,7 @@ async function setup(over: Partial<HttpHostOptions> = {}): Promise<ConversationC
     renderer: jsonRenderer,
     adapter: scriptedAdapter([{ text: 'hi there' }]),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     now: () => NOW,
     pollIntervalMs: 15,

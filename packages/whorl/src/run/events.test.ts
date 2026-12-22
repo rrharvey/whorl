@@ -68,10 +68,10 @@ describe('RUN_EVENT_VERSIONS', () => {
   })
 
   it('holds a positive integer for every type', () => {
-    // Every type is at 1. Each one bumps on its own from here, so the check is
+    // Each type bumps on its own, so the check is
     // that the number is a version at all, not that they still agree.
     const versions = Object.values(RUN_EVENT_VERSIONS)
     expect(versions.every((version) => Number.isInteger(version) && version >= 1)).toBe(true)
-    expect(RUN_EVENT_VERSIONS[CONTEXT_ASSEMBLED]).toBe(1)
+    expect(RUN_EVENT_VERSIONS[CONTEXT_ASSEMBLED]).toBe(2)
   })
 })

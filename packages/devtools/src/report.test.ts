@@ -33,7 +33,7 @@ import {
   jsonRenderer,
   PRINCIPAL,
   recordTurn,
-  SAMPLING,
+  MODEL_SETTINGS,
   SCOPE,
   scriptedModel,
   SECRET_HASH_KEY,
@@ -721,7 +721,7 @@ describe('runReport', () => {
           { text: '', toolCalls: [{ id: 'call_approve', name: 'approve', args: {} }] },
         ]),
         model: 'fake-model',
-        sampling: SAMPLING,
+        modelSettings: MODEL_SETTINGS,
         assembly: {
           budgetLimit: 100_000,
           systemPrompt: { text: 'be terse', version: 'fixture@1' },

@@ -16,9 +16,8 @@
 
 import type { ExperimentDeclaration, ExperimentInput, ExperimentStore } from '@rharvey/whorl/eval'
 import type { ExperimentId } from '@rharvey/whorl/eval/advanced'
-import { resolveExperiment, wrongTenant } from '@rharvey/whorl/eval/advanced'
+import { readDeclaration, resolveExperiment, wrongTenant } from '@rharvey/whorl/eval/advanced'
 import type { PostgresDriver } from '../index.js'
-import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema, transaction, type Queryable } from './schema.js'
 
 /**
@@ -77,7 +76,7 @@ export class PostgresExperimentStore implements ExperimentStore {
       [experimentId, version],
     )
     const row = result.rows[0]
-    return row === undefined ? undefined : parse<ExperimentDeclaration>(row.record)
+    return row === undefined ? undefined : readDeclaration(row.record)
   }
 
   async versions(experimentId: ExperimentId): Promise<readonly number[]> {
@@ -98,6 +97,6 @@ export class PostgresExperimentStore implements ExperimentStore {
       [experimentId],
     )
     const row = result.rows[0]
-    return row === undefined ? undefined : parse<ExperimentDeclaration>(row.record)
+    return row === undefined ? undefined : readDeclaration(row.record)
   }
 }

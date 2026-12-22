@@ -71,7 +71,7 @@ const renderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body: new TextEncoder().encode(JSON.stringify({ blocks: input.blocks.length })),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -189,7 +189,7 @@ function turn(
     renderer,
     adapter: fakeModel([{ toolCalls: [NOTE_CALL] }, {}]),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     runId: RUN,
     ...over,
@@ -233,7 +233,7 @@ function carryOn(over: Partial<CarryOn> = {}): CarryOn {
     renderer,
     adapter: fakeModel({ deltas: [{ kind: 'output', text: 'noted' }] }),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     ...over,
   }

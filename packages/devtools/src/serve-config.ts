@@ -80,7 +80,7 @@ const HOST_OPTION_FIELDS = {
   renderer: true,
   adapter: true,
   model: true,
-  sampling: true,
+  modelSettings: true,
   stepSettings: true,
   replySchema: true,
   replyRetries: true,
@@ -95,7 +95,7 @@ const HOST_OPTION_FIELDS = {
   hostContext: true,
 } as const satisfies Record<keyof ConfigHostOptions, true>
 
-const REQUIRED_HOST_OPTIONS = ['renderer', 'adapter', 'model', 'sampling', 'assembly'] as const
+const REQUIRED_HOST_OPTIONS = ['renderer', 'adapter', 'model', 'modelSettings', 'assembly'] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

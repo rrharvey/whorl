@@ -72,7 +72,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -147,7 +147,7 @@ export async function startHost(over: Partial<HttpHostOptions> = {}): Promise<Ru
     renderer: jsonRenderer,
     adapter: scriptedAdapter([{ deltas: ['hi ', 'there'] }]),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     now: () => NOW,
     pollIntervalMs: 15,

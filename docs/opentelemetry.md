@@ -126,14 +126,14 @@ Every span carries the conversation id, the run id and the agent's name. The nam
 that start with `gen_ai` come from OpenTelemetry's rules for AI work, and the ones that
 start with `whorl` are Whorl's own.
 
-| Span         | Attributes                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| Every span   | `gen_ai.operation.name`, `gen_ai.conversation.id`, `gen_ai.agent.name`, `whorl.run.id`                                         |
-| Run          | `whorl.tenant.id`, `whorl.principal.id`, `whorl.run.kind`, `whorl.run.parent_id`, `whorl.run.pauses`, total tokens             |
-| Model call   | `gen_ai.provider.name`, `gen_ai.request.model`, the sampling settings, `gen_ai.response.finish_reasons`, `whorl.model.retries` |
-| Its tokens   | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, cached and reasoning tokens                                         |
-| Tool call    | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `whorl.tool.is_error`, `whorl.tool.fulfilled_by`                                    |
-| A failed one | `error.type`, holding Whorl's error code                                                                                       |
+| Span         | Attributes                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Every span   | `gen_ai.operation.name`, `gen_ai.conversation.id`, `gen_ai.agent.name`, `whorl.run.id`                                      |
+| Run          | `whorl.tenant.id`, `whorl.principal.id`, `whorl.run.kind`, `whorl.run.parent_id`, `whorl.run.pauses`, total tokens          |
+| Model call   | `gen_ai.provider.name`, `gen_ai.request.model`, the model settings, `gen_ai.response.finish_reasons`, `whorl.model.retries` |
+| Its tokens   | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, cached and reasoning tokens                                      |
+| Tool call    | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `whorl.tool.is_error`, `whorl.tool.fulfilled_by`                                 |
+| A failed one | `error.type`, holding Whorl's error code                                                                                    |
 
 - **Input tokens include cached ones.** That is OpenTelemetry's rule. Whorl's own
   [metrics](./metrics.md) count the two apart, so the numbers differ when a cache was used.

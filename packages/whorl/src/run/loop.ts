@@ -148,7 +148,7 @@ import {
   type Block,
   type ProviderRequest,
   type Renderer,
-  type SamplingParams,
+  type ModelSettings,
 } from './render.js'
 import { readRefContent, storeFile, type FileInput } from './media.js'
 import {
@@ -202,14 +202,14 @@ export interface TurnRequest {
   readonly context: CommandContext
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
-  /** The model every step calls, unless {@link stepSettings} picks another for that step. */
+  /** The model every step calls, unless {@link stepSettings} picks others for that step. */
   readonly model: string
-  /** The sampling every step uses, unless {@link stepSettings} picks another for that step. */
-  readonly sampling: SamplingParams
+  /** The model settings every step uses, unless {@link stepSettings} picks others for that step. */
+  readonly modelSettings: ModelSettings
   /**
-   * Picks the model, the sampling and the tool choice for one step. Asked once
+   * Picks the model, its settings and the tool choice for one step. Asked once
    * per step, after the hooks and before assembly. Absent means every step
-   * runs with `model` and `sampling` and says nothing about tool choice.
+   * runs with `model` and `modelSettings` and says nothing about tool choice.
    *
    * `resumeTurn` asks the same function for the steps after a suspension, with
    * a context rebuilt from the log, so a host passes the same function to both.
@@ -337,7 +337,7 @@ export type AgentRunConfig = Pick<
   | 'renderer'
   | 'adapter'
   | 'model'
-  | 'sampling'
+  | 'modelSettings'
   | 'stepSettings'
   | 'replySchema'
   | 'replyRetries'
@@ -763,7 +763,7 @@ export async function runSteps(
             renderer: request.renderer,
             adapter: request.adapter,
             model: request.model,
-            sampling: request.sampling,
+            modelSettings: request.modelSettings,
             assembly: request.assembly,
             ...(request.now === undefined ? {} : { now: request.now }),
             ...(request.sink === undefined ? {} : { sink: request.sink }),
@@ -850,7 +850,7 @@ export async function runSteps(
           path,
           model: step.model,
           providerId: request.adapter.providerId,
-          sampling: step.sampling,
+          modelSettings: step.modelSettings,
           assembledAt,
           stepIndex,
           slots,
@@ -882,7 +882,7 @@ export async function runSteps(
       rendered = request.renderer.render({
         model: step.model,
         blocks: sentBlocks,
-        sampling: step.sampling,
+        modelSettings: step.modelSettings,
         tools: step.tools,
         ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
         ...(step.replySchema === undefined ? {} : { replySchema: step.replySchema.jsonSchema }),

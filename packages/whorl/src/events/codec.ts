@@ -20,6 +20,7 @@
 
 import type { WhorlEvent } from './envelope.js'
 import { parseEnvelope, type ParseResult } from './parse.js'
+import { upcastEvent } from './upcast.js'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -34,7 +35,9 @@ export function encodeEvent(event: WhorlEvent): Uint8Array {
 }
 
 /**
- * Reads bytes back into an event, or reports why it could not.
+ * Reads bytes back into an event, or reports why it could not. A stored
+ * event whose payload has an older version number comes back in the current
+ * shape, so a caller handles one shape per type.
  *
  * Never throws. A projection reads through the whole log in order to build up
  * its state, and one bad record must not crash that process partway through.
@@ -53,5 +56,6 @@ export function decodeEvent(bytes: Uint8Array): ParseResult<WhorlEvent> {
     // diagnostics, which never sends content. So the issue says only this much.
     return { ok: false, issues: ['record is not JSON'] }
   }
-  return parseEnvelope(parsed)
+  const checked = parseEnvelope(parsed)
+  return checked.ok ? { ok: true, value: upcastEvent(checked.value) } : checked
 }

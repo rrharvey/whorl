@@ -19,7 +19,7 @@ import {
   clockTools,
   context,
   jsonRenderer,
-  SAMPLING,
+  MODEL_SETTINGS,
   SCOPE,
   scriptedModel,
   SECRET_HASH_KEY,
@@ -51,7 +51,7 @@ async function turn(
       { text: 'it is noon' },
     ]),
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: { budgetLimit: 100_000 },
     tools: clockTools().registry,
     secretHashKey: SECRET_HASH_KEY,
@@ -92,7 +92,7 @@ describe('step settings asked twice', () => {
     let calls = 0
     const stepSettings: StepSettingsFunction = () => {
       calls += 1
-      return { model: calls % 2 === 0 ? 'small' : 'large', sampling: SAMPLING }
+      return { model: calls % 2 === 0 ? 'small' : 'large', modelSettings: MODEL_SETTINGS }
     }
     const ended = await turn({ stepSettings })
     expect(ended).toMatchObject({

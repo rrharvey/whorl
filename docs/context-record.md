@@ -31,7 +31,7 @@ in the API reference lists every field. They fall into five groups:
 | Group             | Fields                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | What was sent     | `headNodeId`, `substitutions[]`, `slots`, `systemPrompt`, `tools`, `skills`, `guardrailNotes`                                                                |
-| Which model       | `model`, `providerId`, sampling settings, `toolChoice`, `replySchema`                                                                                        |
+| Which model       | `model`, `providerId`, `modelSettings`, `toolChoice`, `replySchema`                                                                                          |
 | Which code        | `assemblyPolicyId`, `assemblyPolicyVersion`, `rendererVersion`, `resolverVersions[]`, `memberRendererVersions[]`, `reducerVersion`, `budgetEstimatorVersion` |
 | Which settings    | `slotBlockPosition`, `includeDate`, `includeInterrupted`, `dataNotice`, `restatementSteps`, `placementPolicy`, `slotOrderingVersions`                        |
 | Proof and choices | `renderedHash`, `contextIntegrity`, `deviations[]`, `cacheBreakpoint`, `assembledAt`, `proposalHookVersions[]`                                               |
@@ -49,6 +49,10 @@ A few fields need a sentence:
 - `replySchema` is the JSON Schema the step's reply had to match, exactly as the
   renderer was given it. A rebuild hands it back to the renderer
   ([Asking for a reply in a set shape](./structured-replies.md)).
+- `modelSettings` holds the step's settings as the host gave them, `providerOptions`
+  included. It keeps the options for every provider, and a rebuild sends only the ones for
+  `providerId`, as the live step did
+  ([Settings only one provider has](./step-settings.md#settings-only-one-provider-has)).
 - `assembledAt` is the clock value assembly used. A date in the prompt comes from this
   field.
 - `systemPromptVersion` and `toolSchemaVersions` answer "did this [run](./glossary.md#run) use the prompt we

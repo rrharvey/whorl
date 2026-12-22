@@ -93,7 +93,7 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
         renderer: anthropicRenderer,
         adapter: anthropicAdapter(KEY === undefined ? {} : { apiKey: KEY }),
         model: DEFAULT_MODEL,
-        sampling: { maxOutputTokens: 256, effort: 'low' },
+        modelSettings: { maxOutputTokens: 256, effort: 'low' },
         assembly: {
           budgetLimit: 200_000,
           systemPrompt: { text: 'You are terse.', version: 'live@1' },
@@ -143,7 +143,7 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
       expect(recipe.contextIntegrity).toBe('reconstructible')
       expect(recipe.renderedHash).toMatch(/^sha256:[0-9a-f]{64}$/)
       expect(recipe.assembledAt).toBeGreaterThan(0)
-      expect(recipe.sampling.maxOutputTokens).toBe(256)
+      expect(recipe.modelSettings.maxOutputTokens).toBe(256)
 
       // Real usage, from a real provider.
       const completed = events.find((event) => event.type === 'model.response.completed')

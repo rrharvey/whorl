@@ -87,14 +87,14 @@ const label = (systemPrompt: string): string =>
   defineAgent({ model: 'm', systemPrompt }).systemPromptVersion
 
 describe('defineAgent', () => {
-  it('labels the prompt from its text, and fills in the sampling and budget defaults', () => {
+  it('labels the prompt from its text, and fills in the model settings and budget defaults', () => {
     const weather = defineAgent({ model: 'big-model', systemPrompt: 'Answer about weather.' })
     expect(weather).toEqual({
       model: 'big-model',
       systemPrompt: 'Answer about weather.',
       systemPromptVersion: contentLabel('Answer about weather.'),
       tools: [],
-      sampling: { maxOutputTokens: 4096, effort: 'low' },
+      modelSettings: { maxOutputTokens: 4096, effort: 'low' },
       budgetLimit: 200_000,
       slots: [],
       slotBlockPosition: 'after',
@@ -121,7 +121,7 @@ describe('defineAgent', () => {
       systemPrompt: 'Answer about weather.',
       systemPromptVersion: 'weather@2',
       tools: [getForecast],
-      sampling: { maxOutputTokens: 256, effort: 'high' },
+      modelSettings: { maxOutputTokens: 256, effort: 'high' },
       stepSettings: ROUTE_ON_SMALL_MODEL,
       maxSteps: 4,
       budgetLimit: 50_000,

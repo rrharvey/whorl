@@ -92,7 +92,7 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
         renderer: openaiRenderer,
         adapter: openaiAdapter(KEY === undefined ? {} : { apiKey: KEY }),
         model: DEFAULT_MODEL,
-        sampling: { maxOutputTokens: 256, effort: 'low' },
+        modelSettings: { maxOutputTokens: 256, effort: 'low' },
         assembly: {
           budgetLimit: 200_000,
           systemPrompt: { text: 'You are terse.', version: 'live@1' },
@@ -142,7 +142,7 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
       expect(recipe.contextIntegrity).toBe('reconstructible')
       expect(recipe.renderedHash).toMatch(/^sha256:[0-9a-f]{64}$/)
       expect(recipe.assembledAt).toBeGreaterThan(0)
-      expect(recipe.sampling.maxOutputTokens).toBe(256)
+      expect(recipe.modelSettings.maxOutputTokens).toBe(256)
 
       // Real usage, from a real provider.
       const completed = events.find((event) => event.type === 'model.response.completed')
@@ -164,6 +164,36 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
 })
 
 describe.skipIf(KEY === undefined)('a tool call with reasoning on', () => {
+  it('takes provider options beside the settings Whorl writes', async () => {
+    const response = await openaiAdapter().send(
+      openaiRenderer.render({
+        model: DEFAULT_MODEL,
+        blocks: [
+          {
+            role: 'user',
+            nodeId: nodeId('n1'),
+            parts: [{ kind: 'text', text: 'Is 391 prime? Answer in one short sentence.' }],
+          },
+        ],
+        modelSettings: {
+          maxOutputTokens: 2000,
+          effort: 'low',
+          providerOptions: {
+            openai: {
+              text: { verbosity: 'low' },
+              reasoning: { summary: 'auto' },
+              metadata: { suite: 'whorl-live' },
+            },
+            anthropic: { thinking: { display: 'summarized' } },
+          },
+        },
+        tools: [],
+      }),
+      {},
+    )
+    expect(response.stopReason).toBe('end')
+  })
+
   it('sends the reasoning back with the call, and the API takes it', async () => {
     const adapter = openaiAdapter(KEY === undefined ? {} : { apiKey: KEY })
     const tools = [
@@ -195,7 +225,7 @@ describe.skipIf(KEY === undefined)('a tool call with reasoning on', () => {
     const step = (blocks: readonly Block[]): RenderInput => ({
       model: DEFAULT_MODEL,
       blocks,
-      sampling: { maxOutputTokens: 4000, effort: 'medium' },
+      modelSettings: { maxOutputTokens: 4000, effort: 'medium' },
       tools,
       toolChoice: { kind: 'any' },
     })

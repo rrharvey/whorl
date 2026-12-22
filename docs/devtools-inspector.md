@@ -169,7 +169,7 @@ Marks on a block say what the policy did.
 A block whose message kept reasoning shows the reasoning text, as stored for the
 provider. Under the blocks come the tools offered with their schemas, the step's
 `deviations[]`, and every setting `context.assembled` recorded, from `model` and
-`sampling` to `restatementSteps` and `substitutions`. A setting the step did not record
+`modelSettings` to `restatementSteps` and `substitutions`. A setting the step did not record
 reads `not recorded`. A tool a skill held back on that step shows greyed out after the
 offered ones, with the skill that would offer it.
 

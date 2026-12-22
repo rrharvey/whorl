@@ -64,7 +64,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body: new TextEncoder().encode(JSON.stringify({ blocks: input.blocks.length })),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -143,7 +143,7 @@ function request(
     renderer: jsonRenderer,
     adapter: fakeModel([{ toolCalls: [DELETE_CALL] }, {}]),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     tools: toolRegistry([handler]),
     now,

@@ -70,7 +70,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body: new TextEncoder().encode(JSON.stringify({ blocks: input.blocks.length })),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -196,7 +196,7 @@ function request(
     renderer: jsonRenderer,
     adapter: options.adapter,
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000, ...options.assembly },
     tools: toolRegistry(options.handlers),
     now: options.now ?? (() => NOW),

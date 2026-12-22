@@ -3,7 +3,7 @@
 <!-- covers: packages/whorl/src/agent/** packages/devtools/src/serve.ts packages/devtools/src/serve-config.ts packages/devtools/src/config-file.ts -->
 
 `defineAgent` in `@rharvey/whorl` is the one place an agent is described. A
-definition holds the model, the system prompt and its version, sampling, per-step
+definition holds the model, the system prompt and its version, the model settings, per-step
 settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [slots](./glossary.md#slot), the [resolvers](./glossary.md#resolver), the
 pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrails](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
 development UI, a production server, and an eval suite all run the same agent.
@@ -36,8 +36,8 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `model`               | The model every step calls, unless `stepSettings` picks another                          |
 | `systemPrompt`        | What the model is told about who it is                                                   |
 | `systemPromptVersion` | Your own label for the prompt. Defaults to the start of the text's hash                  |
-| `sampling`            | Output tokens and effort. Defaults to 4,096 tokens at low effort                         |
-| `stepSettings`        | A function that picks the model, sampling and tool choice per step                       |
+| `modelSettings`       | Output tokens, effort and provider options. Defaults to 4,096 tokens at low effort       |
+| `stepSettings`        | A function that picks the model, its settings and tool choice per step                   |
 | `replySchema`         | The JSON shape every reply must take. See [structured replies](./structured-replies.md)  |
 | `replyRetries`        | How many times a turn asks again after a reply misses its schema. Defaults to 0          |
 | `maxSteps`            | How many steps one turn may take                                                         |

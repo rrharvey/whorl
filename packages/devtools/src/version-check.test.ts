@@ -10,7 +10,7 @@ import {
 } from '@rharvey/whorl/run'
 import { proposalHookRegistry, resolverRegistry } from '@rharvey/whorl/run/advanced'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { jsonRenderer, SAMPLING, scriptedModel } from './fixtures.test-support.js'
+import { jsonRenderer, MODEL_SETTINGS, scriptedModel } from './fixtures.test-support.js'
 import { checkVersions, versionsPath } from './version-check.js'
 
 let directory: string
@@ -30,7 +30,7 @@ function config(more: Partial<AgentRunConfig> = {}): AgentRunConfig {
     renderer: jsonRenderer,
     adapter: scriptedModel([]),
     model: 'fake-model',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: { budgetLimit: 1000 },
     ...more,
   }

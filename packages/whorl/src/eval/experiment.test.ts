@@ -20,7 +20,7 @@ import {
 import { checkExperiment, parseExperiment, parseVariantDelta } from './experiment-parse.js'
 import { resolveExperiment } from './experiment-store.js'
 import { BASELINE_VARIANT_ID, type VariantConfig } from './variant.js'
-import { jsonRenderer, SAMPLING, scriptedModel } from './replay.test-support.js'
+import { jsonRenderer, MODEL_SETTINGS, scriptedModel } from './replay.test-support.js'
 
 const TENANT = tenantId('acme')
 const WHO = principalId('usr_1')
@@ -113,7 +113,7 @@ describe('an experiment declaration', () => {
           {
             variantId: 'hot',
             label: 'more adventurous',
-            delta: { sampling: { maxOutputTokens: 2048, temperature: 0.9 } },
+            delta: { modelSettings: { maxOutputTokens: 2048, temperature: 0.9 } },
           },
           { variantId: 'terse', delta: { rendererId: 'terse' } },
         ],
@@ -214,17 +214,40 @@ describe('a variant naming a field with no knob', () => {
     ])
   })
 
-  it('takes thinking off in sampling, and refuses any other thinking value', () => {
-    expect(parseVariantDelta({ sampling: { maxOutputTokens: 300, thinking: 'off' } }).ok).toBe(true)
-    const parsed = parseVariantDelta({ sampling: { maxOutputTokens: 300, thinking: 'on' } })
-    expect(!parsed.ok && parsed.issues).toStrictEqual(['sampling.thinking must be one of: off'])
+  it('takes thinking off in the model settings, and refuses any other thinking value', () => {
+    expect(parseVariantDelta({ modelSettings: { maxOutputTokens: 300, thinking: 'off' } }).ok).toBe(
+      true,
+    )
+    const parsed = parseVariantDelta({ modelSettings: { maxOutputTokens: 300, thinking: 'on' } })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'modelSettings.thinking must be one of: off',
+    ])
+  })
+
+  it('takes minimal effort and provider options, and refuses options that are not objects', () => {
+    const settings = { maxOutputTokens: 300, effort: 'minimal' }
+    expect(
+      parseVariantDelta({
+        modelSettings: { ...settings, providerOptions: { acme: { tier: 'fast' } } },
+      }).ok,
+    ).toBe(true)
+    const parsed = parseVariantDelta({
+      modelSettings: { ...settings, providerOptions: { acme: 'fast' } },
+    })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'modelSettings.providerOptions.acme must be an object',
+    ])
+    const list = parseVariantDelta({ modelSettings: { ...settings, providerOptions: [] } })
+    expect(!list.ok && list.issues).toStrictEqual([
+      'modelSettings.providerOptions must be an object keyed by provider id',
+    ])
   })
 
   it('is refused for a plain typo, with every problem named in one pass', () => {
-    const parsed = parseVariantDelta({ mdoel: 'claude-opus-5', sampling: { temprature: 0.2 } })
+    const parsed = parseVariantDelta({ mdoel: 'claude-opus-5', modelSettings: { temprature: 0.2 } })
     expect(!parsed.ok && parsed.issues).toStrictEqual([
-      'sampling.maxOutputTokens is required, because sampling is replaced whole',
-      'unknown field: sampling.temprature',
+      'modelSettings.maxOutputTokens is required, because modelSettings is replaced whole',
+      'unknown field: modelSettings.temprature',
       'unknown field: mdoel',
     ])
   })
@@ -243,7 +266,7 @@ describe('a variant naming a field with no knob', () => {
     const issues = checkExperiment({
       ...INPUT,
       variants: [
-        { variantId: 'hot', delta: { sampling: { maxOutputTokens: 2048 } } },
+        { variantId: 'hot', delta: { modelSettings: { maxOutputTokens: 2048 } } },
         { variantId: 'terse', delta: { assembly: { maxSteps: 0 } } },
       ],
     })
@@ -266,7 +289,7 @@ describe('the variants an experiment runs', () => {
       renderer: jsonRenderer,
       adapter: scriptedModel([]),
       model: 'claude-sonnet-5',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly,
     }
     const declaration = declared({

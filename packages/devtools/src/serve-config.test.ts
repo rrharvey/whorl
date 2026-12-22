@@ -6,7 +6,7 @@ const HOST = {
   renderer: {},
   adapter: {},
   model: 'fake-model',
-  sampling: { maxOutputTokens: 256 },
+  modelSettings: { maxOutputTokens: 256 },
   assembly: { budgetLimit: 1000 },
   secretHashKey: { id: 'k1', key: new Uint8Array(32) },
 }
@@ -78,9 +78,9 @@ describe('checking what whorl-dev loads', () => {
   })
 
   it('names each required host field that is missing', () => {
-    const { model: _, sampling: __, ...partial } = HOST
+    const { model: _, modelSettings: __, ...partial } = HOST
     expect(() => checkHostOptions(partial, 'host.mjs')).toThrow(
-      /the default export\.model is missing\n- the default export\.sampling is missing/,
+      /the default export\.model is missing\n- the default export\.modelSettings is missing/,
     )
   })
 
