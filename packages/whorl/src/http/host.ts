@@ -1117,7 +1117,7 @@ function agentTurnFields(choice: Extract<AgentChoice, { ok: true }>) {
     renderer: agent.renderer,
     adapter: agent.adapter,
     model: agent.model,
-    sampling: agent.sampling,
+    modelSettings: agent.modelSettings,
     ...(agent.stepSettings === undefined ? {} : { stepSettings: agent.stepSettings }),
     assembly: agent.assembly,
     tools: agent.tools ?? NO_TOOLS,

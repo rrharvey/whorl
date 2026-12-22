@@ -268,7 +268,7 @@ export type {
   RenderedToolCall,
   RenderedToolResult,
   Renderer,
-  SamplingParams,
+  ModelSettings,
   ToolChoice,
 } from './render.js'
 

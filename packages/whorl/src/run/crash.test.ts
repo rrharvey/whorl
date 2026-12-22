@@ -109,7 +109,7 @@ const renderer = {
     model: input.model,
     rendererVersion: 'fake/json@1',
     body: new TextEncoder().encode(JSON.stringify(input.blocks.length)),
-    sampling: input.sampling,
+    modelSettings: input.modelSettings,
   }),
 }
 
@@ -131,7 +131,7 @@ await runTurn({
   renderer,
   adapter,
   model: 'fake-1',
-  sampling: { maxOutputTokens: 16 },
+  modelSettings: { maxOutputTokens: 16 },
   assembly: { budgetLimit: 100000 },
   runId: ${JSON.stringify(RUN)},
   tools: toolRegistry([
@@ -267,12 +267,12 @@ describe('a process killed between a tool’s intent and its outcome', () => {
               model: input.model,
               rendererVersion: 'fake/json@1',
               body: new TextEncoder().encode('{}'),
-              sampling: input.sampling,
+              modelSettings: input.modelSettings,
             }),
           },
           adapter: fakeModel({ deltas: [{ kind: 'output', text: 'charged' }] }),
           model: 'fake-1',
-          sampling: { maxOutputTokens: 16 },
+          modelSettings: { maxOutputTokens: 16 },
           assembly: { budgetLimit: 100_000 },
           tools: toolRegistry([
             {

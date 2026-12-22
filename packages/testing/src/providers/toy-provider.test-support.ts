@@ -15,7 +15,7 @@ import {
   type RenderInput,
   type StopReason,
 } from '@rharvey/whorl/run'
-import { ModelStreamError } from '@rharvey/whorl/run/advanced'
+import { addProviderOptions, AssemblyError, ModelStreamError } from '@rharvey/whorl/run/advanced'
 import type { ProviderFixture, ProviderHarness } from './fixture.js'
 
 /** One broken behaviour each. A provider with none of them passes the kit. */
@@ -46,6 +46,12 @@ export interface Flaws {
   readonly retriesBadRequest?: boolean
   /** Skips the output deltas for the last piece of text. */
   readonly dropsLastDelta?: boolean
+  /** Drops the step's provider options without a word. */
+  readonly dropsOptions?: boolean
+  /** Sends every provider's options, not only its own. */
+  readonly sendsAllOptions?: boolean
+  /** Refuses any option, as a renderer that takes none should. */
+  readonly refusesOptions?: boolean
   /** Reports a deltaCount one higher than the deltas it sent. */
   readonly miscountsDeltas?: boolean
 }
@@ -62,6 +68,19 @@ interface Line {
   readonly usage?: { readonly input: number; readonly output: number; readonly cached: number }
 }
 
+function addOptions(body: Record<string, unknown>, input: RenderInput, flaws: Flaws): void {
+  const { providerOptions } = input.modelSettings
+  if (flaws.dropsOptions === true) return
+  if (flaws.sendsAllOptions === true) {
+    for (const options of Object.values(providerOptions ?? {})) Object.assign(body, options)
+    return
+  }
+  if (flaws.refusesOptions === true && providerOptions?.[TOY_ID] !== undefined) {
+    throw new AssemblyError('provider-option-reserved', 'the toy takes no options')
+  }
+  addProviderOptions(body, TOY_ID, input.modelSettings, { model: 'use model' })
+}
+
 export function toyProvider(harness: ProviderHarness, flaws: Flaws = {}): ModelProvider {
   return {
     renderer: {
@@ -71,10 +90,10 @@ export function toyProvider(harness: ProviderHarness, flaws: Flaws = {}): ModelP
         if (flaws.readsEnvironment === true) void process.env['TOY_REGION']
         const body = {
           model: input.model,
-          max_tokens: input.sampling.maxOutputTokens,
-          ...(input.sampling.temperature === undefined
+          max_tokens: input.modelSettings.maxOutputTokens,
+          ...(input.modelSettings.temperature === undefined
             ? {}
-            : { temperature: input.sampling.temperature }),
+            : { temperature: input.modelSettings.temperature }),
           messages: input.blocks.map((block) => ({
             role: block.role,
             text: block.parts.map((part) => ('text' in part ? part.text : '')).join(''),
@@ -82,12 +101,13 @@ export function toyProvider(harness: ProviderHarness, flaws: Flaws = {}): ModelP
           ...(input.tools.length === 0 ? {} : { tools: input.tools.map((tool) => tool.name) }),
           ...(flaws.clockInRequest === true ? { sent_at: Date.now() } : {}),
         }
+        addOptions(body, input, flaws)
         return {
           providerId: TOY_ID,
           model: input.model,
           rendererVersion: flaws.wrongRequestVersion === true ? 'toy/v1@0' : VERSION,
           body: new TextEncoder().encode(JSON.stringify(body)),
-          sampling: input.sampling,
+          modelSettings: input.modelSettings,
         }
       },
     },
@@ -301,14 +321,14 @@ const TEXT_INPUT: RenderInput = {
     { role: 'system', parts: [{ kind: 'text', text: 'You keep notes.' }] },
     { role: 'user', parts: [{ kind: 'text', text: 'Summarize my day.' }] },
   ],
-  sampling: { maxOutputTokens: 200, temperature: 0.5 },
+  modelSettings: { maxOutputTokens: 200, temperature: 0.5 },
   tools: [],
 }
 
 const TOOL_INPUT: RenderInput = {
   model: 'toy-large',
   blocks: [{ role: 'user', parts: [{ kind: 'text', text: 'Save a note that says milk.' }] }],
-  sampling: { maxOutputTokens: 200 },
+  modelSettings: { maxOutputTokens: 200 },
   tools: [{ name: 'save_note', description: 'Saves a note.', inputSchema: { type: 'object' } }],
 }
 

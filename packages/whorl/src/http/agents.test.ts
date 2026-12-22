@@ -40,7 +40,7 @@ const renderer: Renderer = {
       model: input.model,
       rendererVersion: 'fake/json@1',
       body: new TextEncoder().encode(JSON.stringify({ blocks: input.blocks.length })),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -64,7 +64,7 @@ function agent(text: string): HttpHostAgent {
     renderer,
     adapter: answering(text),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
   }
 }

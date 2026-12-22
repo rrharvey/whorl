@@ -1,8 +1,8 @@
 /**
- * Per-step settings: which model a step calls, with which sampling knobs, and
+ * Per-step settings: which model a step calls, with which model settings, and
  * what the model may do with the tools.
  *
- * A turn names one `model` and one `sampling` for the whole run. A host that
+ * A turn names one `model` and one `modelSettings` for the whole run. A host that
  * wants a fixed-shape turn passes a function as well, and the loop asks it once
  * per step. Step 0 can then force one named tool on a cheap model, and step 1
  * can answer with no tools on a different one. Anything the function leaves out
@@ -10,14 +10,14 @@
  * exactly what it sent before this existed.
  *
  * The loop records what the function chose on that step's `context.assembled`.
- * The model and the sampling were already on the record, and the tool choice
+ * The model and its settings were already on the record, and the tool choice
  * and the system prompt joined them. So a rebuild reads every per-step value off the record and never
  * calls the function again.
  */
 
 import type { MessageNode } from '../conversation/index.js'
-import { AssemblyError, type SystemPrompt } from './policy.js'
-import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
+import { AssemblyError, labeledPrompt, type SystemPrompt } from './policy.js'
+import type { OfferedTool, ModelSettings, ToolChoice } from './render.js'
 import { resolveReplySchema, type ReplySchema, type ResolvedReplySchema } from './reply.js'
 
 /**
@@ -57,8 +57,8 @@ export interface StepContext {
  */
 export interface StepSettings {
   readonly model?: string
-  /** Replaces the turn's `sampling` whole. Half a sampling block is not one. */
-  readonly sampling?: SamplingParams
+  /** Replaces the turn's `modelSettings` whole. Half a settings block is not one. */
+  readonly modelSettings?: ModelSettings
   readonly toolChoice?: ToolChoice
   /**
    * The system prompt this step is assembled with, in place of the
@@ -135,11 +135,11 @@ export type StepSettingsFunction = (step: StepContext) => StepSettings
 /** The values one step runs with, after the fallbacks. */
 export interface ResolvedStepSettings<T extends { readonly name: string } = OfferedTool> {
   readonly model: string
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   readonly toolChoice: ToolChoice | undefined
   readonly requireToolCall: boolean
   /** Undefined when the step keeps the assembly's own prompt. */
-  readonly systemPrompt: SystemPrompt | undefined
+  readonly systemPrompt: Required<SystemPrompt> | undefined
   /** The tools this step offers, in the run's order: all of them unless the step named some. */
   readonly tools: readonly T[]
   /** Whether the step offers fewer tools than the run declares, so a call to any other is denied. */
@@ -164,7 +164,7 @@ export interface ResolvedStepSettings<T extends { readonly name: string } = Offe
 export function resolveStepSettings<T extends { readonly name: string } = OfferedTool>(
   turn: {
     readonly model: string
-    readonly sampling: SamplingParams
+    readonly modelSettings: ModelSettings
     readonly replySchema?: ReplySchema
   },
   chosen: StepSettings,
@@ -216,10 +216,10 @@ export function resolveStepSettings<T extends { readonly name: string } = Offere
   }
   return {
     model: chosen.model ?? turn.model,
-    sampling: chosen.sampling ?? turn.sampling,
+    modelSettings: chosen.modelSettings ?? turn.modelSettings,
     toolChoice,
     requireToolCall,
-    systemPrompt: chosen.systemPrompt,
+    systemPrompt: labeledPrompt(chosen.systemPrompt),
     tools,
     named: named !== undefined || tools.length < declared.length,
     replySchema: resolvedReply,

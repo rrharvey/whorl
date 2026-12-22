@@ -1283,7 +1283,7 @@ On a tool result: whether the tool marked it as an error.
 ##### kind
 
 ```ts
-readonly kind: "data" | "media" | "text" | "tool-call" | "tool-result";
+readonly kind: "text" | "data" | "media" | "tool-call" | "tool-result";
 ```
 
 ##### name?
@@ -2121,6 +2121,12 @@ readonly memberRendererVersions?: readonly string[];
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### placementPolicy
 
 ```ts
@@ -2188,12 +2194,6 @@ readonly rngSeed?: string;
 ```
 
 The seed assembly drew from, when it drew from one.
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
 
 ##### skills?
 

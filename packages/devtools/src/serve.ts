@@ -35,6 +35,10 @@
  * A host without a `secretHashKey` gets the key from `<database>.secret-key`,
  * beside whichever database `--db` or the config's `db` resolved to. The
  * first run generates that file.
+ *
+ * At start it warns when a hook, resolver, guardrail or hand-labeled prompt
+ * changed but kept its version. `<database>.versions.json` holds what it saw
+ * last time.
  */
 
 import { existsSync } from 'node:fs'
@@ -48,6 +52,7 @@ import type { ServeConfig } from './serve-config.js'
 import { loadOrCreateSecretKeyFile } from './secret-key.js'
 import { terminalLog } from './terminal.js'
 import { findUiDir } from './ui-dir.js'
+import { checkVersions } from './version-check.js'
 
 export type { ServeConfig }
 
@@ -123,6 +128,7 @@ async function main(): Promise<void> {
   // The config loaded before the database opened, so a recorder it created
   // without a store gets the SQLite one only now.
   const hostRecords = hostRecordsFrom(config, driver)
+  const log = terminalLog({ quiet: argv.includes('--quiet') })
   const server = createDevtoolsServer({
     driver,
     uiDir,
@@ -133,7 +139,7 @@ async function main(): Promise<void> {
     ...(config.readers === undefined ? {} : { readers: config.readers }),
     ...(config.renderers === undefined ? {} : { renderers: config.renderers }),
     erasers: hostRecordErasers(config),
-    log: terminalLog({ quiet: argv.includes('--quiet') }),
+    log,
   })
   await server.listen(port, host)
   console.log(
@@ -151,6 +157,11 @@ async function main(): Promise<void> {
       '',
     ].join('\n'),
   )
+  if (hostOptions !== undefined) {
+    for (const text of checkVersions(dbPath, hostOptions)) {
+      log({ at: Date.now(), level: 'warn', text })
+    }
+  }
 }
 
 await main()

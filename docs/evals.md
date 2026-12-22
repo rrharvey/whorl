@@ -50,6 +50,9 @@ Whorl ships these scorers:
 
 The first four make up `DEFAULT_SCORERS`.
 
+`recipeMatches` can check `systemPromptHash`, the hash of the prompt's text. It catches a
+changed prompt even when a version you wrote by hand was never bumped.
+
 ### Scorers read structure, not content
 
 A plain scorer sees the shape of a run: its [steps](./glossary.md#step), tool calls, token counts and
@@ -85,7 +88,7 @@ average and count them separately, so a missing score never looks like a zero.
 
 `replayRun` copies a recorded run's conversation, up to the point the run started, into
 a [conversation](./glossary.md#conversation) you name. It then runs the [turn](./glossary.md#turn) there with the configuration you pass: the
-model, sampling, [renderer](./glossary.md#renderer), [adapter](./glossary.md#adapter), tools and so on. The copy lives in its own
+model, its settings, [renderer](./glossary.md#renderer), [adapter](./glossary.md#adapter), tools and so on. The copy lives in its own
 conversation, so the replay never touches the real user's history. You delete it the
 same way as any conversation.
 
@@ -182,8 +185,8 @@ A declaration never changes. Editing one writes the next version beside it.
 
 ### Variants
 
-A variant changes fields the run already records: the model, sampling, the system prompt
-version, the [assembly policy](./glossary.md#assembly-policy), tool schema versions, the slot block position and the
+A variant changes fields the run already records: the model, its settings, the system prompt,
+the [assembly policy](./glossary.md#assembly-policy), tool schema versions, the slot block position and the
 restatement cadence. A field the variant sets replaces the baseline's whole value. A
 field it leaves out stays as the baseline has it. Naming a field Whorl cannot vary fails
 when the declaration is read, never halfway through the spend.
@@ -192,6 +195,9 @@ Code cannot live in a stored declaration. A variant names its renderer, adapter,
 assembly policy or step settings function by id, and you hand `runExperiment` a catalog
 that maps each id to the real thing. An id missing from the catalog refuses the variant
 before anything runs.
+
+A variant that sets `assembly.systemPrompt` needs only its `text`. Whorl labels it from
+the text, so two variants with different prompts never carry the same automatic label.
 
 ### Order and fail-fast
 

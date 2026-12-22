@@ -12,7 +12,7 @@ import {
   clockTools,
   jsonRenderer,
   PRINCIPAL,
-  SAMPLING,
+  MODEL_SETTINGS,
   scriptedModel,
   SCOPE,
   SECRET_HASH_KEY,
@@ -50,7 +50,7 @@ describe('what the dev server says about a run', () => {
       renderer: jsonRenderer,
       adapter,
       model: 'fake-model',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: ASSEMBLY,
       secretHashKey: SECRET_HASH_KEY,
       agent: 'notes',
@@ -261,6 +261,7 @@ describe('what the dev server says about a run', () => {
   it.each([
     ['as it was', {}],
     ['with an edited prompt', { prompt: { text: 'Be kind.', version: 'v2' } }],
+    ['with an edited prompt and no version', { prompt: { text: 'Be kind.' } }],
   ])('prints a replay %s, and calls it one', async (_, body) => {
     const post = await serve(hostWith(scriptedModel([{ text: 'one' }, { text: 'two' }])))
     const sent = await post(MESSAGES, HELLO)

@@ -60,7 +60,9 @@ function decodeEvent(bytes): ParseResult<WhorlEvent>;
 
 **`Advanced`**
 
-Reads bytes back into an event, or reports why it could not.
+Reads bytes back into an event, or reports why it could not. A stored
+event whose payload has an older version number comes back in the current
+shape, so a caller handles one shape per type.
 
 Never throws. A projection reads through the whole log in order to build up
 its state, and one bad record must not crash that process partway through.

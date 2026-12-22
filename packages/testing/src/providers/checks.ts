@@ -16,7 +16,7 @@ import type {
   ProviderRequest,
   Renderer,
 } from '@rharvey/whorl/run'
-import { ModelStreamError } from '@rharvey/whorl/run/advanced'
+import { AssemblyError, ModelStreamError } from '@rharvey/whorl/run/advanced'
 import { joinedText, textOf, type ProviderFactory, type ProviderFixture } from './fixture.js'
 import { scriptedHarness, type PlannedResponse } from './harness.js'
 
@@ -85,8 +85,8 @@ export function checkRecordedBytes(factory: ProviderFactory, fixture: ProviderFi
     `the request names model "${request.model}" and the input asked for "${fixture.input.model}"`,
   )
   assert(
-    isDeepStrictEqual(request.sampling, fixture.input.sampling),
-    `the request's sampling ${show(request.sampling)} is not the input's ${show(fixture.input.sampling)}`,
+    isDeepStrictEqual(request.modelSettings, fixture.input.modelSettings),
+    `the request's modelSettings ${show(request.modelSettings)} is not the input's ${show(fixture.input.modelSettings)}`,
   )
 }
 
@@ -102,6 +102,44 @@ export function checkRendererIsPure(factory: ProviderFactory, fixture: ProviderF
   assert(
     decode(first.body) === decode(second.body),
     'two renders of the same input gave different bytes. A renderer must not read the clock or any source of randomness',
+  )
+}
+
+/** The field the options check sends. No provider has one by this name. */
+const PROBE = 'whorl_conformance_probe'
+
+/**
+ * The renderer adds the step's options for its own provider to the request, and
+ * leaves out another provider's. A renderer that takes no options throws an
+ * `AssemblyError`, because dropping one in silence would leave the developer
+ * believing it was sent.
+ */
+export function checkProviderOptions(factory: ProviderFactory, fixture: ProviderFixture): void {
+  const { renderer } = factory(scriptedHarness([fixture.response]).harness)
+  const rendered = (providerId: string): string =>
+    decode(
+      renderer.render({
+        ...fixture.input,
+        modelSettings: {
+          ...fixture.input.modelSettings,
+          providerOptions: { [providerId]: { [PROBE]: true } },
+        },
+      }).body,
+    )
+  assert(
+    rendered(`not-${renderer.providerId}`) === decode(renderer.render(fixture.input).body),
+    `options for another provider changed the request. A renderer must read only providerOptions.${renderer.providerId}`,
+  )
+  let own: string
+  try {
+    own = rendered(renderer.providerId)
+  } catch (error) {
+    if (error instanceof AssemblyError) return
+    throw error
+  }
+  assert(
+    own.includes(PROBE),
+    `the request left out an option under providerOptions.${renderer.providerId}. A renderer must send it, or throw an AssemblyError`,
   )
 }
 

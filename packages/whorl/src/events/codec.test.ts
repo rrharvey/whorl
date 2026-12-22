@@ -39,6 +39,31 @@ describe('encodeEvent and decodeEvent', () => {
     expect(result.value).toHaveProperty('futureField', 'kept')
   })
 
+  describe('an event an earlier version wrote', () => {
+    const old = {
+      ...EVENT,
+      type: 'context.assembled',
+      runId: 'run_1',
+      payload: { model: 'small-model', sampling: { maxOutputTokens: 64 }, deviations: [] },
+    }
+
+    it('comes back with its model settings under their current name, in the same place', () => {
+      const result = decodeEvent(bytes(JSON.stringify(old)))
+      if (!result.ok) throw new Error(result.issues.join())
+      expect(result.value.v).toBe(2)
+      expect(JSON.stringify(result.value.payload)).toBe(
+        '{"model":"small-model","modelSettings":{"maxOutputTokens":64},"deviations":[]}',
+      )
+    })
+
+    it('leaves a field of the same name alone on any other event', () => {
+      const other = { ...old, type: 'host.recorded' }
+      const result = decodeEvent(bytes(JSON.stringify(other)))
+      if (!result.ok) throw new Error(result.issues.join())
+      expect(result.value).toStrictEqual(other)
+    })
+  })
+
   it('reports malformed JSON rather than throwing', () => {
     const result = decodeEvent(bytes('{ not json'))
     expect(result.ok).toBe(false)

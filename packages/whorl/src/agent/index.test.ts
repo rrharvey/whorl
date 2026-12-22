@@ -48,18 +48,18 @@ describe('createAgent', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  it('fills in the db path and the sampling and budget defaults', () => {
+  it('fills in the db path and the model settings and budget defaults', () => {
     const config = createAgent({
       provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
     })
     expect(config.db).toBe('data/agent.db')
-    expect(config.hostOptions.sampling).toEqual({ maxOutputTokens: 4096, effort: 'low' })
+    expect(config.hostOptions.modelSettings).toEqual({ maxOutputTokens: 4096, effort: 'low' })
     expect(config.hostOptions.assembly.budgetLimit).toBe(200_000)
     expect(config.hostOptions.assembly.systemPrompt).toEqual({
       text: 'be terse',
-      version: 'agent@1',
+      version: expect.stringMatching(/^sha256:[0-9a-f]{12}$/u),
     })
   })
 
@@ -76,7 +76,7 @@ describe('createAgent', () => {
     ).not.toHaveProperty('stepSettings')
   })
 
-  it('honors an explicit db, budget, sampling, and prompt version', () => {
+  it('honors an explicit db, budget, modelSettings, and prompt version', () => {
     const config = createAgent({
       provider: PROVIDER,
       model: 'fake-model',
@@ -84,10 +84,10 @@ describe('createAgent', () => {
       systemPromptVersion: 'recipe@3',
       db,
       budgetLimit: 50_000,
-      sampling: { maxOutputTokens: 256, effort: 'high' },
+      modelSettings: { maxOutputTokens: 256, effort: 'high' },
     })
     expect(config.db).toBe(db)
-    expect(config.hostOptions.sampling).toEqual({ maxOutputTokens: 256, effort: 'high' })
+    expect(config.hostOptions.modelSettings).toEqual({ maxOutputTokens: 256, effort: 'high' })
     expect(config.hostOptions.assembly.budgetLimit).toBe(50_000)
     expect(config.hostOptions.assembly.systemPrompt?.version).toBe('recipe@3')
   })

@@ -3,7 +3,7 @@
 `createAgent`: the config a small `whorl` host needs, in one call.
 
 The package splits an agent in two. `defineAgent` describes the agent: its
-prompt, model, sampling, per-step settings, tools, step ceiling, budget,
+prompt, model, model settings, per-step settings, tools, step ceiling, budget,
 slots, resolvers, hooks, skills and guardrail. The definition names no database and
 no server. The run helpers then place that one definition somewhere:
 
@@ -292,6 +292,12 @@ readonly model: string;
 readonly modelCallTimeoutMs?: number;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### name?
 
 ```ts
@@ -320,12 +326,6 @@ readonly replySchema?: ReplySchema;
 
 ```ts
 readonly resolvers: readonly Resolver[];
-```
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
 ```
 
 ##### skillLimit
@@ -485,7 +485,7 @@ How many steps one turn may take. Leave it out for the run loop's own ceiling.
 readonly model: string;
 ```
 
-The model every step calls, unless `stepSettings` picks another for that step.
+The model every step calls, unless `stepSettings` picks others for that step.
 
 ##### modelCallTimeoutMs?
 
@@ -496,6 +496,14 @@ readonly modelCallTimeoutMs?: number;
 How long one model request may take, in milliseconds, with the provider's
 own retries inside it. When it runs out, the run fails with the code
 `model-call-timeout`. Left out, a request has no time limit.
+
+##### modelSettings?
+
+```ts
+readonly modelSettings?: ModelSettings;
+```
+
+Defaults to 4,096 output tokens at low effort.
 
 ##### name?
 
@@ -544,14 +552,6 @@ readonly resolvers?: readonly Resolver[];
 
 The code that turns a `ref` member into text. A slot declared with
 `member: 'ref'` names one of these by its `id`.
-
-##### sampling?
-
-```ts
-readonly sampling?: SamplingParams;
-```
-
-Defaults to 4,096 output tokens at low effort.
 
 ##### skillLimit?
 
@@ -610,8 +610,8 @@ model, through the `slots` on its result.
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for each step of a turn.
-Whatever it leaves out falls back to `model` and `sampling`. Leave it out
+Picks the model, its settings and the tool choice for each step of a turn.
+Whatever it leaves out falls back to `model` and `modelSettings`. Leave it out
 and every step runs the same way.
 
 ##### systemPrompt
@@ -628,7 +628,11 @@ What the model is told about who it is. Recorded on every turn, with its version
 readonly systemPromptVersion?: string;
 ```
 
-Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
+A label for the prompt, recorded on every turn. Leave it out and Whorl uses
+the start of the text's hash, such as `sha256:9f2c41d07ab3`, which changes
+whenever the text does. A label you write yourself is recorded as it is, so
+bump it when the text changes. Write your own when the prompt is built from
+a template, where every user would otherwise get a label of their own.
 
 ##### toolConcurrency?
 
@@ -780,11 +784,23 @@ The value every tool, hook and guardrail reads as `host` on each turn.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
 
 ###### Inherited from
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`modelSettings`](whorl/run.md#modelsettings-8)
 
 ##### policy?
 
@@ -842,18 +858,6 @@ refused. Absent means free text.
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-5)
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
-
-###### Inherited from
-
-[`TurnRequest`](whorl/run.md#turnrequest).[`sampling`](whorl/run.md#sampling-7)
-
 ##### secretHashKey?
 
 ```ts
@@ -890,9 +894,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.
@@ -1302,7 +1306,7 @@ How many steps one turn may take. Leave it out for the run loop's own ceiling.
 readonly model: string;
 ```
 
-The model every step calls, unless `stepSettings` picks another for that step.
+The model every step calls, unless `stepSettings` picks others for that step.
 
 ###### Inherited from
 
@@ -1321,6 +1325,18 @@ own retries inside it. When it runs out, the run fails with the code
 ###### Inherited from
 
 [`AgentDefinitionOptions`](#agentdefinitionoptions).[`modelCallTimeoutMs`](#modelcalltimeoutms-1)
+
+##### modelSettings?
+
+```ts
+readonly modelSettings?: ModelSettings;
+```
+
+Defaults to 4,096 output tokens at low effort.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`modelSettings`](#modelsettings-1)
 
 ##### name?
 
@@ -1444,18 +1460,6 @@ The code that turns a `ref` member into text. A slot declared with
 
 [`AgentDefinitionOptions`](#agentdefinitionoptions).[`resolvers`](#resolvers-1)
 
-##### sampling?
-
-```ts
-readonly sampling?: SamplingParams;
-```
-
-Defaults to 4,096 output tokens at low effort.
-
-###### Inherited from
-
-[`AgentDefinitionOptions`](#agentdefinitionoptions).[`sampling`](#sampling-1)
-
 ##### skillLimit?
 
 ```ts
@@ -1529,8 +1533,8 @@ model, through the `slots` on its result.
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for each step of a turn.
-Whatever it leaves out falls back to `model` and `sampling`. Leave it out
+Picks the model, its settings and the tool choice for each step of a turn.
+Whatever it leaves out falls back to `model` and `modelSettings`. Leave it out
 and every step runs the same way.
 
 ###### Inherited from
@@ -1555,7 +1559,11 @@ What the model is told about who it is. Recorded on every turn, with its version
 readonly systemPromptVersion?: string;
 ```
 
-Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
+A label for the prompt, recorded on every turn. Leave it out and Whorl uses
+the start of the text's hash, such as `sha256:9f2c41d07ab3`, which changes
+whenever the text does. A label you write yourself is recorded as it is, so
+bump it when the text changes. Write your own when the prompt is built from
+a template, where every user would otherwise get a label of their own.
 
 ###### Inherited from
 
@@ -2117,15 +2125,18 @@ providers put the tool list at the front of the request, so the step
 after a load that turns tools on pays full price for the whole request
 once. A tool two skills name is offered when either one is loaded.
 
-##### version
+##### version?
 
 ```ts
-readonly version: string;
+readonly version?: string;
 ```
 
-Bump it whenever the instructions change. It goes on the `<skill>` tag, so
-the record shows which text the model read, and a skill loaded at an older
-version loads again.
+It goes on the `<skill>` tag, so the record shows which text the model
+read, and a skill loaded at an older version loads again. Leave it out and
+Whorl uses the start of a hash of the instructions and the file list, such
+as `sha256:9f2c41d07ab3`, so an edited skill loads again by itself. The
+hash does not cover what is inside the reference files. A version you write
+yourself needs a bump whenever the instructions change.
 
 ***
 

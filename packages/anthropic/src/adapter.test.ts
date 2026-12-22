@@ -19,7 +19,7 @@ import { anthropicRenderer } from './render.js'
 const REQUEST: ProviderRequest = anthropicRenderer.render({
   model: 'claude-opus-5',
   blocks: [{ role: 'user', parts: [{ kind: 'text', text: 'hello' }] }],
-  sampling: { maxOutputTokens: 64 },
+  modelSettings: { maxOutputTokens: 64 },
   tools: [],
 })
 

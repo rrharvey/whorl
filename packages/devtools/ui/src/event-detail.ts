@@ -367,12 +367,12 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
       addNode('headNodeId', fields['headNodeId'], 'The message the request was built from.')
       add('model', text(fields['model']))
       add('providerId', text(fields['providerId']))
-      const sampling = read(fields['sampling'])
-      const temperature = count(sampling['temperature'])
-      add('sampling.temperature', temperature === undefined ? undefined : String(temperature))
+      const modelSettings = read(fields['modelSettings'])
+      const temperature = count(modelSettings['temperature'])
+      add('modelSettings.temperature', temperature === undefined ? undefined : String(temperature))
       addCount(
-        'sampling.maxOutputTokens',
-        sampling['maxOutputTokens'],
+        'modelSettings.maxOutputTokens',
+        modelSettings['maxOutputTokens'],
         'The most tokens the model may write in its answer.',
       )
       add('systemPrompt', restatedText(fields['systemPrompt']))

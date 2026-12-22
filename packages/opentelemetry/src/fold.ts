@@ -508,15 +508,19 @@ function traceAttribute(traceId: TraceId, otel: string): Attributes {
 }
 
 function requestAttributes(assembled: ContextAssembledPayload): Attributes {
-  const { sampling } = assembled
+  const { modelSettings } = assembled
   return {
-    [GEN_AI.maxTokens]: sampling.maxOutputTokens,
-    ...(sampling.temperature === undefined ? {} : { [GEN_AI.temperature]: sampling.temperature }),
-    ...(sampling.topP === undefined ? {} : { [GEN_AI.topP]: sampling.topP }),
-    ...(sampling.stopSequences === undefined
+    [GEN_AI.maxTokens]: modelSettings.maxOutputTokens,
+    ...(modelSettings.temperature === undefined
       ? {}
-      : { [GEN_AI.stopSequences]: [...sampling.stopSequences] }),
-    ...(sampling.effort === undefined ? {} : { [GEN_AI.reasoningLevel]: sampling.effort }),
+      : { [GEN_AI.temperature]: modelSettings.temperature }),
+    ...(modelSettings.topP === undefined ? {} : { [GEN_AI.topP]: modelSettings.topP }),
+    ...(modelSettings.stopSequences === undefined
+      ? {}
+      : { [GEN_AI.stopSequences]: [...modelSettings.stopSequences] }),
+    ...(modelSettings.effort === undefined
+      ? {}
+      : { [GEN_AI.reasoningLevel]: modelSettings.effort }),
     ...(assembled.replySchema === undefined ? {} : { [GEN_AI.outputType]: 'json' }),
     ...(assembled.substitutions.length === 0 ? {} : { [GEN_AI.compacted]: true }),
   }

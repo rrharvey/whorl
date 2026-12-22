@@ -34,12 +34,12 @@ import {
   type OfferedTool,
   type RenderedData,
   type RenderedPart,
-  type SamplingParams,
+  type ModelSettings,
 } from './render.js'
 import { markSkill, skillCatalog, skillsHash, type SkillCatalogEntry } from './skills.js'
 import type { ResolvedSlot, ResolvedSlotMember } from './slot-assembly.js'
 
-const SAMPLING: SamplingParams = { maxOutputTokens: 1024 }
+const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 1024 }
 
 const node = (id: string, role: MessageRole, text: string, extra: Partial<MessageNode> = {}) =>
   ({ nodeId: nodeId(id), role, parts: [inlineText(text)], ...extra }) satisfies MessageNode
@@ -51,7 +51,7 @@ const input = (
   path,
   model: 'claude-opus-5',
   providerId: 'anthropic',
-  sampling: SAMPLING,
+  modelSettings: MODEL_SETTINGS,
   assembledAt: 1_770_000_000_000,
   stepIndex: 0,
   slots: [],
@@ -1174,7 +1174,7 @@ describe('the recipe', () => {
       deviations: [],
       model: 'claude-opus-5',
       providerId: 'anthropic',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assemblyPolicyId: 'whorl/default',
       assemblyPolicyVersion: 8,
       reducerVersion: 'whorl/reducer@1',
@@ -1239,6 +1239,15 @@ describe('restating the system prompt', () => {
     // The version rides along either way. It is an explainability input, and a
     // reader should not have to follow the hop to learn which template ran.
     expect(recipe.systemPromptVersion).toBe('sp@3')
+  })
+
+  it('labels a prompt with no version from the start of its hash', () => {
+    const { recipe } = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')]),
+      config({ systemPrompt: { text: 'be brief' } }),
+    )
+    expect(recipe.systemPromptVersion).toMatch(/^sha256:[0-9a-f]{12}$/u)
+    expect(HASH.startsWith(recipe.systemPromptVersion ?? 'none')).toBe(true)
   })
 
   it('restates in full when the text changed, whatever the cadence says', () => {

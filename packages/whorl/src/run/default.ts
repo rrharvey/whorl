@@ -1061,7 +1061,7 @@ function recipe(
     // Where it went.
     model: input.model,
     providerId: input.providerId,
-    sampling: input.sampling,
+    modelSettings: input.modelSettings,
 
     // The three restated fields. Spread rather than keys set to undefined:
     // `exactOptionalPropertyTypes` makes "absent" and "present and undefined"

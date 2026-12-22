@@ -244,11 +244,23 @@ The value every tool, hook and guardrail reads as `host` on each turn. Never log
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
 
 ###### Inherited from
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`modelSettings`](whorl/run.md#modelsettings-8)
 
 ##### policy?
 
@@ -306,18 +318,6 @@ refused. Absent means free text.
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-5)
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
-
-###### Inherited from
-
-[`TurnRequest`](whorl/run.md#turnrequest).[`sampling`](whorl/run.md#sampling-7)
-
 ##### secretHashKey?
 
 ```ts
@@ -354,9 +354,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.
@@ -767,11 +767,23 @@ The value every tool, hook and guardrail reads as `host` on each turn. Never log
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
 
 ###### Inherited from
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`modelSettings`](whorl/run.md#modelsettings-8)
 
 ##### policy?
 
@@ -829,18 +841,6 @@ refused. Absent means free text.
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-5)
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
-
-###### Inherited from
-
-[`TurnRequest`](whorl/run.md#turnrequest).[`sampling`](whorl/run.md#sampling-7)
-
 ##### secretHashKey
 
 ```ts
@@ -877,9 +877,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.

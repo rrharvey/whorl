@@ -3,7 +3,7 @@
 <!-- covers: packages/whorl/src/agent/** packages/devtools/src/serve.ts packages/devtools/src/serve-config.ts packages/devtools/src/config-file.ts -->
 
 `defineAgent` in `@rharvey/whorl` is the one place an agent is described. A
-definition holds the model, the system prompt and its version, sampling, per-step
+definition holds the model, the system prompt and its version, the model settings, per-step
 settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [slots](./glossary.md#slot), the [resolvers](./glossary.md#resolver), the
 pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrails](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
 development UI, a production server, and an eval suite all run the same agent.
@@ -35,9 +35,9 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `name`                | The agent's name. A host serving several agents binds conversations by it                |
 | `model`               | The model every step calls, unless `stepSettings` picks another                          |
 | `systemPrompt`        | What the model is told about who it is                                                   |
-| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                              |
-| `sampling`            | Output tokens and effort. Defaults to 4,096 tokens at low effort                         |
-| `stepSettings`        | A function that picks the model, sampling and tool choice per step                       |
+| `systemPromptVersion` | Your own label for the prompt. Defaults to the start of the text's hash                  |
+| `modelSettings`       | Output tokens, effort and provider options. Defaults to 4,096 tokens at low effort       |
+| `stepSettings`        | A function that picks the model, its settings and tool choice per step                   |
 | `replySchema`         | The JSON shape every reply must take. See [structured replies](./structured-replies.md)  |
 | `replyRetries`        | How many times a turn asks again after a reply misses its schema. Defaults to 0          |
 | `maxSteps`            | How many steps one turn may take                                                         |
@@ -388,7 +388,6 @@ export const weather = defineAgent({
     {
       name: 'storm-safety',
       description: 'How to advise someone when a forecast carries a severe weather warning.',
-      version: '3', // bump when the text changes
       instructions: () => readText('skills/storm-safety.md'),
     },
   ],
@@ -431,7 +430,8 @@ The secret key sits beside the database it opens, as `<db>.secret-key`, whether 
 `--db` named it. Keep that file with the database and never delete it on its own:
 without it, nobody can check the hashes of secrets the log dropped.
 [`secret-key.md`](./secret-key.md) covers what it protects and what to do if it goes
-missing.
+missing. A third file, `<db>.versions.json`, holds the hashes `whorl-dev` uses to
+[warn about a forgotten version bump](./devtools.md#when-a-version-was-not-bumped).
 
 Flags on the command line win over the same field in the config:
 
@@ -461,7 +461,7 @@ pricing page or your contract:
 import { agentServeConfig, staticPriceSheet } from '@rharvey/whorl'
 
 const prices = staticPriceSheet({
-  version: 'notes-prices@2026-12', // stamped on every figure priced with this sheet
+  version: 'notes-prices@2026-12', // stamped on every figure. Left out, a hash of the prices
   currency: 'USD', // the default
   prices: {
     // Keyed by the provider's id and the model name, joined by a slash.

@@ -37,7 +37,7 @@ import {
   recordSlotRun,
   REPLAY_SCOPE,
   specifiedTools,
-  SAMPLING,
+  MODEL_SETTINGS,
   scriptedModel,
   SEARCH,
   SECRET_HASH_KEY,
@@ -76,7 +76,7 @@ async function replay(
     renderer: jsonRenderer,
     adapter: scriptedModel(script),
     model: 'fake-1',
-    sampling: SAMPLING,
+    modelSettings: MODEL_SETTINGS,
     assembly: { budgetLimit: 100_000, tools: [SEARCH, PAY] },
     tools: tools.registry,
     now: NOW,
@@ -215,7 +215,7 @@ describe('replaying a recorded run', () => {
       renderer: jsonRenderer,
       adapter: scriptedModel(paying),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 100_000 },
       // Handlers that record being entered and then throw. The driver reads
       // this for its declarations and never hands it to the loop, so there is
@@ -398,7 +398,7 @@ describe('a replay that cannot be set up', () => {
       renderer: jsonRenderer,
       adapter: scriptedModel(SEARCHED),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 100_000 },
       now: NOW,
       ...over,
@@ -435,7 +435,7 @@ describe('a replay that cannot be set up', () => {
       renderer: jsonRenderer,
       adapter: scriptedModel([{ text: 'nothing pinned' }]),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 100_000 },
       now: NOW,
     })
@@ -458,7 +458,7 @@ describe('a replay that cannot be set up', () => {
       renderer: jsonRenderer,
       adapter: scriptedModel([{ text: 'the flaky test' }]),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 100_000 },
       now: NOW,
     })

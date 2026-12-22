@@ -193,7 +193,7 @@ go unnoticed. [The context record](./context-record.md) describes what it holds.
 The chat example keeps its surface small. A turn can also:
 
 - **Pick a model and tools per step.** A `stepSettings` function chooses the model,
-  sampling, tool choice, system prompt and tools for each step.
+  model settings, tool choice, system prompt and tools for each step.
   [Choosing settings per step](./step-settings.md) covers it.
 - **Show the model named state outside the conversation.** A [slot](./glossary.md#slot) holds a value, such as
   a user's settings, that the model sees on every step. [Conversation](./conversation.md)

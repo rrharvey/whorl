@@ -17,6 +17,7 @@ import {
   checkDeltasNotAwaited,
   checkFixtureCoverage,
   checkProviderIds,
+  checkProviderOptions,
   checkRecordedBytes,
   checkRendererIsPure,
   checkResponse,
@@ -102,6 +103,12 @@ export function runProviderConformance(
         )
       },
     )
+
+    it("sends its own provider's options, and no other provider's", () => {
+      expect(() => {
+        checkProviderOptions(factory, streamingFixture(fixtures))
+      }).not.toThrow()
+    })
 
     describe('streaming', () => {
       it('finishes without waiting on onDelta', async () => {

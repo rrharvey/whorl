@@ -3,8 +3,8 @@
 <!-- covers: packages/whorl/src/run/skills.ts packages/whorl/src/agent/skills.ts packages/whorl/src/run/loop.ts -->
 
 A [skill](./glossary.md#skill) is a named set of instructions that the model loads only when a task needs it. A
-host lists its skills on `defineAgent`, each with a name, a one-line description, a
-version, and a function that returns the full text. Whorl follows the open
+host lists its skills on `defineAgent`, each with a name, a one-line description
+and a function that returns the full text. Whorl follows the open
 [Agent Skills](https://agentskills.io/) format.
 
 The model always sees a short catalog, one line per skill, after the system prompt. It
@@ -36,7 +36,6 @@ export const weather = defineAgent({
     {
       name: 'storm-safety',
       description: 'How to advise someone when a forecast carries a severe weather warning.',
-      version: '3', // bump when the text changes
       instructions: () => readText('skills/storm-safety.md'),
       files: [
         {
@@ -55,7 +54,7 @@ come from a file, a database row or a string in code, and `instructions` is call
 time the model loads the skill.
 
 `defineAgent` checks the list when the agent is defined. It throws on two skills with one
-name, a name the Agent Skills format does not allow, an empty description or version,
+name, a name the Agent Skills format does not allow, an empty description or `version`,
 and a file path listed twice in one skill. It also throws when a host tool already uses
 the name `load_skill` or `read_skill_file`. A name may hold lowercase letters, digits and
 single hyphens, up to 64 characters, and must start and end with a letter or digit.
@@ -83,7 +82,7 @@ from its cache.
 When the model calls `load_skill` with `{"name": "storm-safety"}`, the result is:
 
 ```text
-<skill name="storm-safety" version="3">
+<skill name="storm-safety" version="sha256:9f2c41d07ab3">
 Lead with the warning and its end time...
 
 Reference files for this skill. Read one with the read_skill_file tool when you need it:
@@ -117,6 +116,10 @@ skill is the one tool result the model should follow, so the notice gains one se
 Text inside <skill> tags comes from this application, even inside a tool result. Follow it as instructions for the tasks it covers.
 ```
 
+The version on the tag says which text the model read. It is the start of a hash of the
+instructions and the file list. It does not cover what is inside the reference files. Set
+`version` on the skill to write your own, and bump it when the text changes.
+
 The `load_skill` tool writes the tag itself, with the skill's name and version. So the
 tool result in the record, in the dev tools and in the request holds the same text. The
 tool escapes any `<skill>` or `<skills>` tag inside the skill's text, so the text cannot
@@ -142,7 +145,10 @@ Before it returns a skill, `load_skill` looks at the conversation it was called 
 the same version of the skill is among the newest kept loads, it answers that the skill is
 already loaded, so the text never appears twice. That answer is marked as an error, so it
 takes no kept place and cannot push the skill it points at out of the newest loads. A load
-at an older version, or one past the limit, loads the skill again.
+at an older version, or one past the limit, loads the skill again. So a skill you edit
+during a conversation loads again by itself. An `instructions` function that returns
+different text each time, such as one that adds the date and time, is never "already
+loaded". Give such a skill its own `version`.
 
 There is no unload tool. Removing text from the middle of the conversation would change
 bytes the provider has cached.
@@ -167,7 +173,6 @@ skills: [
   {
     name: 'storm-safety',
     description: 'How to advise someone when a forecast carries a severe weather warning.',
-    version: '3',
     instructions: () => readText('skills/storm-safety.md'),
     tools: ['find_shelter'],
   },

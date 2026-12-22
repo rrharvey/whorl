@@ -58,7 +58,8 @@ import { readStatement } from './statement.js'
 import type { ModelAdapter } from './model.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
-import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
+import type { ProviderRequest, RenderInput, Renderer, ModelSettings } from './render.js'
+import { addProviderOptions } from './provider-options.js'
 import { resolverRegistry, type Resolver } from './resolver.js'
 import { appendSlotOperation, type AppendSlotOperationResult } from './state-writer.js'
 
@@ -76,7 +77,7 @@ const USER: CommandContext = {
   principal: principalId('usr_8f3k2'),
 }
 
-const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
+const MODEL_SETTINGS: ModelSettings = { maxOutputTokens: 64 }
 
 /**
  * A renderer with nothing in it but JSON. The loop only cares that bytes come
@@ -98,7 +99,7 @@ const jsonRenderer: Renderer = {
             })
             .join(''),
         })),
-        sampling: input.sampling,
+        modelSettings: input.modelSettings,
         tools: input.tools.map((declared) => declared.name),
       }),
     )
@@ -107,7 +108,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -149,6 +150,7 @@ interface TurnOverrides {
   readonly assembly?: TurnRequest['assembly']
   readonly sink?: TurnRequest['sink']
   readonly renderer?: Renderer
+  readonly modelSettings?: ModelSettings
   readonly tools?: TurnRequest['tools']
   readonly slots?: TurnRequest['slots']
   readonly hooks?: TurnRequest['hooks']
@@ -171,7 +173,7 @@ async function take(
     renderer: over.renderer ?? jsonRenderer,
     adapter: over.adapter ?? fakeModel(),
     model: 'fake-1',
-    sampling: SAMPLING,
+    modelSettings: over.modelSettings ?? MODEL_SETTINGS,
     assembly: over.assembly ?? { budgetLimit: 100_000 },
     ...(over.tools === undefined ? {} : { tools: over.tools }),
     ...(over.slots === undefined ? {} : { slots: over.slots }),
@@ -251,7 +253,7 @@ describe('a turn that works', () => {
       renderer: jsonRenderer,
       adapter: fakeModel(),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 100_000 },
       parentRunId: runId('run_parent'),
       now: () => 1_770_000_000_000,
@@ -330,7 +332,7 @@ describe('a turn that works', () => {
     const recipe = assembled?.payload as ContextAssembledPayload
 
     // A one-step run always states it in full.
-    expect(assembled?.v).toBe(1)
+    expect(assembled?.v).toBe(2)
     expect(recipe.systemPrompt).toStrictEqual({
       value: 'be brief',
       hash: systemPromptHash('be brief'),
@@ -599,6 +601,33 @@ describe('the hard limit', () => {
   })
 })
 
+describe('a provider option Whorl controls', () => {
+  it('fails the step by name, and never calls the model', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel()
+    const renderer: Renderer = {
+      ...jsonRenderer,
+      render(input) {
+        addProviderOptions({}, jsonRenderer.providerId, input.modelSettings, { top_p: 'use topP' })
+        return jsonRenderer.render(input)
+      },
+    }
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      renderer,
+      modelSettings: {
+        maxOutputTokens: 64,
+        providerOptions: { [jsonRenderer.providerId]: { top_p: 0.5 } },
+      },
+    })
+    if (result.status !== 'failed') throw new Error('the option should have stopped it')
+    expect(result.code).toBe('provider-option-reserved')
+    expect(types(await runEvents(store, result))).toContain('step.failed')
+    expect(adapter.sent).toHaveLength(0)
+  })
+})
+
 describe('a head that moved', () => {
   it('fails the step rather than inventing regeneration', async () => {
     const store = driver()
@@ -712,7 +741,7 @@ describe('assembly that cannot run', () => {
       renderer: jsonRenderer,
       adapter: fakeModel(),
       model: 'fake-1',
-      sampling: SAMPLING,
+      modelSettings: MODEL_SETTINGS,
       assembly: { budgetLimit: 1000 },
     })
 

@@ -2656,7 +2656,8 @@ The recipe fields off the run's last `context.assembled`.
 The last one rather than every one, because a recipe check asks "was this run
 configured the way the experiment declared", and the answer that matters is
 the one that was still in force at the end. The restated values —
-`systemPrompt`, `tools`, `slots` — are not here, being content.
+`systemPrompt`, `tools`, `slots` — are not here, being content. The prompt's
+hash is, because it shows a changed prompt without showing the text.
 
 #### Properties
 
@@ -2735,6 +2736,17 @@ keeps what the record said rather than reading either as an empty list.
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+Temperature, top-p, the output ceiling, the stop sequences, the effort
+level. Every one of them changes the bytes sent, so two runs that disagree
+here did not make the same request — and without this a variant that moved
+only the temperature looks identically configured to a recipe check.
+
 ##### placementPolicy
 
 ```ts
@@ -2791,17 +2803,6 @@ configuration and not bookkeeping.
 readonly rngSeed?: string;
 ```
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-Temperature, top-p, the output ceiling, the stop sequences, the effort
-level. Every one of them changes the bytes sent, so two runs that disagree
-here did not make the same request — and without this a variant that moved
-only the temperature looks identically configured to a recipe check.
-
 ##### slotBlockPosition?
 
 ```ts
@@ -2818,6 +2819,16 @@ setting.
 ```ts
 readonly slotOrderingVersions: readonly string[];
 ```
+
+##### systemPromptHash?
+
+```ts
+readonly systemPromptHash?: `${string}:${string}`;
+```
+
+The hash of the prompt's text. Two runs that disagree here had different
+prompts, even when a hand-written version was never bumped. Absent when the
+run had no system prompt.
 
 ##### systemPromptVersion?
 
@@ -2986,6 +2997,12 @@ Where the replayed run goes: a conversation of its own, in the case's tenant.
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### notifier?
 
 ```ts
@@ -3020,12 +3037,6 @@ readonly renderer: Renderer;
 
 ```ts
 readonly runId?: RunId;
-```
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
 ```
 
 ##### secretHashKey
@@ -3081,7 +3092,7 @@ readonly specs?: ReadonlyMap<string, ToolEvalSpec>;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice per step, the same way
+Picks the model, its settings and the tool choice per step, the same way
 it does on a live turn. A replay of a fixed-shape turn passes the function
 the recording ran with, or a different one to test a different shape.
 
@@ -3247,6 +3258,12 @@ someone's content, and a copy nothing can reach is worse than no copy.
 readonly model: string;
 ```
 
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
 ##### notifier?
 
 ```ts
@@ -3281,12 +3298,6 @@ readonly renderer: Renderer;
 
 ```ts
 readonly runId?: RunId;
-```
-
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
 ```
 
 ##### secretHashKey
@@ -3336,7 +3347,7 @@ agree, and a miss fails the step.
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice per step, the same way
+Picks the model, its settings and the tool choice per step, the same way
 it does on a live turn. A replay of a fixed-shape turn passes the function
 the recording ran with, or a different one to test a different shape.
 
@@ -5043,6 +5054,14 @@ readonly estimatorId?: string;
 readonly model?: string;
 ```
 
+##### modelSettings?
+
+```ts
+readonly modelSettings?: ModelSettings;
+```
+
+Replaced whole, not merged. Half a settings block is not a settings block.
+
 ##### policyId?
 
 ```ts
@@ -5062,14 +5081,6 @@ readonly resolversId?: string;
 ```
 
 Picks the whole resolver registry the `ref` slot members are read through.
-
-##### sampling?
-
-```ts
-readonly sampling?: SamplingParams;
-```
-
-Replaced whole, not merged. Half a sampling block is not a sampling block.
 
 ##### slotDeclarations?
 
@@ -5093,7 +5104,7 @@ Miss-policy overrides by tool name. Layered per name over whatever was under the
 readonly stepSettingsId?: string;
 ```
 
-Picks the function that chooses each step's model, sampling and tool
+Picks the function that chooses each step's model, its settings and tool
 choice, so two variants can compare two turn shapes.
 
 A function and not a table of steps, because a turn's shape can depend on
@@ -5913,7 +5924,7 @@ type VariantConfig = Pick<ReplayCaseRequest,
   | "renderer"
   | "adapter"
   | "model"
-  | "sampling"
+  | "modelSettings"
   | "stepSettings"
   | "assembly"
   | "tools"

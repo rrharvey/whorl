@@ -1,4 +1,5 @@
 import { runId as toRunId } from '@rharvey/whorl/events'
+import type { LogRecord } from '@rharvey/whorl/log'
 import { MemoryDriver } from '@rharvey/whorl/memory'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -8,10 +9,12 @@ import {
   CLOCK,
   clockTools,
   jsonRenderer,
+  MODEL_SETTINGS,
   recordTurn,
   scriptedModel,
   SCOPE,
 } from './fixtures.test-support.js'
+import { addProviderOptions } from '@rharvey/whorl/run/advanced'
 import type { RenderInput, ProviderRequest, Renderer } from '@rharvey/whorl/run'
 
 /** A read-only tool declaration, kept from trimming when `keepNewestResults` is given. */
@@ -23,6 +26,16 @@ const declaration = (name: string, keepNewestResults?: number): ReadOnlyTool => 
   effectful: false,
   ...(keepNewestResults === undefined ? {} : { keepNewestResults }),
 })
+
+/** A `context.assembled` record in the shape Whorl 0.3 stored, and any other record as it is. */
+function asWrittenBy03(record: LogRecord): LogRecord {
+  const text = new TextDecoder().decode(record.bytes)
+  if (!text.includes('"type":"context.assembled"')) return record
+  const old = text.replace('"modelSettings":', '"sampling":').replace('"v":2', '"v":1')
+  expect(old).toContain('"sampling":')
+  expect(old).toContain('"v":1')
+  return { ...record, bytes: new TextEncoder().encode(old) }
+}
 
 describe('verifyRun', () => {
   let driver: SqliteDriver
@@ -42,6 +55,64 @@ describe('verifyRun', () => {
     expect(report.status).toBe('clean')
     expect(report.steps).toHaveLength(1)
     expect(report.steps[0]).toMatchObject({ status: 'match' })
+  })
+
+  it('rebuilds a step whose record holds its model settings under their old name', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    // Copy the conversation into a second log the way Whorl 0.3 wrote it.
+    const older = new MemoryDriver()
+    for (const stream of [
+      { scope: 'conversation', ...SCOPE } as const,
+      { scope: 'run', ...SCOPE, runId } as const,
+    ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const records = await driver.read(stream, 1, 1000)
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const { handle } = await older.open(stream)
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await handle.append(records.map(asWrittenBy03))
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await handle.close()
+    }
+
+    const report = await verifyRun(older, SCOPE, runId, { renderer: jsonRenderer })
+    expect(report.steps).toHaveLength(1)
+    expect(report.steps[0]).toMatchObject({ status: 'match' })
+    const request = await stepRequest(older, SCOPE, runId, 0, { renderer: jsonRenderer })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    expect(request.record.modelSettings).toStrictEqual(MODEL_SETTINGS)
+  })
+
+  it('rebuilds a step with the provider options its record names', async () => {
+    const optionsRenderer: Renderer = {
+      ...jsonRenderer,
+      version: 'fake/options@1',
+      render(input: RenderInput): ProviderRequest {
+        const body: Record<string, unknown> = { model: input.model }
+        addProviderOptions(body, 'fake', input.modelSettings, { model: 'use model' })
+        return {
+          ...jsonRenderer.render(input),
+          rendererVersion: 'fake/options@1',
+          body: new TextEncoder().encode(JSON.stringify(body)),
+        }
+      },
+    }
+    // JSON drops the `undefined`, so the log cannot hold it. The live request
+    // must leave it out too, or the hashes differ.
+    const providerOptions = { fake: { tier: 'fast', gone: undefined }, other: { seed: 7 } }
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello', {
+      renderer: optionsRenderer,
+      stepSettings: () => ({ modelSettings: { ...MODEL_SETTINGS, providerOptions } }),
+    })
+
+    const request = await stepRequest(driver, SCOPE, runId, 0, { renderer: optionsRenderer })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    expect(request.body).toContain('"tier":"fast"')
+    expect(request.body).not.toContain('seed')
+    expect(request.record.modelSettings.providerOptions).toStrictEqual({
+      fake: { tier: 'fast' },
+      other: { seed: 7 },
+    })
   })
 
   it('rebuilds a step after a retry with the note the record names, in a block of its own', async () => {
@@ -467,7 +538,7 @@ describe('stepRequest', () => {
     expect(rebuilt.record).toMatchObject({
       model: 'fake-model',
       providerId: 'fake',
-      sampling: { maxOutputTokens: 64 },
+      modelSettings: { maxOutputTokens: 64 },
       rendererVersion: 'fake/json@1',
       budgetEstimatorVersion: 'whorl/chars-4@1',
       slotBlockPosition: 'after',

@@ -564,11 +564,23 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](run.md#stepsettings-3) picks others for that step.
 
 ###### Inherited from
 
 [`TurnRequest`](run.md#turnrequest).[`model`](run.md#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](run.md#turnrequest).[`modelSettings`](run.md#modelsettings-8)
 
 ##### policy?
 
@@ -626,18 +638,6 @@ refused. Absent means free text.
 
 [`TurnRequest`](run.md#turnrequest).[`replySchema`](run.md#replyschema-5)
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
-
-###### Inherited from
-
-[`TurnRequest`](run.md#turnrequest).[`sampling`](run.md#sampling-7)
-
 ##### slots?
 
 ```ts
@@ -668,9 +668,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.
@@ -1607,11 +1607,23 @@ with a single request.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
+The model every step calls, unless [stepSettings](run.md#stepsettings-3) picks others for that step.
 
 ###### Inherited from
 
 [`TurnRequest`](run.md#turnrequest).[`model`](run.md#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](run.md#turnrequest).[`modelSettings`](run.md#modelsettings-8)
 
 ##### notifier?
 
@@ -1744,18 +1756,6 @@ refused. Absent means free text.
 
 [`TurnRequest`](run.md#turnrequest).[`replySchema`](run.md#replyschema-5)
 
-##### sampling
-
-```ts
-readonly sampling: SamplingParams;
-```
-
-The sampling every step uses, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
-
-###### Inherited from
-
-[`TurnRequest`](run.md#turnrequest).[`sampling`](run.md#sampling-7)
-
 ##### secretHashKey
 
 ```ts
@@ -1801,9 +1801,9 @@ readonly resolvers?: ResolverRegistry;
 readonly stepSettings?: StepSettingsFunction;
 ```
 
-Picks the model, the sampling and the tool choice for one step. Asked once
+Picks the model, its settings and the tool choice for one step. Asked once
 per step, after the hooks and before assembly. Absent means every step
-runs with `model` and `sampling` and says nothing about tool choice.
+runs with `model` and `modelSettings` and says nothing about tool choice.
 
 `resumeTurn` asks the same function for the steps after a suspension, with
 a context rebuilt from the log, so a host passes the same function to both.

@@ -662,7 +662,7 @@ async function turn(
       renderer: anthropicRenderer,
       adapter,
       model: DEFAULT_MODEL,
-      sampling: { maxOutputTokens: 1024, effort: 'low' },
+      modelSettings: { maxOutputTokens: 1024, effort: 'low' },
       assembly: ASSEMBLY,
       tools: TOOLS,
       // Deltas are transient. They never reach the log, so this callback is the
@@ -837,7 +837,7 @@ async function rebuild(
       path: pathTo(conversation.tree, recipe.headNodeId),
       model: recipe.model,
       providerId: recipe.providerId,
-      sampling: recipe.sampling,
+      modelSettings: recipe.modelSettings,
       assembledAt: recipe.assembledAt,
       stepIndex,
       // This example declares no slots, so there is nothing recorded to
@@ -861,7 +861,7 @@ async function rebuild(
   const rebuilt = anthropicRenderer.render({
     model: recipe.model,
     blocks,
-    sampling: recipe.sampling,
+    modelSettings: recipe.modelSettings,
     tools: tools ?? [],
     // Off the record like the rest. Absent on a step that set none, and on
     // every record written before the field existed.

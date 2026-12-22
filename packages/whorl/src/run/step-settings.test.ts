@@ -1,6 +1,6 @@
 /**
  * Per-step settings: the function a turn asks once per step for its model, its
- * sampling and its tool choice.
+ * settings and its tool choice.
  */
 
 import {
@@ -56,7 +56,7 @@ const jsonRenderer: Renderer = {
       JSON.stringify({
         model: input.model,
         blocks: input.blocks.length,
-        sampling: input.sampling,
+        modelSettings: input.modelSettings,
         toolChoice: input.toolChoice ?? null,
       }),
     )
@@ -65,7 +65,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -134,7 +134,7 @@ function request(
     renderer: jsonRenderer,
     adapter: fakeModel(),
     model: 'base-model',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     now: () => NOW,
     ...over,
@@ -156,7 +156,7 @@ const TWO_ROLES: StepSettingsFunction = (step) =>
   step.toolCalls.length === 0
     ? {
         model: 'small',
-        sampling: { maxOutputTokens: 16 },
+        modelSettings: { maxOutputTokens: 16 },
         toolChoice: { kind: 'tool', name: 'clock' },
       }
     : { model: 'big', toolChoice: { kind: 'none' } }
@@ -208,11 +208,15 @@ describe('a turn with step settings', () => {
     expect(seen.map((step) => step.path.length)).toStrictEqual([1, 3])
 
     expect(adapter.sent.map((sent) => sent.model)).toStrictEqual(['small', 'big'])
-    expect(adapter.sent.map((sent) => sent.sampling.maxOutputTokens)).toStrictEqual([16, 64])
+    expect(adapter.sent.map((sent) => sent.modelSettings.maxOutputTokens)).toStrictEqual([16, 64])
 
     const recorded = await recipes(store, result.runId)
     expect(
-      recorded.map((recipe) => [recipe.model, recipe.sampling.maxOutputTokens, recipe.toolChoice]),
+      recorded.map((recipe) => [
+        recipe.model,
+        recipe.modelSettings.maxOutputTokens,
+        recipe.toolChoice,
+      ]),
     ).toStrictEqual([
       ['small', 16, { kind: 'tool', name: 'clock' }],
       ['big', 64, { kind: 'none' }],
@@ -270,6 +274,19 @@ describe('a turn with step settings', () => {
       { value: 'Pick a tool.' },
       { value: 'Answer in one sentence.' },
     ])
+  })
+
+  it("labels a step's own prompt from its text when the step gave no version", async () => {
+    const { store, conversation } = await asked()
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter: fakeModel(),
+        stepSettings: () => ({ systemPrompt: { text: 'Answer in one sentence.' } }),
+      }),
+    )
+    expect((await recipes(store, result.runId))[0]?.systemPromptVersion).toMatch(
+      /^sha256:[0-9a-f]{12}$/u,
+    )
   })
 
   it('fails the step, before any model call, when the named tool is not offered', async () => {

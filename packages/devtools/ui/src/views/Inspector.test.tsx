@@ -87,7 +87,7 @@ const NOTE = '<untrusted_data source="pinned-note">eggs</untrusted_data>'
 const RECORD = {
   model: 'nimbus-large',
   providerId: 'nimbus',
-  sampling: { maxOutputTokens: 512, temperature: 0.2 },
+  modelSettings: { maxOutputTokens: 512, temperature: 0.2 },
   assemblyPolicy: 'whorl/default@3',
   rendererVersion: 'nimbus/json@1',
   budgetEstimatorVersion: 'whorl/chars-4@1',

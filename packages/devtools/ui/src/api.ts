@@ -558,7 +558,7 @@ export interface ReplayRequest {
   readonly source: RunAddressInput
   readonly into: { readonly conversationId: string }
   readonly principal: string
-  readonly prompt?: { readonly text: string; readonly version: string }
+  readonly prompt?: { readonly text: string; readonly version?: string }
 }
 
 export function postReplay(request: ReplayRequest): Promise<ReplayResult> {

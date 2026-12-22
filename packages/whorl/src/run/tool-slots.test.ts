@@ -74,7 +74,7 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }
@@ -202,7 +202,7 @@ async function take(
     renderer: jsonRenderer,
     adapter: fakeModel(),
     model: 'fake-1',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     now: () => 1_770_000_000_000,
     ...over,
@@ -551,7 +551,7 @@ describe('a tool that writes slots', () => {
       renderer: jsonRenderer,
       adapter: fakeModel([{}]),
       model: 'fake-1',
-      sampling: { maxOutputTokens: 64 },
+      modelSettings: { maxOutputTokens: 64 },
       assembly: { budgetLimit: 100_000 },
       runId: suspended.runId,
       toolCallId: toolCallId('call_1'),

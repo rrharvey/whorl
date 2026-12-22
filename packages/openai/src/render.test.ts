@@ -25,7 +25,7 @@ const system = (...lines: string[]): Block => ({
 const input = (blocks: readonly Block[], over: Partial<RenderInput> = {}): RenderInput => ({
   model: 'gpt-6.2-sol',
   blocks,
-  sampling: { maxOutputTokens: 1024 },
+  modelSettings: { maxOutputTokens: 1024 },
   tools: [],
   ...over,
 })
@@ -187,8 +187,8 @@ describe('the request body', () => {
   })
 
   it('maps effort across, and thinking off to effort none', () => {
-    const at = (sampling: RenderInput['sampling']) =>
-      decode(input([text('user', 'n1', 'hi')], { sampling }))['reasoning']
+    const at = (modelSettings: RenderInput['modelSettings']) =>
+      decode(input([text('user', 'n1', 'hi')], { modelSettings }))['reasoning']
     expect(at({ maxOutputTokens: 10 })).toBeUndefined()
     expect(at({ maxOutputTokens: 10, effort: 'xhigh' })).toStrictEqual({ effort: 'xhigh' })
     expect(at({ maxOutputTokens: 10, effort: 'high', thinking: 'off' })).toStrictEqual({
@@ -213,7 +213,7 @@ describe('the request body', () => {
     const body = decode(
       input([text('user', 'n1', 'hi')], {
         toolChoice: { kind: 'any' },
-        sampling: { maxOutputTokens: 10, effort: 'low' },
+        modelSettings: { maxOutputTokens: 10, effort: 'low' },
       }),
     )
     expect(body['reasoning']).toStrictEqual({ effort: 'low' })
@@ -224,7 +224,7 @@ describe('the request body', () => {
     expect(plain['temperature']).toBeUndefined()
     const set = decode(
       input([text('user', 'n1', 'hi')], {
-        sampling: { maxOutputTokens: 10, temperature: 0.2, topP: 0.9 },
+        modelSettings: { maxOutputTokens: 10, temperature: 0.2, topP: 0.9 },
       }),
     )
     expect(set['temperature']).toBe(0.2)
@@ -235,7 +235,7 @@ describe('the request body', () => {
     expect(() =>
       openaiRenderer.render(
         input([text('user', 'n1', 'hi')], {
-          sampling: { maxOutputTokens: 10, stopSequences: ['x'] },
+          modelSettings: { maxOutputTokens: 10, stopSequences: ['x'] },
         }),
       ),
     ).toThrow(/no stop sequences/)
@@ -440,7 +440,7 @@ describe('the renderer version', () => {
           },
         ],
         {
-          sampling: { maxOutputTokens: 512, effort: 'low' },
+          modelSettings: { maxOutputTokens: 512, effort: 'low' },
           tools: [{ name: 'get_weather', description: 'Weather', inputSchema: { type: 'object' } }],
           toolChoice: { kind: 'auto' },
         },
@@ -568,5 +568,38 @@ describe('files in a tool result', () => {
         output: [{ type: 'input_image', image_url: 'data:image/png;base64,AAEC', detail: 'auto' }],
       },
     ])
+  })
+})
+
+describe('provider options', () => {
+  const at = (options: Record<string, unknown>, over: Partial<RenderInput> = {}) =>
+    decode(
+      input([text('user', 'n1', 'hi')], {
+        modelSettings: { maxOutputTokens: 64, effort: 'low', providerOptions: { openai: options } },
+        ...over,
+      }),
+    )
+
+  it('sit beside what Whorl wrote in the same object', () => {
+    const body = at(
+      {
+        text: { verbosity: 'low' },
+        reasoning: { summary: 'auto' },
+        prompt_cache_options: { ttl: '30m' },
+      },
+      { replySchema: { type: 'object' } },
+    )
+    expect(body['text']).toMatchObject({ format: { name: 'reply' }, verbosity: 'low' })
+    expect(body['reasoning']).toStrictEqual({ effort: 'low', summary: 'auto' })
+    expect(body['prompt_cache_options']).toStrictEqual({ mode: 'explicit', ttl: '30m' })
+  })
+
+  it.each([
+    [{ store: true }, 'store'],
+    [{ previous_response_id: 'resp_1' }, 'previous_response_id'],
+    [{ reasoning: { effort: 'high' } }, 'reasoning.effort'],
+    [{ text: { format: { type: 'text' } } }, 'text.format'],
+  ])('refuse %j', (options, field) => {
+    expect(() => at(options)).toThrow(`providerOptions.openai sets ${field}`)
   })
 })

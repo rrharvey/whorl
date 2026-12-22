@@ -18,7 +18,7 @@
  *   the flag to the last content block that marked block produced.
  * - **A step that forces a tool call goes out with thinking off.** The API
  *   refuses `tool_choice` `any` or `tool` while thinking is on. A step whose
- *   sampling says `thinking: 'off'` goes out the same way. Models name "off"
+ *   settings say `thinking: 'off'` goes out the same way. Models name "off"
  *   differently: most take `disabled`, and Claude Sonnet 5.5 takes only
  *   `between_tools`.
  * - **A strict tool carries `strict: true` beside its schema.** The API then
@@ -30,6 +30,9 @@
  * - **A reply schema goes in `output_config.format`,** beside the effort, as
  *   `{ type: "json_schema", schema }`. The API then holds the model's text to
  *   the schema. Thinking and tool calls are unaffected.
+ * - **Provider options under `anthropic` merge into the finished body.** On a
+ *   step that goes out with thinking off, `thinking` options are left out,
+ *   because they describe thinking the step does not do.
  */
 
 import {
@@ -42,7 +45,12 @@ import {
   type RenderInput,
   type ToolChoice,
 } from '@rharvey/whorl/run'
-import { AssemblyError, unknownPart } from '@rharvey/whorl/run/advanced'
+import {
+  addProviderOptions,
+  AssemblyError,
+  unknownPart,
+  type ReservedFields,
+} from '@rharvey/whorl/run/advanced'
 
 /**
  * The provider id this package writes on every request and response it handles.
@@ -70,6 +78,30 @@ export const RENDERER_VERSION = 'anthropic/messages@8'
 export const DEFAULT_MODEL = 'claude-sonnet-5'
 
 const UTF8 = new TextEncoder()
+
+/**
+ * The fields a provider option may not set. Whorl writes the first group from
+ * the conversation and the settings. The second group makes the API add or
+ * remove content by itself, so the log would no longer hold what the model read.
+ */
+const RESERVED: ReservedFields = {
+  model: 'use model',
+  max_tokens: 'use maxOutputTokens',
+  system: 'use systemPrompt',
+  messages: 'the conversation supplies them',
+  tools: "use the agent's tools",
+  tool_choice: 'use toolChoice',
+  temperature: 'use temperature',
+  top_p: 'use topP',
+  stop_sequences: 'use stopSequences',
+  stream: 'every request streams',
+  'output_config.effort': 'use effort',
+  'output_config.format': 'use replySchema',
+
+  container: 'it can add content the log does not hold',
+  mcp_servers: 'it can add content the log does not hold',
+  context_management: 'it can remove content the log says was sent',
+}
 
 /** The Messages API's own roles. `tool` is not one of them. */
 type MessageRole = 'user' | 'assistant'
@@ -294,8 +326,8 @@ function forcesCall(choice: ToolChoice | undefined): boolean {
  *
  * Both forms keep their limits, and the API names them in its 400 rather than
  * this function guessing a substitute. `between_tools` is refused at effort
- * `xhigh` or `max`. Claude Opus 5.5 and the Fable and Mythos models cannot
- * turn thinking off at all, so a step that asks for it there is refused.
+ * `xhigh` or `max`. Claude Opus 5.5 and 5.6, Claude Sonnet 5.6
+ * and the Fable and Mythos models cannot turn thinking off at all, so a step that asks for it there is refused.
  *
  * The id is matched anywhere in the string, so a platform prefix such as
  * `anthropic.` still finds it. `claude-sonnet-5-5` is never a prefix of an
@@ -374,10 +406,10 @@ function systemPrompt(
  * conditionally keeps the hash stable for callers who never touch it.
  */
 function body(input: RenderInput): Record<string, unknown> {
-  const { sampling } = input
+  const { modelSettings } = input
   const built: Record<string, unknown> = {
     model: input.model,
-    max_tokens: sampling.maxOutputTokens,
+    max_tokens: modelSettings.maxOutputTokens,
   }
 
   const system = systemPrompt(input.blocks)
@@ -395,29 +427,29 @@ function body(input: RenderInput): Record<string, unknown> {
   // Adaptive is the whole point: the model decides how much to think, and
   // `effort` is the dial. A token budget would be a number we invented. Two
   // things turn it off. A step that forces a tool call has to, because the API
-  // refuses one while thinking is on. A step whose sampling says `off` asked
+  // refuses one while thinking is on. A step whose settings say `off` asked
   // to. How "off" is spelled depends on the model.
-  built['thinking'] =
-    forcesCall(input.toolChoice) || sampling.thinking === 'off'
-      ? thinkingOff(input.model)
-      : { type: 'adaptive' }
+  const noThinking = forcesCall(input.toolChoice) || modelSettings.thinking === 'off'
+  built['thinking'] = noThinking ? thinkingOff(input.model) : { type: 'adaptive' }
   // One object holds both the effort and the reply's format. Each key goes
   // in only when set, so a request with neither has no `output_config`.
   const outputConfig: Record<string, unknown> = {}
-  if (sampling.effort !== undefined) outputConfig['effort'] = sampling.effort
+  if (modelSettings.effort !== undefined) outputConfig['effort'] = modelSettings.effort
   if (input.replySchema !== undefined) {
     outputConfig['format'] = { type: 'json_schema', schema: input.replySchema }
   }
   if (Object.keys(outputConfig).length > 0) built['output_config'] = outputConfig
 
-  // Sampling knobs go out only when the caller set one. The current Anthropic
+  // Model settings go out only when the caller set one. The current Anthropic
   // models reject them outright, so writing a default here would break every
   // request to say nothing.
-  if (sampling.temperature !== undefined) built['temperature'] = sampling.temperature
-  if (sampling.topP !== undefined) built['top_p'] = sampling.topP
-  if (sampling.stopSequences !== undefined && sampling.stopSequences.length > 0) {
-    built['stop_sequences'] = [...sampling.stopSequences]
+  if (modelSettings.temperature !== undefined) built['temperature'] = modelSettings.temperature
+  if (modelSettings.topP !== undefined) built['top_p'] = modelSettings.topP
+  if (modelSettings.stopSequences !== undefined && modelSettings.stopSequences.length > 0) {
+    built['stop_sequences'] = [...modelSettings.stopSequences]
   }
+
+  addProviderOptions(built, PROVIDER_ID, modelSettings, RESERVED, noThinking ? ['thinking'] : [])
 
   return built
 }
@@ -438,7 +470,7 @@ export const anthropicRenderer: Renderer = {
       model,
       rendererVersion: RENDERER_VERSION,
       body: UTF8.encode(JSON.stringify(body({ ...input, model }))),
-      sampling: input.sampling,
+      modelSettings: input.modelSettings,
     }
   },
 }

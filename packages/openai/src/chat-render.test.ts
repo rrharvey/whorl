@@ -30,7 +30,7 @@ const system = (...lines: string[]): Block => ({
 const input = (blocks: readonly Block[], over: Partial<RenderInput> = {}): RenderInput => ({
   model: 'qwen3.5:9b',
   blocks,
-  sampling: { maxOutputTokens: 1024 },
+  modelSettings: { maxOutputTokens: 1024 },
   tools: [],
   ...over,
 })
@@ -139,7 +139,7 @@ describe('chatCompletionsRenderer', () => {
   it('maps the step settings onto the fields every host shares', () => {
     const body = decode(
       input([text('user', 'n1', 'hi')], {
-        sampling: {
+        modelSettings: {
           maxOutputTokens: 200,
           stopSequences: ['END'],
           effort: 'low',
@@ -182,7 +182,7 @@ describe('chatCompletionsRenderer', () => {
   it('sends thinking off as effort none, and no cache field for a marked block', () => {
     const body = decode(
       input([{ ...text('user', 'n1', 'hi'), cacheBreakpoint: true }], {
-        sampling: { maxOutputTokens: 64, thinking: 'off' },
+        modelSettings: { maxOutputTokens: 64, thinking: 'off' },
       }),
     )
     expect(body).toEqual({
@@ -253,7 +253,7 @@ describe('chatCompletionsRenderer', () => {
           { role: 'tool', nodeId: nodeId('n3'), parts: [result('call_1', '4 C')] },
         ],
         {
-          sampling: { maxOutputTokens: 512, effort: 'low' },
+          modelSettings: { maxOutputTokens: 512, effort: 'low' },
           tools: [{ name: 'get_weather', description: 'Weather', inputSchema: { type: 'object' } }],
           toolChoice: { kind: 'auto' },
         },
@@ -381,5 +381,37 @@ describe('files in a tool result', () => {
     expect(() => decode(input([answered('c1', 'x', [media('text/html', 'a.html')])]))).toThrow(
       expect.objectContaining({ code: 'unsupported-media' }),
     )
+  })
+})
+
+const optionsFor = (providerId: string, options: Record<string, unknown>) => ({
+  modelSettings: { maxOutputTokens: 64, providerOptions: { [providerId]: options } },
+})
+
+describe('provider options', () => {
+  it("are read under the host's own provider id", () => {
+    const blocks = [text('user', 'n1', 'hi')]
+    expect(decode(input(blocks, optionsFor('ollama', { seed: 7 })))['seed']).toBe(7)
+    expect(decode(input(blocks, optionsFor('openai', { seed: 7 })))).not.toHaveProperty('seed')
+  })
+
+  it.each([
+    [{ reasoning_effort: 'high' }, 'reasoning_effort'],
+    [{ reasoning: { effort: 'high' } }, 'reasoning.effort'],
+    [{ max_completion_tokens: 5 }, 'max_completion_tokens'],
+    [{ transforms: ['middle-out'] }, 'transforms'],
+  ])('refuse %j', (options, field) => {
+    expect(() => decode(input([text('user', 'n1', 'hi')], optionsFor('ollama', options)))).toThrow(
+      `providerOptions.ollama sets ${field}`,
+    )
+  })
+
+  it('sends minimal effort as it is', () => {
+    const body = decode(
+      input([text('user', 'n1', 'hi')], {
+        modelSettings: { maxOutputTokens: 64, effort: 'minimal' },
+      }),
+    )
+    expect(body['reasoning_effort']).toBe('minimal')
   })
 })

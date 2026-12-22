@@ -106,7 +106,7 @@ function watchingTools(): { renderer: Renderer; offered: string[][] } {
           model: input.model,
           rendererVersion: 'fake/json@1',
           body: new TextEncoder().encode(JSON.stringify({ tools: input.tools.length })),
-          sampling: input.sampling,
+          modelSettings: input.modelSettings,
         }
       },
     },
@@ -126,7 +126,7 @@ function request(
     renderer,
     adapter: fakeModel(),
     model: 'base-model',
-    sampling: { maxOutputTokens: 64 },
+    modelSettings: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000, skills: SKILLS },
     tools: toolRegistry([
       handler(declaration('get_forecast'), () => 'rain'),

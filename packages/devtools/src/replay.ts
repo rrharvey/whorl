@@ -35,7 +35,7 @@ export type ReplayInput = Omit<
   | 'renderer'
   | 'adapter'
   | 'model'
-  | 'sampling'
+  | 'modelSettings'
   | 'stepSettings'
   | 'assembly'
   | 'tools'
@@ -57,7 +57,7 @@ export async function runReplay(
     renderer: host.renderer,
     adapter: host.adapter,
     model: host.model,
-    sampling: host.sampling,
+    modelSettings: host.modelSettings,
     ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
     assembly: host.assembly,
     secretHashKey: host.secretHashKey,
@@ -73,9 +73,8 @@ export async function runReplay(
  * The one-delta shortcut: replay a recorded run with the system prompt's text
  * swapped for `prompt`, everything else held as the host's own configuration.
  *
- * The version travels with it — a prompt edited without a new version string
- * still counts as a different variant for anyone reading the replay back, so
- * this refuses to reuse the recorded one silently and requires a fresh one.
+ * The recorded version never carries over, because the edited text is a
+ * different prompt. With no version given, the label comes from the new text.
  *
  * @internal
  */
@@ -85,7 +84,7 @@ export async function editPrompt(
   source: RunAddress,
   into: ConversationScope,
   context: Omit<CommandContext, 'causedBy'>,
-  prompt: { readonly text: string; readonly version: string },
+  prompt: { readonly text: string; readonly version?: string },
   notifier?: LogNotifier,
 ): Promise<ReplayResult> {
   return runReplay(

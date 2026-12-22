@@ -115,9 +115,9 @@ secret store ([`secret-key.md`](./secret-key.md)).
 
 Two defaults are worth knowing:
 
-- `systemPromptVersion` defaults to `'agent@1'`. Change it whenever you change the
-  prompt text. Whorl records the version on every [turn](./glossary.md#turn), and it is how you tell old runs
-  from new ones.
+- `systemPromptVersion` defaults to the start of a hash of the prompt text, so it changes
+  whenever the text does. Whorl records it on every [turn](./glossary.md#turn), and it is how you tell runs
+  with the old prompt from runs with the new one.
 - `whorl-dev` is the only process that writes to this database. If a second process ran
   turns against the same file, it would take over, and `whorl-dev`'s next write would be
   rejected. Talk to the agent through the UI. [`devtools.md`](./devtools.md) explains why.

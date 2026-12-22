@@ -1007,7 +1007,10 @@ export function runStoreConformance<TDriver extends StorageDriver>(
           datasetVersion: 4,
           baseline: { assembly: { budgetLimit: 20_000 } },
           variants: [
-            { variantId: 'hot', delta: { sampling: { maxOutputTokens: 2048, temperature: 0.9 } } },
+            {
+              variantId: 'hot',
+              delta: { modelSettings: { maxOutputTokens: 2048, temperature: 0.9 } },
+            },
           ],
           trials: 5,
           ceiling: { kind: 'money', currency: 'USD', amount: 40 },
@@ -1026,6 +1029,22 @@ export function runStoreConformance<TDriver extends StorageDriver>(
         // written under it ran against.
         const second = await family.experiment(await newDriver())
         expect(await second.experiment(EXPERIMENT)).toStrictEqual(declared)
+      })
+
+      it('reads model settings a declaration holds under their old name', async () => {
+        const driver = await newDriver()
+        const store = await family.experiment(driver)
+        const declared = await store.declare(anExperiment())
+        // Whorl 0.3 and earlier called this field `sampling`.
+        await family.query(
+          driver,
+          `UPDATE experiments SET record = REPLACE(record, '"modelSettings"', '"sampling"')`,
+        )
+        const [row] = await family.query(driver, 'SELECT record FROM experiments')
+        expect(JSON.stringify(row)).toContain('sampling')
+
+        expect(await store.experiment(EXPERIMENT)).toStrictEqual(declared)
+        expect(await store.experiment(EXPERIMENT, 1)).toStrictEqual(declared)
       })
 
       it('keeps every version of one experiment side by side', async () => {

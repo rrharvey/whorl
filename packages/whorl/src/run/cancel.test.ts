@@ -101,7 +101,7 @@ async function rig(): Promise<Rig> {
         renderer: model.renderer,
         adapter: model.adapter,
         model: 'scripted-1',
-        sampling: { maxOutputTokens: 64 },
+        modelSettings: { maxOutputTokens: 64 },
         assembly: {
           budgetLimit: 100_000,
           tools: [DELETE_NOTE.declaration, ASK_LOCATION],

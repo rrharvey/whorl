@@ -50,7 +50,7 @@ import {
   NOW,
   recordRun,
   recordSlotRun,
-  SAMPLING,
+  MODEL_SETTINGS,
   SECRET_HASH_KEY,
   SOURCE_SCOPE,
   TENANT,
@@ -359,7 +359,7 @@ async function harness(count: number, harnessOptions: HarnessOptions = {}): Prom
         renderer: jsonRenderer,
         adapter: options.adapter,
         model: 'fake-1',
-        sampling: SAMPLING,
+        modelSettings: MODEL_SETTINGS,
         assembly: { budgetLimit: 100_000 },
         slots: { declarations: [TICKET_SLOT] },
       }
@@ -396,7 +396,7 @@ async function harness(count: number, harnessOptions: HarnessOptions = {}): Prom
 const HOTTER: Variant = {
   variantId: 'hotter',
   label: 'temperature 0.9',
-  delta: { sampling: { maxOutputTokens: 64, temperature: 0.9 } },
+  delta: { modelSettings: { maxOutputTokens: 64, temperature: 0.9 } },
 }
 
 /** A step ceiling nothing can assemble under, so every one of its runs fails the same way. */
@@ -1125,8 +1125,8 @@ describe('the results query', () => {
     const hotter = byVariant.get('hotter')
     if (baseline === undefined || hotter === undefined) throw new Error('a variant did not run')
 
-    expect((await recipeOf(test.driver, baseline)).sampling.temperature).toBeUndefined()
-    expect((await recipeOf(test.driver, hotter)).sampling).toEqual({
+    expect((await recipeOf(test.driver, baseline)).modelSettings.temperature).toBeUndefined()
+    expect((await recipeOf(test.driver, hotter)).modelSettings).toEqual({
       maxOutputTokens: 64,
       temperature: 0.9,
     })

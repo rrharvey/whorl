@@ -6,9 +6,10 @@
  * `context.assembled` with no API key, no network and no clock.
  *
  * Every host copies the core of the format and adds fields of its own, so this
- * renderer writes only the fields they share. No setting changes the bytes:
- * the dev tools rebuild an old step from the record alone, and a setting would
- * have to travel with every step for that to work.
+ * renderer writes only the fields they share. A field only one host has goes in
+ * the step's `providerOptions` under that host's provider id. Those travel on
+ * the record with the step, so the dev tools can rebuild an old request from
+ * the record alone.
  *
  * Five shapes here are the format's rather than Whorl's:
  *
@@ -42,7 +43,12 @@ import {
   type RenderInput,
   type ToolChoice,
 } from '@rharvey/whorl/run'
-import { AssemblyError, unknownPart } from '@rharvey/whorl/run/advanced'
+import {
+  addProviderOptions,
+  AssemblyError,
+  unknownPart,
+  type ReservedFields,
+} from '@rharvey/whorl/run/advanced'
 import { fileName } from './render.js'
 import { isRecord } from './shared.js'
 
@@ -83,6 +89,38 @@ export interface StoredChatReasoning {
 }
 
 const UTF8 = new TextEncoder()
+
+/**
+ * The fields a provider option may not set. Whorl writes the first group from
+ * the conversation and the settings. The second group makes some hosts add or
+ * drop content by themselves, or answer with another model than the one the log
+ * names.
+ */
+const RESERVED: ReservedFields = {
+  model: 'use model',
+  messages: 'the conversation supplies them',
+  max_tokens: 'use maxOutputTokens',
+  max_completion_tokens: 'use maxOutputTokens',
+  stop: 'use stopSequences',
+  tools: "use the agent's tools",
+  tool_choice: 'use toolChoice',
+  functions: "use the agent's tools",
+  function_call: 'use toolChoice',
+  parallel_tool_calls: 'use disableParallelToolUse on toolChoice',
+  response_format: 'use replySchema',
+  reasoning_effort: 'use effort',
+  'reasoning.effort': 'use effort',
+  temperature: 'use temperature',
+  top_p: 'use topP',
+  stream: 'every request streams',
+  stream_options: 'every request asks for token counts',
+  n: 'a step takes one answer',
+
+  models: 'the log names one model for the step',
+  plugins: 'one can add content the log does not hold',
+  web_search_options: 'it adds content the log does not hold',
+  transforms: 'one can drop content the log says was sent',
+}
 
 /** One message of the request's `messages` list. Its shape is the format's. */
 type Message = Record<string, unknown>
@@ -341,16 +379,20 @@ function limitsToOne(choice: ToolChoice | undefined): boolean {
  * The limit is `max_tokens`, the one name every host takes. OpenAI's own
  * reasoning models refuse it, and they belong on the Responses renderer.
  */
-function body(input: RenderInput, replyFormat: ReplyFormat): Record<string, unknown> {
-  const { sampling } = input
+function body(
+  input: RenderInput,
+  replyFormat: ReplyFormat,
+  providerId: string,
+): Record<string, unknown> {
+  const { modelSettings } = input
   const built: Record<string, unknown> = {
     model: input.model,
     messages: messageList(input.blocks),
-    max_tokens: sampling.maxOutputTokens,
+    max_tokens: modelSettings.maxOutputTokens,
   }
 
-  if (sampling.stopSequences !== undefined && sampling.stopSequences.length > 0) {
-    built['stop'] = sampling.stopSequences
+  if (modelSettings.stopSequences !== undefined && modelSettings.stopSequences.length > 0) {
+    built['stop'] = modelSettings.stopSequences
   }
 
   // No key at all when the run offers none. An empty array is still bytes.
@@ -374,11 +416,13 @@ function body(input: RenderInput, replyFormat: ReplyFormat): Record<string, unkn
   // `thinking: 'off'` is effort `none`. A host or model that refuses either
   // answers with a 400 that says so, so it goes out as asked. With neither
   // set, the model's own default applies.
-  const effort = sampling.thinking === 'off' ? 'none' : sampling.effort
+  const effort = modelSettings.thinking === 'off' ? 'none' : modelSettings.effort
   if (effort !== undefined) built['reasoning_effort'] = effort
 
-  if (sampling.temperature !== undefined) built['temperature'] = sampling.temperature
-  if (sampling.topP !== undefined) built['top_p'] = sampling.topP
+  if (modelSettings.temperature !== undefined) built['temperature'] = modelSettings.temperature
+  if (modelSettings.topP !== undefined) built['top_p'] = modelSettings.topP
+
+  addProviderOptions(built, providerId, modelSettings, RESERVED)
 
   return built
 }
@@ -433,8 +477,8 @@ export function chatCompletionsRenderer(options: ChatCompletionsRendererOptions)
         providerId,
         model: input.model,
         rendererVersion: version,
-        body: UTF8.encode(JSON.stringify(body(input, replyFormat))),
-        sampling: input.sampling,
+        body: UTF8.encode(JSON.stringify(body(input, replyFormat, providerId))),
+        modelSettings: input.modelSettings,
       }
     },
   }

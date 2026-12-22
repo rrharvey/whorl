@@ -17,6 +17,7 @@ import {
 import { eventId } from '../events/ids.js'
 import type { StorageDriver, StreamId } from '../log/index.js'
 import type { StreamStart } from '../log/projection.js'
+import { systemPromptHash } from '../run/default.js'
 import {
   CONTEXT_ASSEMBLED,
   MODEL_RESPONSE_COMPLETED,
@@ -121,7 +122,7 @@ const RECIPE: ContextAssembledPayload = {
   deviations: [],
   model: 'claude-sonnet-5',
   providerId: 'anthropic',
-  sampling: { maxOutputTokens: 1024 },
+  modelSettings: { maxOutputTokens: 1024 },
   toolSchemaVersions: ['search@1'],
   assemblyPolicyId: 'whorl/default',
   assemblyPolicyVersion: 1,
@@ -485,7 +486,7 @@ describe('the scorers', () => {
       recipe: {
         model: 'claude-sonnet-5',
         providerId: 'anthropic',
-        sampling: { maxOutputTokens: 1024 },
+        modelSettings: { maxOutputTokens: 1024 },
         restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
         assemblyPolicyId: 'whorl/default',
         assemblyPolicyVersion: 1,
@@ -524,7 +525,7 @@ describe('the scorers', () => {
       recipe: {
         model: 'claude-sonnet-5',
         providerId: 'anthropic',
-        sampling: { maxOutputTokens: 1024 },
+        modelSettings: { maxOutputTokens: 1024 },
         restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
         assemblyPolicyId: 'whorl/default',
         assemblyPolicyVersion: 3,
@@ -591,7 +592,7 @@ describe('the recipe summary', () => {
     expect(recipe).toEqual({
       model: 'claude-sonnet-5',
       providerId: 'anthropic',
-      sampling: { maxOutputTokens: 1024 },
+      modelSettings: { maxOutputTokens: 1024 },
       restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
       assemblyPolicyId: 'whorl/default',
       assemblyPolicyVersion: 3,
@@ -625,20 +626,42 @@ describe('the recipe summary', () => {
     expect(recipe?.model).toBe('claude-sonnet-5')
   })
 
+  it('shows a changed prompt under an unchanged version, and never the text', async () => {
+    const withPrompt = (text: string) =>
+      recipeOf({
+        ...RECIPE,
+        systemPrompt: { value: text, hash: systemPromptHash(text) },
+        systemPromptVersion: 'notes@1',
+      })
+    const before = await withPrompt('Be brief.')
+    const after = await withPrompt('Be thorough.')
+    expect(before?.systemPromptVersion).toBe(after?.systemPromptVersion)
+    expect(before?.systemPromptHash).toBe(systemPromptHash('Be brief.'))
+    expect(after?.systemPromptHash).not.toBe(before?.systemPromptHash)
+    expect(JSON.stringify(before)).not.toContain('Be brief.')
+  })
+
+  it('reads the prompt hash off a step that only pointed back at the text', async () => {
+    const hash = systemPromptHash('Be brief.')
+    expect((await recipeOf({ ...RECIPE, systemPrompt: { hash, seq: 2 } }))?.systemPromptHash).toBe(
+      hash,
+    )
+  })
+
   it('lets a recipe check see a variant that moved only the temperature', async () => {
-    // Without the sampling params in the summary, two runs differing only here
+    // Without the model settings in the summary, two runs differing only here
     // look identically configured — which is the silent wrong conclusion this
     // scorer exists to catch.
     const cool = await summaryOf({
       ...RECIPE,
-      sampling: { maxOutputTokens: 1024, temperature: 0.2 },
+      modelSettings: { maxOutputTokens: 1024, temperature: 0.2 },
     })
     const hot = await summaryOf({
       ...RECIPE,
-      sampling: { maxOutputTokens: 1024, temperature: 0.9 },
+      modelSettings: { maxOutputTokens: 1024, temperature: 0.9 },
     })
 
-    const check = recipeMatches({ sampling: { maxOutputTokens: 1024, temperature: 0.2 } })
+    const check = recipeMatches({ modelSettings: { maxOutputTokens: 1024, temperature: 0.2 } })
     expect(check.score(cool)).toEqual({ value: 1, passed: true })
     expect(check.score(hot)).toEqual({ value: 0, passed: false })
   })

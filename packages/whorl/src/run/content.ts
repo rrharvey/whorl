@@ -45,6 +45,23 @@ export function textHash(text: string): ContentHash {
   return sha256(UTF8.encode(text))
 }
 
+/** How many hex digits of the hash a label keeps: enough that two texts never share one by chance. */
+const LABEL_DIGITS = 12
+
+/**
+ * The version label for content the host gave no version of its own: the start
+ * of its hash, such as `sha256:9f2c41d07ab3`. The same content always gets the
+ * same label, and an edit always gets a new one.
+ *
+ * It keeps the `sha256:` in front so a reader can match it by eye against the
+ * full hash a record holds.
+ *
+ * @internal
+ */
+export function contentLabel(text: string): string {
+  return textHash(text).slice(0, 'sha256:'.length + LABEL_DIGITS)
+}
+
 /**
  * The hash of the exact provider payload, which is what `renderedHash` on
  * `context.assembled` promises.

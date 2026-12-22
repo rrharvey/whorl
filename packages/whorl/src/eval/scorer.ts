@@ -43,7 +43,7 @@ import type {
   ProposalHookVersion,
   RestatementSteps,
   RunKind,
-  SamplingParams,
+  ModelSettings,
   SlotBlockPosition,
   StopReason,
   ToolChoice,
@@ -91,7 +91,8 @@ export interface SummaryUsage {
  * The last one rather than every one, because a recipe check asks "was this run
  * configured the way the experiment declared", and the answer that matters is
  * the one that was still in force at the end. The restated values —
- * `systemPrompt`, `tools`, `slots` — are not here, being content.
+ * `systemPrompt`, `tools`, `slots` — are not here, being content. The prompt's
+ * hash is, because it shows a changed prompt without showing the text.
  *
  * @stable
  */
@@ -104,7 +105,7 @@ export interface RecipeSummary {
    * here did not make the same request — and without this a variant that moved
    * only the temperature looks identically configured to a recipe check.
    */
-  readonly sampling: SamplingParams
+  readonly modelSettings: ModelSettings
   /**
    * What the last step allowed the model to do with the tools. It changes the
    * bytes sent, so two runs that disagree here did not make the same request.
@@ -127,6 +128,12 @@ export interface RecipeSummary {
   readonly assemblyPolicyId: string
   readonly assemblyPolicyVersion: number
   readonly systemPromptVersion?: string
+  /**
+   * The hash of the prompt's text. Two runs that disagree here had different
+   * prompts, even when a hand-written version was never bumped. Absent when the
+   * run had no system prompt.
+   */
+  readonly systemPromptHash?: ContentHash
   readonly reducerVersion: string
   readonly rendererVersion: string
   readonly budgetEstimatorVersion: string

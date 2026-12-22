@@ -31,7 +31,7 @@ const block = (
 const RECORD: StepRecord = {
   model: 'nimbus-large',
   providerId: 'nimbus',
-  sampling: { maxOutputTokens: 512, temperature: 0.2 },
+  modelSettings: { maxOutputTokens: 512, temperature: 0.2 },
   assemblyPolicy: 'whorl/default@3',
   rendererVersion: 'nimbus/render@1',
   budgetEstimatorVersion: 'whorl/chars-4@1',
@@ -165,11 +165,11 @@ describe('diffRequests', () => {
         record: {
           ...RECORD,
           model: 'nimbus-small',
-          sampling: { maxOutputTokens: 512, temperature: 0.9 },
+          modelSettings: { maxOutputTokens: 512, temperature: 0.9 },
         },
       }),
     )
     expect(diff.toolsChanged).toBe(true)
-    expect(diff.settingsChanged).toStrictEqual(['model', 'sampling'])
+    expect(diff.settingsChanged).toStrictEqual(['model', 'modelSettings'])
   })
 })
