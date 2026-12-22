@@ -8,6 +8,7 @@
 - [@rharvey/whorl-devtools/advanced](@rharvey/whorl-devtools/advanced.md)
 - [@rharvey/whorl-openai](@rharvey/whorl-openai.md)
 - [@rharvey/whorl-openai/advanced](@rharvey/whorl-openai/advanced.md)
+- [@rharvey/whorl-opentelemetry](@rharvey/whorl-opentelemetry.md)
 - [@rharvey/whorl-postgres](@rharvey/whorl-postgres.md)
 - [@rharvey/whorl-postgres/stores](@rharvey/whorl-postgres/stores.md)
 - [@rharvey/whorl-react](@rharvey/whorl-react.md)

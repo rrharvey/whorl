@@ -155,14 +155,14 @@ with no outside dependency, each behind its own entry, and the parts form layers
 depends only on the ones above it. The others are split off for the outside library each
 needs. The [API reference](./reference/api/README.md) has a page per entry.
 
-| Layer       | Entries or packages                                                                      | What they do                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Foundations | `whorl/events`, `whorl/slots`, `whorl/tools`                                             | The event shape, slot declarations, tool declarations                        |
-| The log     | `whorl/log`, `whorl/sqlite`, `whorl/memory`, `whorl-postgres`                            | Storage drivers and the writer that keeps events in order                    |
-| The core    | `whorl/conversation`, `whorl/run`                                                        | The message tree, and the turn loop                                          |
-| Views       | `whorl/client`, `whorl/audit`, `whorl/metrics`, `whorl/diagnostics`, `whorl/eval`        | Projections over the log                                                     |
-| Hosts       | `whorl/http`, `whorl/browser`, `whorl-react`, `whorl`, `whorl-anthropic`, `whorl-openai` | A web server, its browser client, the React hooks, the facade, the providers |
-| Tools       | `whorl-devtools`, `whorl-testing`                                                        | `whorl-dev` with its web UI, and the conformance kits                        |
+| Layer       | Entries or packages                                                                                      | What they do                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Foundations | `whorl/events`, `whorl/slots`, `whorl/tools`                                                             | The event shape, slot declarations, tool declarations                        |
+| The log     | `whorl/log`, `whorl/sqlite`, `whorl/memory`, `whorl-postgres`                                            | Storage drivers and the writer that keeps events in order                    |
+| The core    | `whorl/conversation`, `whorl/run`                                                                        | The message tree, and the turn loop                                          |
+| Views       | `whorl/client`, `whorl/audit`, `whorl/metrics`, `whorl/diagnostics`, `whorl/eval`, `whorl-opentelemetry` | Projections over the log                                                     |
+| Hosts       | `whorl/http`, `whorl/browser`, `whorl-react`, `whorl`, `whorl-anthropic`, `whorl-openai`                 | A web server, its browser client, the React hooks, the facade, the providers |
+| Tools       | `whorl-devtools`, `whorl-testing`                                                                        | `whorl-dev` with its web UI, and the conformance kits                        |
 
 ## Open issues
 

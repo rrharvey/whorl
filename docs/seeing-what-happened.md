@@ -9,15 +9,15 @@ took, and why it failed when it did. Whorl answers all of these from the same
 page shows which tool answers which question, and how each one gets its answer from the
 log.
 
-Four readers do the work. Each one reads the log and keeps no facts of its own. Metrics
+Five readers do the work. Each one reads the log and keeps no facts of its own. Metrics
 and audit are [projections](./glossary.md#projection): views built from the log, the way
 a git working tree is a copy built from the commit history. You can delete a projection
 and rebuild it from the log, and the log wins every disagreement.
 
 - **Metrics** counts tokens, time and cost for every model call and tool call.
 - **Audit** keeps a trail of what was done and on whose authority.
-- **Diagnostics** sends traces and faults to a destination you choose, such as your
-  tracing service.
+- **Diagnostics** sends traces and faults to a destination you choose, such as a file.
+- **OpenTelemetry** sends each run to your tracing service, beside your other traces.
 - **The dev tools** lay all of this out in a web UI, a JSON command line, and a function
   library that both of them call.
 
@@ -35,6 +35,7 @@ flowchart LR
   log[(Event log)] --> metrics[Metrics rows]
   log --> audit[Audit trail]
   log --> diag[Diagnostics]
+  log --> otel[OpenTelemetry]
   host[(Host's own records)] --> fns
   metrics --> fns[Dev tools functions]
   audit --> fns
@@ -42,7 +43,8 @@ flowchart LR
   fns --> ui[Web UI]
   fns --> cli[whorl CLI]
   fns --> http[HTTP routes]
-  diag --> dest([Your tracing service])
+  diag --> dest([Your log file])
+  otel --> tracing([Your tracing service])
 ```
 
 The [host](./glossary.md#host) is the program that runs Whorl. It keeps its own records of what its tools
@@ -59,6 +61,7 @@ full cost and time. The sections after the table cover both.
 | Does the record match what was sent? | `whorl runs verify`, or a step's Request in the inspector  |
 | What did this turn cost, in full?    | The run report, or `whorl runs report`                     |
 | Where did the time go?               | The run report's time split                                |
+| How did it fit in the whole request? | Your tracing service, through OpenTelemetry                |
 | What did a model call use?           | A step's Usage in the inspector                            |
 | Why did a run fail?                  | The run's row in the inspector, or a diagnostics trace     |
 | Is anything stuck?                   | `whorl health`                                             |
@@ -122,6 +125,15 @@ Three rules keep it safe to turn on. It never slows a run, because nothing waits
 It keeps nothing, so it never holds up a deletion. It never sends content, only each
 part's type, size, hash and tags, because the destination is often another company's
 service. [Diagnostics](./diagnostics.md) covers setup and sampling.
+
+## OpenTelemetry
+
+If your application already sends traces to a tracing service, a separate package,
+`@rharvey/whorl-opentelemetry`, adds each run to them. A run becomes one trace with a span,
+a timed piece of work, for every model call and tool call. A run started by a traced web
+request joins that request's trace. No message or prompt is ever sent, and a tool's
+arguments and results go only when you ask. [OpenTelemetry](./opentelemetry.md) covers setup
+and what each span holds.
 
 ## Audit
 

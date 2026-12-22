@@ -108,15 +108,16 @@ OpenRouter ([`docs/openai-compatible-hosts.md`](https://github.com/rrharvey/whor
 All the packages are released together under one version, so any set you install was
 built and tested together.
 
-| Package                                                                              | What it gives you                                                   |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| [`@rharvey/whorl`](https://www.npmjs.com/package/@rharvey/whorl)                     | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
-| [`@rharvey/whorl-anthropic`](https://www.npmjs.com/package/@rharvey/whorl-anthropic) | Claude models through the Anthropic SDK                             |
-| [`@rharvey/whorl-openai`](https://www.npmjs.com/package/@rharvey/whorl-openai)       | OpenAI models, and any host that copies OpenAI's API                |
-| [`@rharvey/whorl-react`](https://www.npmjs.com/package/@rharvey/whorl-react)         | React hooks for a chat page                                         |
-| [`@rharvey/whorl-postgres`](https://www.npmjs.com/package/@rharvey/whorl-postgres)   | Storage on Postgres                                                 |
-| [`@rharvey/whorl-devtools`](https://www.npmjs.com/package/@rharvey/whorl-devtools)   | The `whorl-dev` command and its web UI                              |
-| [`@rharvey/whorl-testing`](https://www.npmjs.com/package/@rharvey/whorl-testing)     | Test kits for writing your own storage driver                       |
+| Package                                                                                      | What it gives you                                                   |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`@rharvey/whorl`](https://www.npmjs.com/package/@rharvey/whorl)                             | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
+| [`@rharvey/whorl-anthropic`](https://www.npmjs.com/package/@rharvey/whorl-anthropic)         | Claude models through the Anthropic SDK                             |
+| [`@rharvey/whorl-openai`](https://www.npmjs.com/package/@rharvey/whorl-openai)               | OpenAI models, and any host that copies OpenAI's API                |
+| [`@rharvey/whorl-react`](https://www.npmjs.com/package/@rharvey/whorl-react)                 | React hooks for a chat page                                         |
+| [`@rharvey/whorl-postgres`](https://www.npmjs.com/package/@rharvey/whorl-postgres)           | Storage on Postgres                                                 |
+| [`@rharvey/whorl-opentelemetry`](https://www.npmjs.com/package/@rharvey/whorl-opentelemetry) | Each run, model call and tool call sent to OpenTelemetry            |
+| [`@rharvey/whorl-devtools`](https://www.npmjs.com/package/@rharvey/whorl-devtools)           | The `whorl-dev` command and its web UI                              |
+| [`@rharvey/whorl-testing`](https://www.npmjs.com/package/@rharvey/whorl-testing)             | Test kits for writing your own storage driver                       |
 
 ## Project status
 

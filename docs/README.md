@@ -59,6 +59,7 @@ Serve real users, store the log, track cost, and delete data.
 | [`running-on-several-machines.md`](./running-on-several-machines.md) | Going from one process to several, and routing a conversation                               |
 | [`metrics.md`](./metrics.md)                                         | Token counts, timings, and where dollar figures come from                                   |
 | [`diagnostics.md`](./diagnostics.md)                                 | What went wrong in a run, sampling, and where records go                                    |
+| [`opentelemetry.md`](./opentelemetry.md)                             | Sending each run, model call and tool call to your tracing service                          |
 
 ## Evals
 

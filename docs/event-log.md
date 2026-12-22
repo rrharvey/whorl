@@ -53,12 +53,13 @@ flowchart TD
     log --> audit[Audit trail]
     log --> metrics[Metrics]
     log --> diag[Diagnostics]
+    log --> otel[OpenTelemetry]
     log --> client[Client stream]
     live --> client
     live -.->|optional| diag
 ```
 
-Five readers follow the log. Each keeps what its own job needs.
+Six readers can follow the log. Each keeps what its own job needs.
 
 | Reader        | Package                      | What it keeps                                    | Can it lose events? |
 | ------------- | ---------------------------- | ------------------------------------------------ | ------------------- |
@@ -66,9 +67,10 @@ Five readers follow the log. Each keeps what its own job needs.
 | Audit trail   | `whorl/audit`                | Tool calls, decisions and deletions, with actors | No                  |
 | Metrics       | `whorl/metrics`              | Token counts, timings and costs, never content   | No                  |
 | Diagnostics   | `whorl/diagnostics`          | Sampled traces, shape only, never content        | Yes, by sampling    |
+| OpenTelemetry | `whorl-opentelemetry`        | Nothing. It sends a span per run and call        | Yes, in a crash     |
 | Client stream | `whorl/client`, `whorl/http` | What a user may see, live                        | Streamed text, yes  |
 
-Nothing sits between the writer and the readers. Whorl has no message bus. Five readers
+Nothing sits between the writer and the readers. Whorl has no message bus. The readers
 each read the same log, and the `StreamHub` in `packages/log` keeps that cheap. It runs
 one shared loop per stream however many readers watch it. A writer in the same process
 wakes the loop when it adds events, and a slow poll catches anything the wake missed.

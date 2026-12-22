@@ -9,6 +9,10 @@ catalog:
   '@anthropic-ai/sdk': ^0.116.0
   '@modelcontextprotocol/client': ^2.6.0
   '@modelcontextprotocol/server': ^2.6.0
+  '@opentelemetry/api': ^1.10.0
+  '@opentelemetry/sdk-trace': ^3.2.0
+  # The 2.x SDK, under a second name, so the tests run against both.
+  '@opentelemetry/sdk-trace-2': npm:@opentelemetry/sdk-trace@^2.12.2
   '@types/node': ^24.13.3
   '@types/pg': ^8.23.1
   '@types/react': ^19.3.4

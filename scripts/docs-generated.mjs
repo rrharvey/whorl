@@ -199,6 +199,7 @@ const PACKAGE_FOLDERS = {
   openai: '@rharvey/whorl-openai',
   postgres: '@rharvey/whorl-postgres',
   react: '@rharvey/whorl-react',
+  opentelemetry: '@rharvey/whorl-opentelemetry',
   devtools: '@rharvey/whorl-devtools',
   testing: '@rharvey/whorl-testing',
 }
