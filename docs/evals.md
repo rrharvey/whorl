@@ -209,8 +209,9 @@ failed or suspended. A fixture miss, a low score or a scorer error does not coun
 ### The spend ceiling
 
 The runner reads spend from the metrics projection between trials, after the projection
-has caught up with the trial that just ended. The most it can overshoot is the one trial
-in flight.
+has caught up with the trial that just ended. The [experiment total](./metrics.md#totals)
+includes the [sub-runs](./glossary.md#sub-run) the projection has recorded under each
+trial. The most the runner can overshoot is the one trial in flight.
 
 - **Spend Whorl cannot price stops the experiment.** If any model call has no price, or
   a request died before its usage was known, a money ceiling cannot be checked. The
@@ -254,7 +255,6 @@ latency scorers on a replay measure Whorl, not your tools.
 
 ## Open issues
 
-- Experiment totals miss [sub-run](./glossary.md#sub-run) spend ([#47](https://github.com/rrharvey/whorl/issues/47))
 - Reading stored reference outputs ([#55](https://github.com/rrharvey/whorl/issues/55))
 - Model-graded scorers ([#60](https://github.com/rrharvey/whorl/issues/60))
 - Content checks on final output ([#61](https://github.com/rrharvey/whorl/issues/61))

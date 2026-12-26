@@ -5817,8 +5817,8 @@ score is noise.
 It counts harness spend only: the model calls whorl made for the experiment's
 runs, as the metrics projection reports them. Host code that runs during an
 experiment, such as a slot resolver or a scorer that calls a paid service,
-spends where whorl cannot see, and none of that reaches the reading. A
-compaction inside a trial is a sub-run the reading misses as well.
+spends where whorl cannot see, and none of that reaches the reading. The
+total includes the sub-runs the projection has recorded under each trial.
 
 #### Union Members
 
