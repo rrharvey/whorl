@@ -57,16 +57,22 @@ sending numbers to Prometheus or OTLP are also the host's job. Whorl computes ro
 
 ## Totals
 
-`MetricsStore.totals` adds rows up by run, conversation, agent or experiment.
+The metrics stores add up the rows the projection has written. Use `totals` to ask
+what a run, conversation, agent or experiment spent.
 
 - **A run's total includes its sub-runs**, found through `parentRunId`, because a [sub-run](./glossary.md#sub-run)'s
   spend is part of its parent's bill.
 - **An agent's total** uses the `agent` name on each run's `run.started`. A summary's run
   names no agent, so its rows fall outside that total
   ([`serving-several-agents.md`](./serving-several-agents.md)).
-- **An [experiment](./glossary.md#experiment)'s total** reads only the runs its `experimentRef` reaches. Production
-  metrics never include eval runs. Experiment totals miss sub-run spend
-  ([#47](https://github.com/rrharvey/whorl/issues/47)).
+- **An [experiment](./glossary.md#experiment)'s total** includes every run that names
+  its `experimentRef` and all the sub-runs beneath it. A summary carries no experiment
+  tag, so Whorl follows `parentRunId` to include its cost. Each row counts once, even
+  when both parent and child name the experiment.
+
+Pass `includeSubRuns: false` to count only rows that name the run or experiment
+directly. If you pass both `runId` and `experimentRef`, a row must match both filters.
+Whorl follows parent links within one reader, tenant and conversation.
 
 ## Pricing
 
@@ -173,5 +179,4 @@ outcome, and `purpose` on a tool's own model request. The projection reads neith
 
 ## Open issues
 
-- Experiment totals miss sub-run spend ([#47](https://github.com/rrharvey/whorl/issues/47))
 - Time to first token of the last attempt ([#85](https://github.com/rrharvey/whorl/issues/85))

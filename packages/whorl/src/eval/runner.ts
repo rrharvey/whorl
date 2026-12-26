@@ -53,9 +53,9 @@
  * spend so far. The host answers from its own records and whorl's. Without the
  * hook, the ceiling counts the model calls whorl made and nothing else.
  *
- * **One hole the ceiling still cannot see.** A compaction inside an eval run is
- * a sub-run whose `run.started` carries no eval block, so the `experimentRef`
- * query does not reach it.
+ * The runner waits for each trial's own stream. The totals query also follows
+ * `parentRunId` to include the sub-runs the meter has already folded, even
+ * when a summary carries no eval block of its own.
  */
 
 import type { CommandContext, SecretHashKey } from '../conversation/index.js'

@@ -30,6 +30,7 @@ import {
   type ProviderRequest,
   type RenderInput,
   type Renderer,
+  type RunStartedPayload,
 } from '../run/index.js'
 import { compactRange } from '../run/compaction.js'
 import { openRun } from '../run/writer.js'
@@ -184,10 +185,11 @@ async function twoMessages(driver: CountingDriver): Promise<{
 async function compactions(
   driver: CountingDriver,
   count: number,
+  started: RunStartedPayload = { runKind: 'conversation' },
 ): Promise<{ readonly parent: RunId; readonly children: readonly RunId[] }> {
   const { conversation, from, to } = await twoMessages(driver)
   const parent = await openRun(driver, conversation, CONTEXT)
-  parent.stage(RUN_STARTED, { runKind: 'conversation' })
+  parent.stage(RUN_STARTED, started)
   const children: RunId[] = []
   for (let n = 0; n < count; n += 1) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- one after another, so the streams are created in order
@@ -247,6 +249,25 @@ describe('following a conversation that takes a run stream per compaction', () =
     expect(few.reads).toBe(0)
     expect(many.reads).toBe(0)
     expect(many.rowsPerList).toBeLessThanOrEqual(16)
+  })
+
+  it('charges an experiment for the summary its trial requested', async () => {
+    const { driver, store, metrics } = rig()
+    const experimentRef = 'exp_1'
+    const { parent } = await compactions(driver, 1, {
+      runKind: 'eval',
+      eval: { sourceCaseRef: 'case_1', experimentRef },
+    })
+    await metrics.followConversation(SCOPE)
+
+    // The trial made no model call of its own. Only the summary spent tokens.
+    const trial = store.totals({ runId: parent })
+    expect(trial).toMatchObject({ modelCalls: 1, inputTokens: 10, outputTokens: 1, unpriced: 1 })
+    expect(store.totals({ experimentRef })).toEqual(trial)
+    expect(store.totals({ experimentRef, includeSubRuns: false })).toMatchObject({
+      runs: 1,
+      modelCalls: 0,
+    })
   })
 
   it('needs no follower for the conversation when each sub-run is followed by its id', async () => {

@@ -17,17 +17,15 @@
  * which keeps its rows across a restart and so can hold a real checkpoint. The
  * two ways out described below are what a volatile store needs instead.
  *
- * {@link MemoryMetricsStore} adds {@link MemoryMetricsStore.totals}, and that
- * is the only place it exists. Totals are a query over rows, never state the
- * fold carries: a running total held in the fold would make every figure depend
- * on having seen every earlier row in the same process, which is exactly what a
- * restart breaks — and it would turn a re-fold from harmless into
- * double-counting. This is what "cost is a query, not an estimate" means when
- * you go to write it down.
+ * {@link MemoryMetricsStore.totals} and the database stores share {@link totalUp}.
+ * It adds up stored rows for each query. A running total held in the fold
+ * would depend on seeing every row in the same process. A restart would lose
+ * that total, and folding the same event again could count its cost twice.
  */
 
 import type { ConversationId, RunId } from '../events/index.js'
 import type { ProjectionBatch, ProjectionStore } from '../log/index.js'
+import { streamKey } from '../log/stream.js'
 import type { MetricsRecord } from './record.js'
 
 /**
@@ -55,9 +53,13 @@ export interface TotalsQuery {
   readonly reader?: string
   readonly conversationId?: ConversationId
   readonly runId?: RunId
-  /** Follow `parentRunId` down into compactions and sub-agent runs. Defaults to true. */
+  /** Include the sub-runs of the named run or experiment. Defaults to true. */
   readonly includeSubRuns?: boolean
-  /** An experiment's spend, from the `eval` block on `run.started`. */
+  /**
+   * The runs whose `eval` block names this experiment and their sub-runs.
+   * With `includeSubRuns: false`, only rows that name the experiment count.
+   * With `runId`, a row must match both filters.
+   */
   readonly experimentRef?: string
   /** One agent's spend, from `agent` on `run.started`. Rows of runs with no agent never match. */
   readonly agent?: string
@@ -158,7 +160,12 @@ export class MemoryMetricsStore implements MetricsStore {
  * @advanced
  */
 export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = {}): MetricsTotals {
-  const scoped = records.filter((record) => matches(record, query, runIds(records, query)))
+  const scoped = records.filter(
+    (record) =>
+      (query.reader === undefined || record.reader === query.reader) &&
+      (query.conversationId === undefined || record.conversationId === query.conversationId),
+  )
+  const matchesRun = runFilter(scoped, query)
 
   let modelCalls = 0
   let toolCalls = 0
@@ -174,6 +181,8 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
   const sheets = new Set<string>()
 
   for (const record of scoped) {
+    if (!matchesRun(record)) continue
+    if (query.agent !== undefined && record.agent !== query.agent) continue
     if (record.kind === 'model-call') modelCalls += 1
     if (record.kind === 'tool-call') toolCalls += 1
     if (record.kind === 'run') runs += 1
@@ -227,46 +236,62 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
 }
 
 /**
- * Which runs a `runId` query covers. A compaction or a judge is a real run with
- * its own stream, linked to the run that asked for it by `parentRunId` on the
- * envelope, so a run's bill is its own rows plus everything beneath it.
+ * A summary has its own stream and carries no eval block. Follow the links
+ * from each trial before filtering individual rows by agent. The caller can
+ * also name a run anywhere in that tree, so walk the two filters separately.
  */
-function runIds(records: readonly MetricsRecord[], query: TotalsQuery): Set<string> | undefined {
-  if (query.runId === undefined) return undefined
-  const included = new Set<string>([query.runId])
-  if (query.includeSubRuns === false) return included
-  // Repeat until nothing new joins, so a sub-run of a sub-run is caught too.
-  for (;;) {
-    let grew = false
-    for (const record of records) {
-      const { runId, parentRunId } = record
-      if (runId === undefined || parentRunId === undefined) continue
-      if (included.has(parentRunId) && !included.has(runId)) {
-        included.add(runId)
-        grew = true
-      }
+function runFilter(
+  records: readonly MetricsRecord[],
+  { runId, experimentRef, includeSubRuns }: TotalsQuery,
+): (record: MetricsRecord) => boolean {
+  const direct = (record: MetricsRecord) =>
+    (runId === undefined || record.runId === runId) &&
+    (experimentRef === undefined || record.eval?.experimentRef === experimentRef)
+  if (includeSubRuns === false || (runId === undefined && experimentRef === undefined)) {
+    return direct
+  }
+
+  const byRun = new Set<string>()
+  const byExperiment = new Set<string>()
+  const children = new Map<string, Set<string>>()
+  for (const record of records) {
+    if (record.runId === undefined) continue
+    const id = runKey(record, record.runId)
+    if (record.runId === runId) byRun.add(id)
+    if (experimentRef !== undefined && record.eval?.experimentRef === experimentRef) {
+      byExperiment.add(id)
     }
-    if (!grew) return included
+    if (record.parentRunId === undefined) continue
+    const parent = runKey(record, record.parentRunId)
+    // The child may have closed a span before its parent produced any rows.
+    if (record.parentRunId === runId) byRun.add(parent)
+    const siblings = children.get(parent)
+    if (siblings === undefined) children.set(parent, new Set([id]))
+    else siblings.add(id)
+  }
+
+  // A Set visits entries added during iteration, so it reaches every depth
+  // and visits a run only once even when both parent and child name the experiment.
+  for (const included of [byRun, byExperiment]) {
+    for (const parent of included) {
+      for (const child of children.get(parent) ?? []) included.add(child)
+    }
+  }
+
+  return (record) => {
+    if (record.runId === undefined) return direct(record)
+    const id = runKey(record, record.runId)
+    return (
+      (runId === undefined || byRun.has(id)) &&
+      (experimentRef === undefined || byExperiment.has(id))
+    )
   }
 }
 
-function matches(
-  record: MetricsRecord,
-  query: TotalsQuery,
-  included: Set<string> | undefined,
-): boolean {
-  if (query.reader !== undefined && record.reader !== query.reader) return false
-  if (query.conversationId !== undefined && record.conversationId !== query.conversationId) {
-    return false
-  }
-  if (included !== undefined && (record.runId === undefined || !included.has(record.runId))) {
-    return false
-  }
-  if (query.experimentRef !== undefined && record.eval?.experimentRef !== query.experimentRef) {
-    return false
-  }
-  if (query.agent !== undefined && record.agent !== query.agent) return false
-  return true
+/** A reader follows a run only in the tenant and conversation that own its stream. */
+function runKey(record: MetricsRecord, runId: RunId): string {
+  const { reader, tenantId, conversationId } = record
+  return key(reader, streamKey({ scope: 'run', tenantId, conversationId, runId }))
 }
 
 /** Length-prefixed, like `streamKey`, so no reader name can be built to collide with another. */
