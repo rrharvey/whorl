@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { modelNode, report, toolNode } from './fixtures.test-support.js'
 import {
   buildOutline,
+  currentRowId,
   openAllUnder,
   pathTo,
   rowOfThing,
@@ -46,39 +47,35 @@ describe('the outline of a conversation', () => {
     expect(ids(outline.roots)).toStrictEqual(['conversation', 'run:r1', 'run:r3'])
   })
 
-  it("lists a run's steps and tool calls in time order, then the rows about the run", () => {
+  it("lists a run's steps and tool calls in time order, then one row about the run", () => {
     const run = outline.byId.get('run:r1')
     expect(ids(run?.children ?? [])).toStrictEqual([
       'call:r1:0',
       'tool:t%201',
       'call:r1:1',
+      'run:r1/about',
+    ])
+    expect(ids(outline.byId.get('run:r1/about')?.children ?? [])).toStrictEqual([
       'run:r1/facts',
       'run:r1/time',
       'run:r1/cost',
-      'run:r1/deviations',
-      'run:r1/check',
-      'run:r1/scores',
-      'run:r1/try',
     ])
   })
 
-  it('gives a model call its five sections, and a tool call its three and the run it started', () => {
+  it('gives a model call its four parts, and a tool call the run it started and its details', () => {
     expect(ids(outline.byId.get('call:r1:0')?.children ?? [])).toStrictEqual([
       'call:r1:0/request',
       'call:r1:0/response',
       'call:r1:0/usage',
-      'call:r1:0/timing',
       'call:r1:0/diff',
     ])
     expect(ids(outline.byId.get('tool:t%201')?.children ?? [])).toStrictEqual([
-      'tool:t%201/input',
-      'tool:t%201/output',
-      'tool:t%201/timing',
       'run:r2',
+      'tool:t%201/details',
     ])
     const sub = outline.byId.get('run:r2')
     expect(sub?.depth).toBe(2)
-    expect(ids(sub?.children ?? []).slice(0, 2)).toStrictEqual(['call:r2:0', 'run:r2/facts'])
+    expect(ids(sub?.children ?? []).slice(0, 2)).toStrictEqual(['call:r2:0', 'run:r2/about'])
   })
 
   it('draws a run with no report from the steps and tool calls the chat saw', () => {
@@ -121,13 +118,13 @@ describe('walking the outline', () => {
     // call:r2:0 is open, but run:r2 above it is shut, so it does not show.
     expect(ids(shown)).toContain('tool:t%201')
     expect(ids(shown)).not.toContain('call:r2:0')
-    expect(ids(shown)).not.toContain('tool:t%201/input')
+    expect(ids(shown)).not.toContain('tool:t%201/details')
   })
 
   it('opens every row under one, the row itself included', () => {
     const all = openAllUnder(outline, 'tool:t%201')
     expect(all[0]).toBe('tool:t%201')
-    expect(all).toContain('run:r2/try')
+    expect(all).toContain('run:r2/cost')
     expect(all).toContain('call:r2:0/diff')
     expect(all).not.toContain('call:r1:1')
   })
@@ -139,10 +136,32 @@ describe('walking the outline', () => {
     )
     expect(rowOfThing({ kind: 'message', nodeId: 'n1' })).toBeUndefined()
     // A section row marks the call that holds it in the chat.
-    expect(thingOfRow(outline, 'tool:t%201/output')).toStrictEqual({
+    expect(thingOfRow(outline, 'tool:t%201/details')).toStrictEqual({
       kind: 'tool',
       toolCallId: 't 1',
     })
     expect(thingOfRow(outline, 'run:r2/time')).toStrictEqual({ kind: 'run', runId: 'r2' })
+  })
+})
+
+describe('a row named by an older link', () => {
+  it.each([
+    ['call:r1:0/timing', 'call:r1:0/usage'],
+    ['before:r1:0', 'call:r1:0'],
+    ['tool:t1/input', 'tool:t1'],
+    ['tool:t1/output', 'tool:t1'],
+    ['tool:t1/timing', 'tool:t1/details'],
+    ['run:r1/deviations', 'run:r1'],
+    ['run:r1/check', 'run:r1'],
+    ['run:r1/scores', 'run:r1'],
+    ['run:r1/try', 'run:r1'],
+  ])('opens %s at %s', (old, now) => {
+    expect(currentRowId(old)).toBe(now)
+  })
+
+  it('leaves a row that still exists alone', () => {
+    for (const id of ['conversation', 'run:r1/cost', 'call:r1:0/diff', 'tool:t1']) {
+      expect(currentRowId(id)).toBe(id)
+    }
   })
 })

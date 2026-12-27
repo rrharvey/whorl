@@ -14,10 +14,8 @@ it.each(['.ol-row.focus {', '@keyframes ol-flash {'])('paints %s with the solid 
   expect(rule(start)).toContain('background: var(--accent-row);')
 })
 
-it('mixes the tint into the solid page colour in both themes', () => {
+it('gives the tint a solid colour in both themes', () => {
   const tints = [...css.matchAll(/--accent-row: (.*);/g)].map((match) => match[1])
   expect(tints).toHaveLength(2)
-  for (const tint of tints) {
-    expect(tint).toMatch(/^color-mix\(in srgb, var\(--accent\) \d+%, var\(--bg\)\)$/)
-  }
+  for (const tint of tints) expect(tint).toMatch(/^#[0-9a-f]{6}$/)
 })

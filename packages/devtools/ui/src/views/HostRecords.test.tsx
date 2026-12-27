@@ -133,7 +133,7 @@ describe('host records on the conversation screen', () => {
     if (record === undefined) throw new Error('no record row')
     fireEvent.click(record)
     const rail = container.querySelector('.rail')
-    expect(rail?.textContent).toContain('host record · model')
+    expect(rail?.textContent).toContain('outside call')
     expect(rail?.textContent).toContain('small-provider')
     expect(rail?.textContent).toContain('forecast · c1')
 
@@ -181,7 +181,7 @@ describe('host records on the conversation screen', () => {
     if (record === undefined) throw new Error('no record row')
     fireEvent.click(record)
     const rail = container.querySelector('.rail')
-    expect(rail?.textContent).toContain('host record · model')
+    expect(rail?.textContent).toContain('outside call')
     expect(rail?.textContent).not.toContain('made in')
   })
 
@@ -196,9 +196,9 @@ describe('host records on the conversation screen', () => {
       />
     ))
     const line = container.querySelector<HTMLElement>('.chat-run-head')
-    expect(line?.textContent).toContain('0.0021 USD')
     if (line === null) throw new Error('no run line')
     fireEvent.click(line)
+    expect(container.querySelector('.ol-run')?.textContent).toContain('$0.0021')
     const tool = container.querySelector<HTMLElement>('[data-row="tool:c1"]')
     if (tool === null) throw new Error('no tool row')
     fireEvent.click(tool)
@@ -211,10 +211,10 @@ describe('host records on the conversation screen', () => {
           `${row.classList[1] ?? ''}:${row.closest('.ol-node')?.getAttribute('data-depth') ?? ''}`,
       ),
     ).toStrictEqual(['ol-tool:1', 'ol-record:2'])
-    expect(rows[1]?.textContent).toContain('0.002100')
+    expect(rows[1]?.textContent).toContain('$0.0021')
   })
 
-  it("shows a tool call's outside time, own time and cost in its Output", () => {
+  it("shows a tool call's outside time, own time and cost in its details", () => {
     const { container } = render(() => (
       <StreamWorkspace
         scope={{ conversationId: 'c1' }}
@@ -227,15 +227,15 @@ describe('host records on the conversation screen', () => {
     const line = container.querySelector<HTMLElement>('.chat-run-head')
     if (line === null) throw new Error('no run line')
     fireEvent.click(line)
-    for (const id of ['tool:c1', 'tool:c1/output']) {
+    for (const id of ['tool:c1', 'tool:c1/details']) {
       const row = container.querySelector<HTMLElement>(`[data-row="${id}"]`)
       if (row === null) throw new Error(`no row ${id}`)
       fireEvent.click(row)
     }
-    const strip = container.querySelector('.outline .strip')?.textContent ?? ''
-    expect(strip).toContain('100 msoutside')
-    expect(strip).toContain('90 msown')
-    expect(strip).toContain('0.0021 USDcost')
+    const outline = container.querySelector('.outline')?.textContent ?? ''
+    expect(outline).toContain('in outside calls100 ms')
+    expect(outline).toContain('in the tool itself90 ms')
+    expect(outline).toContain('cost0.0021 USD')
   })
 
   it('says so in the header when the host records could not be read', () => {
@@ -249,6 +249,6 @@ describe('host records on the conversation screen', () => {
       />
     ))
     const header = container.querySelector('.page-header')?.textContent ?? ''
-    expect(header).toContain('host records unread')
+    expect(header).toContain('outside calls unread')
   })
 })

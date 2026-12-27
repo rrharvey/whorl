@@ -9,7 +9,8 @@ import {
   formatMs,
   formatShare,
   formatRelative,
-  formatSpend,
+  formatMoney,
+  formatTook,
   formatTimestamp,
   formatTokens,
 } from './format.js'
@@ -109,27 +110,23 @@ describe('formatCost', () => {
   })
 })
 
-describe('formatSpend', () => {
-  const usd = { currency: 'USD', amount: 0.0042 }
-
-  it('says nothing when nothing was spent', () => {
-    expect(formatSpend({ unpriced: 0, unmetered: 0 })).toBeUndefined()
+describe('formatMoney', () => {
+  it('rounds to what a glance needs, and never shows a real cost as nothing', () => {
+    expect(formatMoney(0.00618, 'USD')).toBe('$0.0062')
+    expect(formatMoney(0.00000022, 'USD')).toBe('<$0.0001')
+    expect(formatMoney(12.345, 'USD')).toMatch(/^\$12\.3[45]$/)
   })
 
-  it('says unpriced when tokens were spent and no price covered them', () => {
-    expect(formatSpend({ unpriced: 2, unmetered: 0 })).toBe('unpriced')
+  it('names any other currency', () => {
+    expect(formatMoney(0.0062, 'EUR')).toBe('0.0062 EUR')
   })
+})
 
-  it('shows the money a price sheet covered', () => {
-    expect(formatSpend({ cost: usd, unpriced: 0, unmetered: 0 })).toBe('0.0042 USD')
-  })
-
-  it('names the calls a total leaves out', () => {
-    expect(formatSpend({ cost: usd, unpriced: 1, unmetered: 0 })).toBe('0.0042 USD + 1 unpriced')
-  })
-
-  it('reads as a floor when a request was never metered', () => {
-    expect(formatSpend({ cost: usd, unpriced: 0, unmetered: 1 })).toBe('at least 0.0042 USD')
+describe('formatTook', () => {
+  it('moves from milliseconds to seconds to minutes', () => {
+    expect(formatTook(172)).toBe('172 ms')
+    expect(formatTook(2140)).toBe('2.1 s')
+    expect(formatTook(64_000)).toBe('1 m 4 s')
   })
 })
 

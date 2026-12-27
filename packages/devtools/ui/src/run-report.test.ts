@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { modelNode, recordNode, report, rollup, toolNode } from './fixtures.test-support.js'
-import { costGaps, findReport, findToolCall, recordsOf } from './run-report.js'
+import { modelNode, recordNode, report, rollup, toolNode, tokens } from './fixtures.test-support.js'
+import { conversationTokens, costGaps, findReport, findToolCall, recordCost, recordsOf } from './run-report.js'
 
 // A run whose tool call started a run beneath it, and that run made a tool
 // call of its own with a host record under it.
@@ -64,8 +64,34 @@ describe('costGaps', () => {
     ).toStrictEqual([
       '2 model calls with no price',
       '1 request that may have been billed and reported no usage',
-      '1 host record with no price',
-      '0.250000 USD the host stated, not added',
+      '1 outside call with no price',
+      '0.250000 USD your code gave for outside calls',
     ])
+  })
+})
+
+describe('recordCost', () => {
+  it('finds how an outside call was costed, at any depth', () => {
+    expect(recordCost([root], 'late')).toBeDefined()
+    expect(recordCost([root], 'missing')).toBeUndefined()
+  })
+})
+
+describe('conversationTokens', () => {
+  it("adds up what the runs' own rows show, outside calls included", () => {
+    const run = (id: string, input: number, outside: number) =>
+      report(id, 0, 1, [], {
+        tokens: {
+          modelCalls: tokens({ inputTokens: input, outputTokens: 5 }),
+          hostRecords: tokens({ inputTokens: outside }),
+        },
+      })
+    expect(conversationTokens([run('a', 20, 2), run('b', 10, 0)])).toStrictEqual({
+      inputTokens: 32,
+      outputTokens: 10,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    })
+    expect(conversationTokens(undefined)).toBeUndefined()
   })
 })

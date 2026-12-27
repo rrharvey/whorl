@@ -184,7 +184,7 @@ describe('ConversationView while watching', () => {
       <ConversationView scope={{ conversationId: 'c1' }} place={undefined} />
     ))
     await vi.waitFor(() => {
-      expect(container.querySelector('.page-spend')?.textContent).toContain('0.5000 USD')
+      expect(container.querySelector('.ol-conversation')?.textContent).toContain('$0.5000')
     })
     await vi.waitFor(() => {
       expect(push).toBeDefined()
@@ -194,7 +194,7 @@ describe('ConversationView while watching', () => {
     spent = 0.75
     push?.('event: changed\ndata: {}\n\n')
     await vi.waitFor(() => {
-      expect(container.querySelector('.page-spend')?.textContent).toContain('0.7500 USD')
+      expect(container.querySelector('.ol-conversation')?.textContent).toContain('$0.7500')
     })
   })
 

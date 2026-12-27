@@ -200,47 +200,41 @@ describe('the conversation screen', () => {
     expect(container.querySelector('.chat-msg-assistant .chat-plain')?.textContent).toBe(REPLY)
   })
 
-  it('puts the tool call in the chat and opens it in place', () => {
+  it('gives a tool call one line in the chat: what it was asked and how it answered', () => {
     const container = open()
-    const card = container.querySelector<HTMLElement>('.chat-card-head')
-    expect(card?.textContent).toContain('forecast')
-    expect(card?.textContent).toContain('place: Cedar Ridge')
-    expect(container.querySelector('.chat-card-body')).toBeNull()
-
-    if (card === null) throw new Error('no tool card')
-    fireEvent.click(card)
-    const body = container.querySelector('.chat-card-body')
-    expect(body?.textContent).toContain('"Cedar Ridge"')
-    expect(body?.textContent).toContain('"clear"')
-    // Opening in place leaves the inspector as it was.
-    expect(container.querySelector('[data-row="tool:t1"]')).toBeNull()
+    const line = container.querySelector<HTMLElement>('.chat-tool')
+    expect(line?.textContent).toContain('forecast')
+    expect(line?.textContent).toContain('place: Cedar Ridge')
+    expect(line?.textContent).toContain('{"sky":"clear"}')
   })
 
-  it('reveals the thing asked about in the inspector', () => {
+  it('opens the tool call in the inspector from its line', () => {
     const container = open()
-    const card = container.querySelector<HTMLElement>('.chat-card-head')
-    if (card === null) throw new Error('no tool card')
-    fireEvent.click(card)
-    const inspect = container.querySelector<HTMLElement>('.chat-card-body .link-button')
-    if (inspect === null) throw new Error('no inspect link')
-    fireEvent.click(inspect)
+    const line = container.querySelector<HTMLElement>('.chat-tool')
+    if (line === null) throw new Error('no tool line')
+    fireEvent.click(line)
 
     const row = container.querySelector<HTMLElement>('[data-row="tool:t1"]')
     expect(row?.getAttribute('aria-expanded')).toBe('true')
     expect(row?.classList.contains('focus')).toBe(true)
-    expect(container.querySelector('.chat-card.selected')).not.toBeNull()
-    // The call's events are under its Timing.
-    const timing = container.querySelector<HTMLElement>('[data-row="tool:t1/timing"]')
-    if (timing === null) throw new Error('no Timing row')
-    fireEvent.click(timing)
-    expect(rowBody(container, 'tool:t1/timing')).toContain('tool.call.completed')
+    expect(container.querySelector('.chat-tool.selected')).not.toBeNull()
+    expect(rowBody(container, 'tool:t1')).toContain('"Cedar Ridge"')
+    expect(rowBody(container, 'tool:t1')).toContain('"clear"')
+    // The call's events are under its details.
+    const details = container.querySelector<HTMLElement>('[data-row="tool:t1/details"]')
+    if (details === null) throw new Error('no details row')
+    fireEvent.click(details)
+    expect(rowBody(container, 'tool:t1/details')).toContain('tool.call.completed')
   })
 
   it('goes from a tool call to its own rows in the event stream', () => {
     const container = open()
-    const card = container.querySelector<HTMLElement>('.chat-card-head')
-    if (card === null) throw new Error('no tool card')
-    fireEvent.click(card)
+    const line = container.querySelector<HTMLElement>('.chat-tool')
+    if (line === null) throw new Error('no tool line')
+    fireEvent.click(line)
+    const details = container.querySelector<HTMLElement>('[data-row="tool:t1/details"]')
+    if (details === null) throw new Error('no details row')
+    fireEvent.click(details)
     fireEvent.click(button(container, 'show events'))
 
     expect(container.querySelector('.chat-view')).toBeNull()
@@ -264,7 +258,7 @@ describe('the conversation screen', () => {
     expect(container.querySelector('.rail')?.textContent).toContain('as of this event')
 
     fireEvent.click(button(container, 'run 1'))
-    expect(container.querySelector('.rail')?.textContent).toContain('context check')
+    expect(container.querySelector('.rail')?.textContent).toContain('about this run')
   })
 
   it('marks a reply a guardrail changed, and opens the check from the mark', () => {
