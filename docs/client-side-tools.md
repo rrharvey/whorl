@@ -1,33 +1,22 @@
-# Tools the client runs
+# Tools that run in the browser
 
 <!-- covers: packages/whorl/src/agent/tool.ts packages/whorl/src/agent/definition.ts packages/whorl/src/agent/conversation.ts packages/whorl/src/run/resume-turn.ts -->
 
-Some tools can only run where the user is. A confirm dialog, a file picker or a location
-lookup needs the browser, not the server. A client-side tool is a tool the model can call
-that has no handler on the server. When the model calls it, the run pauses, the client
-shows something to the user, and the client's answer carries the run on.
+Some tools can only work where the user is. Asking a question, picking a file or finding the user's
+location needs the browser and not your server. A client-side tool is one the model can call like
+any other, and the user's page does the work.
 
-Declare one with `clientTool()` and put it in the agent's `tools` beside the tools built
-with `tool()`. It takes a name, a description and an input schema, like any tool, but no
-`run`. The model sees both kinds in the order the definition lists them, and cannot tell
-them apart.
+You declare it with `clientTool()`, which takes a name, a description and an input schema, and no
+`run` function. When the model calls it, Whorl pauses the turn. Your page sees the waiting call,
+does what it needs to, and sends the result. The turn then carries on.
 
-When the model calls a client-side tool, the run writes `run.paused` and stops. Nothing
-waits in memory, so the server may restart while the user thinks. The client reads the
-paused call from the stream, asks the user, and posts the answer to
-`POST /runs/:id/tool-result`. The host then resumes the run from the log and records the
-answer as the tool's result. Any calls the model asked for after it in the same step run
-next, and the run goes on to its next step.
+Nothing has to keep running while the user thinks. Your server can even restart, because the waiting
+call is saved. If nobody answers within an hour, the turn fails. Change that with
+`suspensionTimeoutMs` on the tool.
 
-A call that gets no answer expires. `suspensionTimeoutMs` on the tool sets how long it may
-wait. Left out, the agent's `assembly.defaultSuspensionTimeoutMs` applies, and below that
-Whorl's own default.
-
-Use a client-side tool when the answer must come from the user or the user's device. A
-tool the server can run itself should be a normal tool, because a paused run costs the user
-a step and the host a resume. To have a person say yes before a server tool runs, set
-`needsApproval` on it ([`approving-tool-calls.md`](./approving-tool-calls.md)), because the
-model could skip a confirm tool it calls itself.
+If your server can do the work, use a normal tool, which is faster. If you want a person to say yes
+before a server tool runs, use [approval](./approving-tool-calls.md). A "please confirm" tool isn't
+a safe replacement, because the model can forget to call it.
 
 ## Declare it
 
@@ -44,9 +33,9 @@ const saveNote = tool({
 ```ts
 import { clientTool, defineAgent } from '@rharvey/whorl'
 
-const confirm = clientTool({
-  name: 'confirm',
-  description: 'Asks the user to confirm an action. Answers yes or no.',
+const pickDate = clientTool({
+  name: 'pick_date',
+  description: 'Asks the user to pick a date. Answers with the date.',
   inputSchema: {
     type: 'object',
     properties: { question: { type: 'string' } },
@@ -57,20 +46,20 @@ const confirm = clientTool({
 
 export const notes = defineAgent({
   model: 'claude-sonnet-5-5',
-  systemPrompt: 'Take notes. Confirm before you delete one.',
-  tools: [saveNote, confirm],
+  systemPrompt: 'Take notes. Ask for a date when a reminder needs one.',
+  tools: [saveNote, pickDate],
 })
 ```
 
 ## Answer it in the browser
 
-The browser client's state names the paused call in `activeRun.pausedToolCallId`.
-Answer it with `answerToolCall`:
+In React, use [`pausedToolCall`](./react.md#answer-a-tool-that-waits-for-the-user). With the plain
+browser client:
 
 <!-- docs-check setup
 import { createConversationClient } from '@rharvey/whorl/browser'
 const client = createConversationClient({ baseUrl: '/whorl', conversationId: 'conv_1' })
-declare const window: { confirm(message: string): boolean }
+declare const window: { prompt(message: string): string | null }
 -->
 
 ```ts
@@ -79,22 +68,17 @@ client.subscribe((state) => {
   const call = state.pendingToolCalls.find((pending) => pending.toolCallId === paused)
   if (paused === undefined || call?.arguments?.kind !== 'inline') return
   const { question } = JSON.parse(call.arguments.data)
-  const yes = window.confirm(String(question))
-  void client.answerToolCall(paused, { content: yes ? 'yes' : 'no' })
+  const date = window.prompt(String(question)) ?? 'The user closed the question.'
+  void client.answerToolCall(paused, { content: date })
 })
 ```
 
-The browser receives a client-side tool's arguments because the page needs them to run it.
-Everyone who may read the conversation receives them too. Set `showArguments: false` on a
-tool whose arguments they must not see.
+Everyone who can read the conversation gets the tool's arguments. Set `showArguments: false` if they
+shouldn't. The user can also stop the turn with `cancelActiveRun`.
 
-The user can also stop the run in place of answering. `cancelActiveRun` gives the call an
-error result and ends the run, and the user's next message starts a new one.
+In `whorl-dev`, a form to answer the call is in the inspector, under "waiting on".
 
 ## Answer it from a script or a test
-
-`startConversation` returns a reply whose `result.status` is `'suspended'` when the run
-pauses. `answer` takes the run id, the call id and the result, and carries the run on:
 
 <!-- docs-check setup
 import { startConversation, type AgentDefinition, type ModelProvider } from '@rharvey/whorl'
@@ -104,13 +88,10 @@ declare const provider: ModelProvider
 
 ```ts
 const chat = await startConversation(notes, provider)
-const paused = await chat.send('Delete my shopping note')
+const paused = await chat.send('Remind me to water the plants')
 if (paused.result.status === 'suspended') {
-  const reply = await chat.answer(paused.runId, paused.result.toolCallId, { content: 'yes' })
+  const reply = await chat.answer(paused.runId, paused.result.toolCallId, { content: '2027-01-04' })
   console.log(reply.text)
 }
 await chat.close()
 ```
-
-[`client-protocol.md`](./client-protocol.md) describes the pause on the stream and the
-`tool-result` route for a client in another language.

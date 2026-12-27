@@ -40,7 +40,6 @@ Markdown files never count.
 `UNIT_TEST_FILES` and `POSTGRES_TEST_FILES` in the workflow hold the two lists. Each job
 deletes every file its list leaves out before it runs the tests. If your test passes locally
 and fails there on a missing file, add that file to the list.
-[`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
 
 ### Commands
 

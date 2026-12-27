@@ -3,12 +3,12 @@
 <!-- covers: packages/whorl/src/conversation/** packages/whorl/src/slots/** packages/whorl/src/run/state-reader.ts packages/whorl/src/run/state-writer.ts -->
 
 When a user edits an old message or asks for a different answer, you may expect the old version to
-be overwritten. Whorl never does that. It keeps the old message and starts a new branch beside it. So
-a conversation is a tree of messages, and what the user sees is one path through it, from the first
-message to the newest on the branch they are on.
+be overwritten. Whorl never does that. It keeps the old message and starts a new branch beside it.
+So a conversation is a tree of messages, and what the user sees is one path through it, from the
+first message to the newest on the branch they are on.
 
-Editing, regenerating, retrying and going back to any point all work this way. Nothing is lost,
-the user can switch back at any time, and the audit trail stays true.
+Editing, regenerating, retrying and going back to any point all work this way. Nothing is lost, the
+user can switch back at any time, and the audit trail stays true.
 
 Beside the messages sit [slots](./glossary.md#slot): named pieces of state the model sees on every
 step, such as the user's settings or the files they have open. Messages are only ever added, and a
@@ -17,18 +17,21 @@ another.
 
 This page explains how messages, branches and slots behave. The first part is background. The part
 about slots is a reference for when you declare one, and says what each field in the declaration
-does. [Tell your agent what it needs to know](./context-assembly.md) introduces slots with an example.
+does. [Tell your agent what it needs to know](./context-assembly.md) introduces slots with an
+example.
 
 ## Messages and branches
 
 - **A branch starts where the user changed something.** The path the user is on ends at its newest
   message, called the head.
-- **Changes name the head they were made against.** If another tab has moved the conversation on, the
-  change is refused and the app shows the new state, so nobody replies to something they haven't seen.
-- **An answer the user stopped** stays in the tree, marked `interrupted`. The model doesn't see it unless
-  you set `includeInterrupted`.
+- **Changes name the head they were made against.** If another tab has moved the conversation on,
+  the change is refused and the app shows the new state, so nobody replies to something they haven't
+  seen.
+- **An answer the user stopped** stays in the tree, marked `interrupted`. The model doesn't see it
+  unless you set `includeInterrupted`.
 - **A summary** is a message of its own, and the messages it covers stay in the tree.
-- **Messages are stored in Whorl's own format,** so you can change models in the middle of a conversation.
+- **Messages are stored in Whorl's own format,** so you can change models in the middle of a
+  conversation.
 
 ## Declaring a slot
 
@@ -61,13 +64,13 @@ A `register` takes `state.set` and `state.clear`. A `set` takes `state.add`, `st
 | A tool, by returning `slots` with its result          | `model`   | On the next step  |
 | Your server, with `appendSlotOperation` between turns | `user`    | On the next turn  |
 
-A write the slot doesn't allow is refused, and the refusal is recorded. A tool that runs in the browser
-can't write to a slot, because then anyone using the page could write to the prompt.
+A write the slot doesn't allow is refused, and the refusal is recorded. A tool that runs in the
+browser can't write to a slot, because then anyone using the page could write to the prompt.
 
 ## Archiving
 
-`ConversationWriter.archive` hides a conversation from lists and changes nothing else. It can still take
-messages, and `unarchive` brings it back. To remove a conversation for good, see
+`ConversationWriter.archive` hides a conversation from lists and changes nothing else. It can still
+take messages, and `unarchive` brings it back. To remove a conversation for good, see
 [Deleting a conversation](./deleting-a-conversation.md).
 
 The reasons are in records [0030](./decisions/0030-slot-state-is-replayed-along-the-path.md) and
