@@ -3,6 +3,33 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.5.0
+
+Your code and config need no changes, and stored conversations read as before.
+
+**Several agents in one `whorl-dev`.** Build the config with `agentsServeConfig` and a map of
+agents, the same map `createHttpHost` takes. They share one database.
+
+- You pick the agent when you start a conversation, and the first message ties the
+  conversation to it. The list, the header and the message box name the agent, and you can
+  list one agent's conversations, on screen or with `whorl conversations list --agent`.
+- Replays, resumed runs and the inspector's exact request use the agent that made the run.
+- `replayRun` takes `agent`, to tie the copied conversation to a named agent.
+
+Two things look different after you upgrade:
+
+- With one agent that has a name, `whorl-dev` now ties new conversations to that name. If you
+  rename the agent later, you can read those conversations but not continue them until the old
+  name is back in the config.
+- An experiment's total now includes the runs beneath each run that names it, such as
+  summaries, so a total can go up. Pass `includeSubRuns: false` to leave them out.
+
+Fixed:
+
+- An experiment's total missed what summaries and other sub-runs spent.
+- `whorl-dev` saved a message sent to another agent's conversation and then failed the run. It
+  now refuses the message and says which agent the conversation belongs to.
+
 ## 0.4.0
 
 **Breaking:** a diagnostics trace record now carries only an error's code, because an error
