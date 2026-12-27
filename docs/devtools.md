@@ -8,7 +8,7 @@ ways:
 
 - **The web UI**, started with `whorl-dev`. It is your agent's client while you develop.
   You type in the browser, and the answer arrives on the same screen that shows every
-  [event](./glossary.md#event) the [turn](./glossary.md#turn) recorded. It ships as `@rharvey/whorl-devtools`.
+  [event](./glossary.md#event) the [turn](./glossary.md#turn) recorded.
 - **The `whorl` CLI**, which prints JSON. It is built for coding agents that read your
   agent's runs: what failed, what it cost, what the model saw.
 - **A function library**, which both of the above call. The web UI and the CLI never
@@ -19,8 +19,9 @@ dev tools lay them out. The one deep check is the context rebuild: the dev tools
 the exact request the model was sent at any step and compare its hash with the recorded
 one.
 
-Two safety rules matter. The dev tools never take over the [writer](./glossary.md#writer) of a [conversation](./glossary.md#conversation) a
-live application owns. And trying a change against a recorded run always goes through a
+Two safety rules matter. Looking never writes, but sending a message, archiving or deleting
+takes over the [conversation](./glossary.md#conversation)'s [writer](./glossary.md#writer), so don't do those to a conversation a live
+application is running. And trying a change against a recorded run always goes through a
 replay, so the recorded run is never touched.
 
 [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-under-whorl-dev) shows
@@ -290,9 +291,11 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 
 - **The server listens on localhost only by default.** It shows content without hiding
   anything, and has no login of its own.
-- **It never takes over a live application's conversation.** Opening a writer on a
-  conversation makes the old writer's next write fail. So the dev tools only read other
-  hosts' conversations, and only write to conversations they created.
+- **Only look at a live application's conversations.** Opening a writer on a conversation
+  makes the old writer's next write fail. The server opens one the first time you send,
+  resume, archive or delete there, and nothing stops you doing that to a conversation another
+  program is running. Opening a conversation to read it takes no writer. A replay writes to a
+  copy.
 - **Writes need a host.** Sending, resuming, replaying, archiving and deleting through
   the server need the `host` option and answer 501 without it.
 - **The CLI takes a conversation's writer only for the moment it archives or deletes.** That makes a

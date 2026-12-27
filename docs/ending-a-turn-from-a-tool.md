@@ -59,7 +59,7 @@ first call whose result offers `endTurn` supplies the answer. A later call's off
 recorded on its own `tool.call.completed` and goes unused. `run.completed.endedBy` says
 which call won.
 
-We picked first-wins because the model's own order is the one fact every reader of the
+The first one wins because the model's own order is the one fact every reader of the
 log agrees on. Joining the texts would put words in the answer that no single result
 chose.
 
@@ -111,7 +111,7 @@ A reader can tell a host-written answer from a model's in three places. The [nod
 model's answer says `model`. And the run has one `model.response.completed` fewer than
 its assistant nodes would suggest.
 
-`fromToolCall` is its own field. We did not reuse `toolCallId`, because `toolCallId`
+`fromToolCall` is separate from `toolCallId`, because `toolCallId`
 marks a node as the result that pairs with a call. The [assembly policy](./glossary.md#assembly-policy) reads it that
 way, and an assistant node carrying it would count as that call's result.
 

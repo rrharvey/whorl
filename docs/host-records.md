@@ -9,7 +9,7 @@ hands the dev tools a `hostRecords` provider, and the [run report](./glossary.md
 tool call that made it. A host with no table of its own can use the recorder whorl ships
 instead.
 
-`createHostRecorder` in `whorl/metrics` builds the recorder. A handler wraps each outside
+`createHostRecorder` in `@rharvey/whorl/metrics` builds the recorder. A handler wraps each outside
 call in `recorder.record`, which times the call, notes whether it finished or threw, and
 writes one [host record](./glossary.md#host-record) keyed on the run and the tool call. Inside the call, the handler
 reports its cost the way the service bills: token counts for a model, a quantity for a
@@ -120,13 +120,13 @@ model calls.
 
 A recorder created without a store keeps its rows in a `MemoryHostRecordStore`. That
 suits a test, and the rows go when the process does. Three stores keep them for longer,
-and all three pass the same shared cases in `whorl-testing/stores`:
+and all three pass the same shared cases in `@rharvey/whorl-testing/stores`:
 
-| Store                     | Package                 | Opened with                                  |
-| ------------------------- | ----------------------- | -------------------------------------------- |
-| `MemoryHostRecordStore`   | `whorl/metrics`         | `new MemoryHostRecordStore()`                |
-| `SqliteHostRecordStore`   | `whorl/sqlite-stores`   | `new SqliteHostRecordStore(sqliteDriver)`    |
-| `PostgresHostRecordStore` | `whorl-postgres/stores` | `await PostgresHostRecordStore.open(driver)` |
+| Store                     | Package                          | Opened with                                  |
+| ------------------------- | -------------------------------- | -------------------------------------------- |
+| `MemoryHostRecordStore`   | `@rharvey/whorl/metrics`         | `new MemoryHostRecordStore()`                |
+| `SqliteHostRecordStore`   | `@rharvey/whorl/sqlite-stores`   | `new SqliteHostRecordStore(sqliteDriver)`    |
+| `PostgresHostRecordStore` | `@rharvey/whorl-postgres/stores` | `await PostgresHostRecordStore.open(driver)` |
 
 Under `whorl-dev`, the config creates the recorder without a store and names it as
 `hostRecorder`. Once the database is open, `whorl-dev` calls `recorder.bind` with a

@@ -221,7 +221,7 @@ Rebuild this way instead:
 
 1. Build the new version under a second reader name, registered as catching up.
 2. Let it catch up.
-3. Move reads over to it, and register it as a normal reader, in one [step](./glossary.md#step).
+3. Move reads over to it, and register it as a normal reader, at the same moment.
 
 A projection cannot be rebuilt from the log across a destruction. A destroyed
 conversation's records are gone, so a rebuilt reader has a hole where it was. For audit,

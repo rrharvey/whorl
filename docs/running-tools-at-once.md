@@ -102,8 +102,9 @@ if a later call finished first. If an append fails, the run fails with every out
 already written, so no call of the batch is left open.
 
 A crash in the middle of a batch can leave several calls started and unfinished.
-`reconcile` labels each one `re-execute`, as it labels any read-only call, and runs
-nothing. [Surviving a crash](./surviving-a-crash.md) covers the labels.
+When the host starts again, `recoverRuns` fails each of them, or runs them again if the host
+asks it to carry the run on. Running them again is safe, because they only read
+([Recovering after a crash](./surviving-a-crash.md#recovering-after-a-crash)).
 
 ## In the dev tools
 

@@ -41,6 +41,7 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `replySchema`         | The JSON shape every reply must take. See [structured replies](./structured-replies.md)  |
 | `replyRetries`        | How many times a turn asks again after a reply misses its schema. Defaults to 0          |
 | `maxSteps`            | How many steps one turn may take                                                         |
+| `toolConcurrency`     | How many [tool calls may run at the same time](./running-tools-at-once.md)               |
 | `turnTimeoutMs`       | How long one turn may spend working. See "Time limits"                                   |
 | `modelCallTimeoutMs`  | How long one model request may take                                                      |
 | `toolTimeoutMs`       | How long one tool call may take, unless the tool sets its own `timeoutMs`                |
@@ -438,16 +439,16 @@ missing. A third file, `<db>.versions.json`, holds the hashes `whorl-dev` uses t
 
 Flags on the command line win over the same field in the config:
 
-| Flag                        | What it sets                                                                |
-| --------------------------- | --------------------------------------------------------------------------- |
-| `--config <path>`           | The config file. The default is `./whorl.config.ts`                         |
-| `--host-module <path>`      | A file whose default export is `HostOptions`, used over the config's agents |
-| `--db <path>`               | The database file                                                           |
-| `--port <n>`                | The port. The default is 4319                                               |
-| `--host <address>`          | The address to listen on. The default is `127.0.0.1`                        |
-| `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools`             |
-| `--diagnostics-file <path>` | The host's diagnostics file, which `/health` reads faults from              |
-| `--quiet`                   | Print only what went wrong                                                  |
+| Flag                        | What it sets                                                                     |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| `--config <path>`           | The config file. The default is `./whorl.config.ts`                              |
+| `--host-module <path>`      | A file whose default export is `HostOptions`, used over the config's agents      |
+| `--db <path>`               | The database file                                                                |
+| `--port <n>`                | The port. The default is 4319                                                    |
+| `--host <address>`          | The address to listen on. The default is `127.0.0.1`                             |
+| `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `@rharvey/whorl-devtools`         |
+| `--diagnostics-file <path>` | The host's diagnostics file, which the dev tools' health check reads faults from |
+| `--quiet`                   | Print only what went wrong                                                       |
 
 ### Showing what it costs
 

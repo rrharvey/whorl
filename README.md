@@ -153,7 +153,7 @@ built and tested together.
 | [`@rharvey/whorl-postgres`](./packages/postgres)           | Storage on Postgres                                                 |
 | [`@rharvey/whorl-opentelemetry`](./packages/opentelemetry) | Each run, model call and tool call sent to OpenTelemetry            |
 | [`@rharvey/whorl-devtools`](./packages/devtools)           | The `whorl-dev` command and its web UI                              |
-| [`@rharvey/whorl-testing`](./packages/testing)             | Test kits for writing your own storage driver                       |
+| [`@rharvey/whorl-testing`](./packages/testing)             | Test kits for writing your own storage driver or model provider     |
 
 ## Project status
 

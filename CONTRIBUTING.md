@@ -17,7 +17,8 @@ pnpm check
 ```
 
 `pnpm check` runs lint, build, typecheck, the type-aware lint and the tests. Run it
-before you open a pull request, because the pull request checks run the same command.
+before you open a pull request, because the pull request checks run the same
+steps.
 
 `pnpm check` never calls a model provider. The `*.live.test.ts` files are left out of the
 default run, so a test that costs money is never one environment variable away from every
@@ -183,10 +184,10 @@ release PR to `main`.
 
 The merge starts
 [`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
-does nothing if the tag `v0.2.0` already exists, so a `package.json` change with no bump
+does nothing if the tag for the version, such as `v0.3.0`, already exists, so a `package.json` change with no bump
 releases nothing. Otherwise a build job checks that every package carries the version, runs
 `pnpm check`, builds the web UI, and packs every package. A separate publish job stages the
-packed tarballs on npm. Then the workflow pushes the tag `v0.2.0` on the commit it built and
+packed tarballs on npm. Then the workflow pushes that tag on the commit it built and
 creates a GitHub release for it. Nobody pushes the tag by hand, so the tag cannot land on the
 wrong commit.
 

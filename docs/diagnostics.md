@@ -77,8 +77,8 @@ process reaches the same answer about the same trace, with nothing shared or rec
   it. A large bill is something you can see and fix.
 - **Faults are always kept,** whatever the rate. A fault from a dropped trace arrives
   alone, with none of the [steps](./glossary.md#step) that led to it.
-- **A trace from outside is honored.** `packages/http` reads the `traceparent` header on
-  the routes that write, and uses its trace id. Both systems then hash the same id and
+- **A trace from outside is honored.** The HTTP host reads the `traceparent` header, the standard
+  way one service passes its trace id to the next, on the routes that write. Both systems then hash the same id and
   agree. A missing or malformed header gets a fresh id.
 
 ## What a record says about content

@@ -95,14 +95,12 @@ that lists the real names, so the model can try again.
 
 ## Why the text goes in a tool result
 
-We put the skill text in the conversation, at the point it loads. Every product we
-checked does the same. The text is added after everything already cached, so on the next
+The skill text goes in the conversation, at the point it loads. The text is added after everything already cached, so on the next
 step it joins the cached front of the request. Earlier OpenAI models charge nothing to
 cache it. Anthropic and GPT-5.6 and later charge 1.25 times the input price once, on the
 new text only.
 
-We first designed a [slot](./glossary.md#slot) for loaded skills and dropped it. A slot after the conversation
-is never read from the cache, so a 2,000-token skill kept for 20 steps costs 40,000
+A [slot](./glossary.md#slot) would cost more. A slot after the conversation is never read from the cache, so a 2,000-token skill kept for 20 steps costs 40,000
 tokens at full price. A slot in front of the conversation changes text ahead of the
 whole conversation on every load, so the provider caches the conversation again. The
 system prompt has the same problem, and worse, because it resets the whole cache.

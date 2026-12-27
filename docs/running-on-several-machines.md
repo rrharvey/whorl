@@ -29,18 +29,18 @@ the new writer takes over and the old writer's next write is rejected.
 
 ## The three pieces you can swap
 
-| Option     | What it does                       | Default                                      |
-| ---------- | ---------------------------------- | -------------------------------------------- |
-| `driver`   | Stores the log                     | Required: `whorl/sqlite` or `whorl-postgres` |
-| `notifier` | Wakes readers when a writer saves  | `LocalLogNotifier`, this process only        |
-| `bus`      | Carries streamed deltas to viewers | `RunBus`, this process only                  |
+| Option     | What it does                       | Default                                                        |
+| ---------- | ---------------------------------- | -------------------------------------------------------------- |
+| `driver`   | Stores the log                     | Required: `@rharvey/whorl/sqlite` or `@rharvey/whorl-postgres` |
+| `notifier` | Wakes readers when a writer saves  | `LocalLogNotifier`, this process only                          |
+| `bus`      | Carries streamed deltas to viewers | `RunBus`, this process only                                    |
 
 A `notifier` or `bus` that reaches other processes is something a [host](./glossary.md#host) writes for its
 own message service. Whorl ships only the in-process ones.
 
 ## How live readers find new records
 
-Each process runs one `StreamHub`, from `whorl/log`. The hub reads each followed stream
+Each process runs one `StreamHub`, from `@rharvey/whorl/log`. The hub reads each followed stream
 once for all its viewers. Three browser tabs on one conversation cost one database read
 per new [event](./glossary.md#event).
 
@@ -80,7 +80,7 @@ see the finished answer when it is saved.
 
 ## Which stores can hold the log
 
-A storage driver qualifies by passing the conformance tests in `whorl-testing`. They
+A storage driver qualifies by passing the conformance tests in `@rharvey/whorl-testing`. They
 include crash tests and a test where a second writer takes over from a live one. SQLite and Postgres are built.
 Every stream name carries the [tenant](./glossary.md#tenant) id, so a driver can send each tenant to its own
 database without reading any record. Store the log in a database, never a message broker

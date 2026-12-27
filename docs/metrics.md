@@ -2,12 +2,12 @@
 
 <!-- covers: packages/whorl/src/metrics/** -->
 
-The metrics [projection](./glossary.md#projection), `whorl/metrics`, reads the [log](./glossary.md#log) and works out the numbers a [host](./glossary.md#host)
+The metrics [projection](./glossary.md#projection), `@rharvey/whorl/metrics`, reads the [log](./glossary.md#log) and works out the numbers a [host](./glossary.md#host)
 wants to watch: latency per model call and per tool call, steps per [run](./glossary.md#run), token counts,
 cache hits, failure rates and time to first token. A projection is a view built from the
 log, the way a checked-out working tree is a copy you can delete and rebuild from git's
 history. Metrics has no measuring code of its own inside the run loop. Every number comes
-from [events](./glossary.md#event) the log already holds, so a metric can never disagree with the [trace](./glossary.md#trace).
+from [events](./glossary.md#event) the log already holds, so a metric can never disagree with the log.
 
 Cost follows one rule: events record tokens, never dollars. The projection multiplies
 recorded token counts by a [price sheet](./glossary.md#price-sheet) the host supplies, and stamps every cost with the

@@ -3,8 +3,8 @@
 <!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/run/time-limit.ts packages/whorl/src/run/writer.ts packages/whorl/src/conversation/writer.ts examples/chat/** -->
 
 A [turn](./glossary.md#turn) is what happens between a user sending one message and the agent finishing its
-answer. This page follows one turn from start to end, and names every [event](./glossary.md#event) Whorl writes
-to the [log](./glossary.md#log) along the way. It uses [`examples/chat`](../examples/chat), a terminal chat
+answer. This page follows one turn from start to end, and names each [event](./glossary.md#event) that turn writes
+to the [log](./glossary.md#log). [Event types](./event-types.md) lists every event Whorl has. It uses [`examples/chat`](../examples/chat), a terminal chat
 program, as the [host](./glossary.md#host). The host is the program that runs Whorl and talks to the user.
 
 Two streams of events do the work. A [stream](./glossary.md#stream) is one ordered list of events in the log,
@@ -121,8 +121,9 @@ A step with several calls runs them one at a time, in the order the model asked.
 a row whose tools set `concurrent` run at the same time instead, and their results still
 join the conversation in the model's order.
 
-A tool's result holds `content`, which the model reads, and an optional `isError`.
-Anything else a tool wants kept, such as the options it weighed, goes in the host's own
+A tool's result holds `content`, which the model reads. It may also set `isError`, attach
+`files` for the model to see, change [slots](./glossary.md#slot) with `slots`, or end the turn with
+[`endTurn`](./ending-a-turn-from-a-tool.md). Anything else a tool wants kept, such as the options it weighed, goes in the host's own
 store under the call's `runId` and `toolCallId`. [What Whorl records](./what-whorl-records.md)
 explains that split.
 
@@ -194,8 +195,8 @@ check, in the browser or with `whorl runs verify`.
 The check is needed because the log never stores the request bytes. It stores a hash of
 them, and enough detail to make them again. For each `context.assembled` event, `/verify`
 reads the recorded choices, applies them to the same messages, and renders the request
-again. Then it compares the hash of the new bytes with the hash in the record. A match means the record covers exactly what the model
-saw. A mismatch means the record and the code have drifted apart, which would otherwise
+again. Then it compares the hash of the new bytes with the hash in the record. A match
+means the record covers exactly what the model saw. A mismatch means the record and the code have drifted apart, which would otherwise
 go unnoticed. [The context record](./context-record.md) describes what it holds.
 
 ## What else a turn can do

@@ -30,15 +30,17 @@ a message saying which.
 
 ## Commands
 
-| Command   | What it does                                                     |
-| --------- | ---------------------------------------------------------------- |
-| `/log`    | The run stream from the last turn, and its `context.assembled`   |
-| `/verify` | Rebuilds that turn's payload from the record and checks the hash |
-| `/cost`   | What the metrics projection says this conversation has spent     |
-| `/audit`  | What the audit projection kept, and on whose authority           |
-| `/tree`   | The path from the root to the head                               |
-| `/help`   | The list                                                         |
-| `/quit`   | Leave                                                            |
+| Command    | What it does                                                     |
+| ---------- | ---------------------------------------------------------------- |
+| `/log`     | The run stream from the last turn, and its `context.assembled`   |
+| `/verify`  | Rebuilds that turn's payload from the record and checks the hash |
+| `/cost`    | What the metrics projection says this conversation has spent     |
+| `/audit`   | What the audit projection kept, and on whose authority           |
+| `/diag`    | The last diagnostics records, and how far the readers are behind |
+| `/stalled` | Runs whose record ends on a model call that never came back      |
+| `/tree`    | The path from the root to the head                               |
+| `/help`    | The list                                                         |
+| `/quit`    | Leave                                                            |
 
 ## What to look at
 

@@ -15,11 +15,11 @@ stores large content, and destroys a [conversation](./glossary.md#conversation) 
 
 Four entries and packages implement or test the interface:
 
-- `whorl/sqlite` is the reference driver. It uses `node:sqlite`, which ships inside Node
+- `@rharvey/whorl/sqlite` is the reference driver. It uses `node:sqlite`, which ships inside Node
   24, so it adds no dependency. Most hosts never write their own driver.
-- `whorl-postgres` lets several processes share one log in the host's own Postgres.
-- `whorl/memory` keeps everything in memory, for fast tests.
-- `whorl-testing` is the test kit every driver must pass. It includes crash tests
+- `@rharvey/whorl-postgres` lets several processes share one log in the host's own Postgres.
+- `@rharvey/whorl/memory` keeps everything in memory, for fast tests.
+- `@rharvey/whorl-testing` is the test kit every driver must pass. It includes crash tests
   that kill a process in the middle of a write.
 
 No test can prove that a driver tells the truth about durability. A driver that reports
@@ -61,7 +61,7 @@ driver can send each tenant to its own database or disk without reading a record
 ## Only one writer per stream
 
 Opening a stream gives the caller a handle and the stream's current tail, the highest
-`seq` already stored. The driver bumps the stream's [epoch](./glossary.md#epoch) and reads the tail in one [step](./glossary.md#step),
+`seq` already stored. The driver bumps the stream's [epoch](./glossary.md#epoch) and reads the tail in one operation,
 so a resumed writer always starts from a consistent pair.
 
 The handle carries the epoch, so `append` takes no epoch argument and no caller can pass
@@ -130,7 +130,7 @@ about that conversation.
 ## The SQLite driver
 
 `SqliteDriver` stores every stream in one file, `data/whorl.db` by default. Tests pass
-`:memory:` as the [path](./glossary.md#path). The driver keys records by stream and `seq`. It turns on SQLite's
+`:memory:` as the file path. The driver keys records by stream and `seq`. It turns on SQLite's
 write-ahead log and `synchronous=FULL`, so each commit waits for the disk.
 
 One file holds every conversation because metrics and evals read across conversations,
@@ -159,6 +159,6 @@ is always upgraded in place, never rebuilt.
 
 ## The memory driver
 
-`MemoryDriver` in `whorl/memory` keeps streams, positions and blobs in maps. It passes
+`MemoryDriver` in `@rharvey/whorl/memory` keeps streams, positions and blobs in maps. It passes
 the same conformance kit as the SQLite driver, except the crash tests, which need a real
 disk. Use it in tests that need a fast log and nothing on disk.

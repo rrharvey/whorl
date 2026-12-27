@@ -2,28 +2,29 @@
 
 <!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts packages/react/src/** examples/web-host/** -->
 
-Three entries put whorl in front of real users. `whorl/http` is the runtime server: it
-turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into HTTP routes, streams [events](./glossary.md#event)
-to connected clients, and redacts everything on the way out through `whorl/client`, so
-the browser only ever sees what the least-trusted consumer may see. `whorl/browser` is
-the matching client library: it connects to that server, rebuilds the conversation tree
-from the event stream, tracks in-flight work like streaming tokens and pending tool
-calls, and survives disconnects by resuming from its last position. `whorl` is the
-shortest path to a running agent: `defineAgent()` turns a prompt, a model, and some tools
-into one definition that any host can run, `createAgent()` places it in `whorl-dev`, the
-local development UI, and [`start-here.md`](./start-here.md) walks through it.
+This page covers running a Whorl agent on a server that real users reach from a browser.
+Three parts of the `@rharvey/whorl` package do the work:
 
-The design stance behind all three: the server holds no conversation state of its own.
-Every route is a thin skin over a command or a [run](./glossary.md#run), every answer the client renders comes
-from reading the same log everything else reads, and a client that reconnects rebuilds
-from events instead of asking for a snapshot. The routes that start model work answer as
-soon as their one write is durable and let the [stream](./glossary.md#stream) carry the rest, because a turn can
-take a while and holding an HTTP request open for it buys nothing.
+- **`@rharvey/whorl/http`** is the server. `createHttpHost` gives you HTTP routes that take a
+  message, run a [turn](./glossary.md#turn) and stream its [events](./glossary.md#event) back. It strips each event first, so
+  a browser never sees a system prompt or a tool's result.
+- **`@rharvey/whorl/browser`** is the matching client library. It connects to that server,
+  rebuilds the [conversation](./glossary.md#conversation) from the events, tracks streamed text and waiting tool calls,
+  and picks up where it left off after a dropped connection.
+- **`@rharvey/whorl`** itself holds `defineAgent()`, which describes your agent once so the
+  server and the `whorl-dev` development UI run the same one.
+  [`start-here.md`](./start-here.md) walks through it.
+
+The server holds no conversation state that matters. Everything a client shows comes from
+the [log](./glossary.md#log), so a server can restart, and a client that reconnects reads the events it
+missed. A route that starts a turn answers as soon as its one write is on disk, and the
+event [stream](./glossary.md#stream) carries the rest, because a turn can take longer than a request should stay
+open.
 
 One [host](./glossary.md#host) can serve several named agents over one database, and each conversation is bound
 to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
 
-`whorl/http` never reads a [tenant](./glossary.md#tenant) or a [principal](./glossary.md#principal) from a request body. An identity [resolver](./glossary.md#resolver) the host
+`@rharvey/whorl/http` never reads a [tenant](./glossary.md#tenant) or a [principal](./glossary.md#principal) from a request body. An identity [resolver](./glossary.md#resolver) the host
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
 
@@ -47,17 +48,20 @@ Read [`access-control.md`](./access-control.md) before you serve real users.
 | `POST /runs/:id/cancel`            | Stops a run that is working, or one paused on a call when the body names its `conversationId`                                |
 | `GET /runs/:id`                    | Reads one run's events back                                                                                                  |
 
-Two routes start model work (`messages`, `tool-result`) and neither waits for the run:
-each responds as soon as the one write it is responsible for is on disk. Three routes are
+Three routes start model work (`messages`, `tool-result`, `tool-decision`) and none waits for
+the run: each responds as soon as the one write it is responsible for is on disk. Three routes are
 one conversation command each (`branches`, `path`, `deletion`), and each command's write
 is durable before the route answers, so nothing is left in flight.
 
-Every write route carries the [head](./glossary.md#head) guard from
-[`surviving-a-crash.md`](./surviving-a-crash.md): a stale `expectedHeadNodeId` gets a 409
-with the actual head in the body, and the client refreshes instead of landing a message
-on an abandoned branch. The two write routes also read a `traceparent` header, adopting
-an inbound trace id unchanged after strict validation, so a host's own request tracing
-and whorl's sampling agree about which trace a request belongs to
+`messages`, `branches` and `path` take an `expectedHeadNodeId`, the message the client believes
+is newest. When the conversation's [head](./glossary.md#head) has moved on, the host answers 409 with the real
+head, and the client refreshes instead of adding a message to a branch nobody is on
+([Races on the head](./surviving-a-crash.md#races-on-the-head)). The other routes need no such
+check, because they name a run or the whole conversation.
+
+Every route that writes an event reads the `traceparent` header, the standard way one service
+passes its trace id to the next. Whorl uses a valid id as it stands, so your own request
+tracing and Whorl's records name the same trace
 ([`diagnostics.md`](./diagnostics.md#sampling)).
 
 ## Mounting the routes
@@ -65,7 +69,7 @@ and whorl's sampling agree about which trace a request belongs to
 `createHttpHost` returns the routes in two shapes. `host.fetch` is a Web-standard
 handler that takes a `Request` and returns a `Response`, for Bun, Deno, Cloudflare
 Workers, Hono and anything else built on those types. `host.requestListener` is the same
-routes for `node:http` and Express. The [Node](./glossary.md#node) listener wraps the same handler, so the two shapes
+routes for `node:http` and Express. The Node.js listener wraps the same handler, so the two shapes
 cannot drift apart.
 
 <!-- docs-check setup
@@ -167,7 +171,7 @@ users.
 reads a body answers 413 once the body passes the cap, and the host stops reading it. A
 `Content-Length` over the cap is refused before a byte is read. A body with no length is
 counted as it arrives. A message, a [branch](./glossary.md#branch) or a tool result needs far less, and one
-caller cannot hold much server memory with it. The cap lives in `whorl/http`, so a host is
+caller cannot hold much server memory with it. The cap lives in `@rharvey/whorl/http`, so a host is
 safe on the day it first goes public. The protocol check and the identity resolver run
 before any of the body is read, and a route that answers early closes the connection.
 
@@ -178,16 +182,22 @@ host runs, for every tenant. A handler is one function shared by all of them. So
 turn loop tells each call whose turn it belongs to, in the `ToolContext` it passes
 beside the arguments:
 
-| Field       | What it holds                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------ |
-| `scope`     | `{tenantId, conversationId}`: the resolver's tenant and the conversation the request named |
-| `runId`     | The run that asked for the call. A resumed run keeps its first id                          |
-| `principal` | The resolver's principal for the request that started or resumed the run                   |
-| `path`      | The conversation from its first message to the head, as `{nodeId, role, parts}`            |
-| `host`      | The resolver's `hostContext` for the request, or `undefined` when it returned none         |
+| Field            | What it holds                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| `toolCallId`     | The id of this call                                                                        |
+| `idempotencyKey` | The key that stays the same when this call runs again after a crash                        |
+| `signal`         | Aborts when the run is cancelled or a time limit runs out                                  |
+| `stepIndex`      | Which step of the run asked for the call, counting from 0                                  |
+| `scope`          | `{tenantId, conversationId}`: the resolver's tenant and the conversation the request named |
+| `runId`          | The run that asked for the call. A resumed run keeps its first id                          |
+| `principal`      | The resolver's principal for the request that started or resumed the run                   |
+| `path`           | The conversation from its first message to the head, as `{nodeId, role, parts}`            |
+| `host`           | The resolver's `hostContext` for the request, or `undefined` when it returned none         |
 
 A handler answers with a `ToolResult`: the `content` the model reads, and optionally
-`isError`, `endTurn` and `slots`. `slots` lists changes to the agent's [slots](./glossary.md#slot), which the
+`isError`, `files`, `endTurn` and `slots`. `files` holds images or files for the model
+([`images-and-files.md`](./images-and-files.md)), and `endTurn` ends the turn with the tool's
+own text ([`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md)). `slots` lists changes to the agent's [slots](./glossary.md#slot), which the
 run writes as the model's once the result is on the conversation.
 [`configuring-an-agent.md`](./configuring-an-agent.md) shows a tool that opens a note
 this way.
@@ -197,7 +207,8 @@ The tenant comes from the resolver, so a handler inherits the same isolation the
 storage keys give. A caller cannot name another tenant to a tool, because nothing in a request body
 reaches the context.
 
-The `path` is the same root-to-head list that assembly and the [step](./glossary.md#step) settings read.
+The `path` is every message from the first to the newest on the current branch, the same
+list the [step](./glossary.md#step) settings read.
 The user message the turn answers is the last entry with the `user` role. The [path](./glossary.md#path)
 is read when the call starts, so a second call in one step also sees the first
 call's result. Calls that ran at the same time all read the path from before them
@@ -250,13 +261,13 @@ the host's own store, keyed by the `runId` and `toolCallId` the handler receives
 
 ## What goes down the stream
 
-The stream carries two kinds of event. Durable events pass through `whorl/client`'s
+The stream carries two kinds of event. Durable events pass through `@rharvey/whorl/client`'s
 `toClientEvent`, which strips content whose tags the client may not see, so the stream can
 go to a browser. A tool's results never go out. Its arguments go out when a person has to
 answer the call, or when the tool sets `showArguments`
-([Choose what the person sees](./approving-tool-calls.md#choose-what-the-person-sees)). Streamed text and partial tool arguments
-ride the same connection through `DeltaBus`, and may be dropped or merged, because
-everything they carry reappears in a durable event.
+([Choose what the person sees](./approving-tool-calls.md#choose-what-the-person-sees)). Pieces of streamed text ride the same
+connection and may be dropped or merged, because the finished reply arrives as a durable
+event. Partial tool arguments and the model's reasoning never go out.
 
 A client that reconnects sends its last position on each stream, and the server sends
 only what is newer ([`event-log.md`](./event-log.md#reconnecting-after-a-dropped-connection)).
@@ -278,9 +289,8 @@ lets go on the same idle sweep
 
 `createConversationClient({baseUrl, conversationId, headers})` returns a plain
 `getState`/`subscribe` object with methods, no UI framework assumed. In a React app, use
-the `useConversation` hook from `whorl-react`, which wraps it and handles connecting and
-cleanup ([`react.md`](./react.md)). For another framework, write a small
-[adapter](./glossary.md#adapter) over the object yourself. The entry loads no Node module, so a page can take it through a bundler or
+the `useConversation` hook from `@rharvey/whorl-react`, which wraps it and handles connecting and
+cleanup ([`react.md`](./react.md)). For another framework, write a small adapter over the object yourself. The entry loads no Node module, so a page can take it through a bundler or
 straight from the package's built files with an import map. The client sends no tenant or principal. `headers` carries
 the credential the server's resolver reads, and it can be a function, which the client
 calls again before every request and every stream reconnect so a refreshed token takes
@@ -314,7 +324,7 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 
 ## The agent package
 
-`whorl` saves a host the wiring that [`examples/chat`](../examples/chat) does by
+`@rharvey/whorl` saves a host the wiring that [`examples/chat`](../examples/chat) does by
 hand in about 900 lines. `defineAgent` describes the agent in one place, and
 `agentRunOptions(definition, provider)` returns its share of the arguments to
 `createHttpHost`. The host spreads it in beside its own driver, identity resolver and

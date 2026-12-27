@@ -2,7 +2,7 @@
 
 The pages are grouped by what you are doing. If you are new to Whorl, read the five
 pages of the reading path below in order. Together they explain what Whorl is and how it
-works, in about 6,200 words. Then [`user-guide.md`](./user-guide.md) walks you through
+works, in about 7,500 words. Then [`user-guide.md`](./user-guide.md) walks you through
 building an agent. Every page opens with a short summary that carries the key points.
 [`glossary.md`](./glossary.md) defines the words Whorl uses.
 
