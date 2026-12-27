@@ -6,9 +6,8 @@
  * since the request before. Each opens under the call's row, and each has a
  * one-line summary the row shows while it is shut.
  *
- * Every label is the name of the field the value was read from, and every
- * value is the recorded one. A figure worked out from two timestamps names
- * both in its hover.
+ * Labels are plain words, with the recorded field's name in the hover, and
+ * every value is the recorded one.
  *
  * Everything here is log content and reaches the DOM as text nodes only.
  */
@@ -19,7 +18,7 @@ import type {
   StepVerification,
   TimelineEvent,
 } from '../../../dist/advanced.js'
-import { createMemo, For, Match, Show, Switch } from 'solid-js'
+import { createMemo, For, Match, Show, Switch, type JSX } from 'solid-js'
 import {
   guardrailCheck,
   inputTotal,
@@ -50,7 +49,7 @@ import { DiffTab, type StepRef } from './DiffTab.jsx'
 import { Payload } from '../components/Payload.jsx'
 import { Callout, CliFoot, Exact, ExactParts } from './pieces.jsx'
 import { RequestTab } from './RequestTab.jsx'
-import { Fact, type RunAnswers } from './RunSections.jsx'
+import { Fact, PartFact, type RunAnswers } from './RunSections.jsx'
 
 type Call = CallDetail<TimelineEvent>
 
@@ -69,7 +68,28 @@ function withheldText(part: unknown): string | undefined {
   return typeof data === 'string' ? data : undefined
 }
 
-/** What came back: the stop reason, the reply as recorded, and anything that went wrong. */
+/** Why the model stopped, when it stopped before it was done. A finished reply or a tool call is the usual end. */
+function cutShort(reason: string | undefined): string | undefined {
+  return reason === undefined || reason === 'end' || reason === 'tool-use'
+    ? undefined
+    : stopPhrase(reason)
+}
+
+/** Facts most readers never need, shut until asked for. */
+function Fold(props: { readonly title: string; readonly children: JSX.Element }) {
+  return (
+    <details class="ctx-fold">
+      <summary>{props.title}</summary>
+      {props.children}
+    </details>
+  )
+}
+
+/**
+ * What came back. Anything that went wrong is first, then the reply and the
+ * tools it asked for, then what each check decided. Ids and counts are folded
+ * away at the end.
+ */
 function ResponseTab(props: {
   readonly call: Call
   readonly tree: ConversationTreeView
@@ -91,19 +111,15 @@ function ResponseTab(props: {
         <Show when={props.call.failure} keyed>
           {(failure) => (
             <Callout kind="bad">
-              <span class="mono">
-                {props.call.abandoned === true
-                  ? 'model.request.abandoned'
-                  : 'model.response.failed'}
-              </span>
-              <Show when={failure.code}>
-                <span class="mono"> · code {failure.code}</span>
-              </Show>
-              <Show when={failure.status !== undefined}>
-                <span class="mono"> · status {failure.status}</span>
-              </Show>
+              {props.call.abandoned === true
+                ? 'The model call never finished'
+                : 'The model call failed'}
+              <Show when={failure.code}> · code {failure.code}</Show>
+              <Show when={failure.status !== undefined}> · status {failure.status}</Show>
               <Show when={failure.retriable !== undefined}>
-                <span class="mono"> · retriable {String(failure.retriable)}</span>
+                {failure.retriable === true
+                  ? ' · worth trying again'
+                  : ' · trying again will not help'}
               </Show>
               <Show when={failure.message}>
                 <span class="callout-detail">{failure.message}</span>
@@ -130,75 +146,39 @@ function ResponseTab(props: {
             </div>
           )}
         </Show>
-        <Show when={props.call.stopReason} keyed>
-          {(stop) => (
-            <Fact field="stopReason" hint={`The model stopped because ${stopPhrase(stop)}.`}>
-              {stop}
-            </Fact>
-          )}
-        </Show>
-        <Show when={props.call.deltaCount !== undefined}>
-          <Fact field="deltaCount" hint="How many pieces the answer arrived in.">
-            {formatInt(props.call.deltaCount ?? 0)}
-          </Fact>
-        </Show>
-        <Show when={props.call.retries.length > 0}>
-          <Fact label="retries" hint="Attempts that failed and were sent again first.">
-            {props.call.retries.length}
-          </Fact>
+        <Show when={cutShort(props.call.stopReason)} keyed>
+          {(why) => <Callout kind="warn">The model stopped because {why}.</Callout>}
         </Show>
       </Show>
 
       <Show when={reply()} keyed>
         {(node) => (
-          <div class="req-group">
-            <p class="mono req-group-title">
-              reply, as message{' '}
-              <button
-                type="button"
-                class="link-button mono"
-                onClick={() => props.onInspect({ kind: 'message', nodeId: node.nodeId })}
-              >
-                {node.nodeId}
-              </button>
-              <Show when={node.interrupted}>
-                <span class="mark mark-dev">interrupted</span>
-              </Show>
-            </p>
-            <Show when={node.parts.length > 0}>
-              <ExactParts parts={node.parts} />
+          <>
+            <Show when={node.interrupted}>
+              <p class="rail-hint">The reply was cut off part-way.</p>
             </Show>
-            <Show when={node.reasoning} keyed>
-              {(reasoning) => (
-                <div class="blk-part">
-                  <p class="blk-part-meta mono">
-                    reasoning · kept to send back to {reasoning.provider} · tagged{' '}
-                    {reasoning.content.tags.join(', ') || 'none'}
-                  </p>
-                  <ExactParts parts={[reasoning.content]} />
-                </div>
-              )}
-            </Show>
+            <Payload parts={node.parts} label="reply" startOpen />
             <For each={node.toolCalls}>
               {(asked) => (
-                <div class="blk-part">
-                  <p class="blk-part-meta mono">
-                    tool call · {asked.name} ·{' '}
+                <Payload
+                  parts={[asked.arguments]}
+                  label={`asked for ${asked.name}`}
+                  action={
                     <button
                       type="button"
-                      class="link-button mono"
+                      class="link-button"
+                      title={`Go to the call, ${asked.toolCallId}`}
                       onClick={() =>
                         props.onInspect({ kind: 'tool', toolCallId: asked.toolCallId })
                       }
                     >
-                      {asked.toolCallId}
+                      go to call
                     </button>
-                  </p>
-                  <Payload parts={[asked.arguments]} label="arguments" />
-                </div>
+                  }
+                />
               )}
             </For>
-          </div>
+          </>
         )}
       </Show>
 
@@ -214,11 +194,11 @@ function ResponseTab(props: {
                   {' '}
                   · check {at() + 1} of {props.call.guardrails.length}
                 </span>
-              </Show>
+              </Show>{' '}
+              <span title="What the check decided about the model's text.">
+                <Badge kind={guardrailBadge(check.verdict).kind}>{check.verdict}</Badge>
+              </span>
             </p>
-            <Fact label="verdict" hint="What the check decided about the model's text.">
-              <Badge kind={guardrailBadge(check.verdict).kind}>{check.verdict}</Badge>
-            </Fact>
             <Show when={check.fromToolCall} keyed>
               {(toolCallId) => (
                 <Fact
@@ -264,61 +244,15 @@ function ResponseTab(props: {
                 {check.reasons.join(', ')}
               </Fact>
             </Show>
-            <Show when={check.durationMs !== undefined}>
-              <Fact
-                field="durationMs"
-                hint="How long check took, including any call the host made inside it."
-              >
-                {formatExactMs(check.durationMs)}
-              </Fact>
-            </Show>
-            <Show when={check.headNodeId} keyed>
-              {(nodeId) => (
-                <Fact field="headNodeId" hint="The last node of the path the check read.">
-                  <button
-                    type="button"
-                    class="link-button mono"
-                    onClick={() => props.onInspect({ kind: 'message', nodeId })}
-                  >
-                    {nodeId}
-                  </button>
-                </Fact>
-              )}
-            </Show>
-            <Show when={check.toolCallIds.length > 0}>
-              <Fact field="toolCallIds" hint="The calls the model asked for beside the text.">
-                <For each={check.toolCallIds}>
-                  {(toolCallId) => (
-                    <button
-                      type="button"
-                      class="link-button mono"
-                      onClick={() => props.onInspect({ kind: 'tool', toolCallId })}
-                    >
-                      {toolCallId}{' '}
-                    </button>
-                  )}
-                </For>
-              </Fact>
-            </Show>
-            <Show
-              when={withheldText(check.withheld)}
-              keyed
-              fallback={
-                <Show when={check.verdict === 'allow'}>
-                  <p class="rail-hint">
-                    The check read the reply above and let it through unchanged.
-                  </p>
-                </Show>
-              }
-            >
+            <Show when={withheldText(check.withheld)} keyed>
               {(words) => (
                 <>
-                  <p class="micro-label">
-                    withheld ·{' '}
+                  <p class="rail-hint">
+                    Held back:{' '}
                     {check.fromToolCall === undefined
                       ? 'the text this check was handed'
                       : 'the ending the tool offered'}
-                    , kept here for review, never sent or put in the conversation
+                    . It is kept here for review, and was never sent or put in the conversation.
                   </p>
                   <Exact text={words} />
                 </>
@@ -327,27 +261,63 @@ function ResponseTab(props: {
             <Show when={withheldText(check.note)} keyed>
               {(words) => (
                 <>
-                  <p class="micro-label">
-                    note · what the host told the model before it wrote the step again
-                  </p>
+                  <p class="rail-hint">What the check told the model before it tried again:</p>
                   <Exact text={words} />
                 </>
               )}
             </Show>
-            <p class="rail-hint">
-              The check is host code. A model call it made is not in this log. The host keys its own
-              record of it by runId <span class="mono">{props.call.runId}</span>
-              <Show when={check.event.stepId} keyed>
-                {(stepId) => (
-                  <>
-                    {' '}
-                    and stepId <span class="mono">{stepId}</span>
-                  </>
+            <Fold title="check details">
+              <Show when={check.durationMs !== undefined}>
+                <Fact
+                  field="durationMs"
+                  hint="How long the check took, including any call the host made inside it."
+                >
+                  {formatExactMs(check.durationMs)}
+                </Fact>
+              </Show>
+              <Show when={check.headNodeId} keyed>
+                {(nodeId) => (
+                  <Fact field="headNodeId" hint="The last node of the path the check read.">
+                    <button
+                      type="button"
+                      class="link-button mono"
+                      onClick={() => props.onInspect({ kind: 'message', nodeId })}
+                    >
+                      {nodeId}
+                    </button>
+                  </Fact>
                 )}
               </Show>
-              .
-            </p>
-            <JsonView value={check.event.payload} label="payload" />
+              <Show when={check.toolCallIds.length > 0}>
+                <Fact field="toolCallIds" hint="The calls the model asked for beside the text.">
+                  <For each={check.toolCallIds}>
+                    {(toolCallId) => (
+                      <button
+                        type="button"
+                        class="link-button mono"
+                        onClick={() => props.onInspect({ kind: 'tool', toolCallId })}
+                      >
+                        {toolCallId}{' '}
+                      </button>
+                    )}
+                  </For>
+                </Fact>
+              </Show>
+              <p class="rail-hint">
+                The check is your code. If it called a model, Whorl did not see that call. Your own
+                record of it is under run <span class="mono">{props.call.runId}</span>
+                <Show when={check.event.stepId} keyed>
+                  {(stepId) => (
+                    <>
+                      {' '}
+                      and step <span class="mono">{stepId}</span>
+                    </>
+                  )}
+                </Show>
+                .
+              </p>
+              <JsonView value={check.event.payload} label="as recorded" />
+            </Fold>
           </div>
         )}
       </For>
@@ -373,12 +343,54 @@ function ResponseTab(props: {
         </div>
       </Show>
 
-      <Show when={props.call.providerUsage !== undefined}>
-        <div class="req-group">
-          <p class="mono req-group-title">the provider's own count</p>
-          <p class="rail-hint">The provider's usage object, as it sent it.</p>
-          <JsonView value={props.call.providerUsage} label="as the provider sent it" />
-        </div>
+      <Show when={props.call.response}>
+        <Fold title="response details">
+          <Show when={props.call.stopReason} keyed>
+            {(stop) => (
+              <Fact field="stopReason" hint={`The model stopped because ${stopPhrase(stop)}.`}>
+                {stop}
+              </Fact>
+            )}
+          </Show>
+          <Show when={props.call.deltaCount !== undefined}>
+            <Fact field="deltaCount" hint="How many pieces the answer arrived in.">
+              {formatInt(props.call.deltaCount ?? 0)}
+            </Fact>
+          </Show>
+          <Show when={props.call.retries.length > 0}>
+            <Fact label="retries" hint="Attempts that failed and were sent again first.">
+              {props.call.retries.length}
+            </Fact>
+          </Show>
+          <Show when={reply()} keyed>
+            {(node) => (
+              <>
+                <Fact field="nodeId" hint="The message the reply was saved as.">
+                  <button
+                    type="button"
+                    class="link-button mono"
+                    onClick={() => props.onInspect({ kind: 'message', nodeId: node.nodeId })}
+                  >
+                    {node.nodeId}
+                  </button>
+                </Fact>
+                <For each={node.parts}>{(part) => <PartFact part={part} label="reply" />}</For>
+                <Show when={node.reasoning} keyed>
+                  {(reasoning) => (
+                    <>
+                      <PartFact part={reasoning.content} label={`kept for ${reasoning.provider}`} />
+                      <Payload
+                        parts={[reasoning.content]}
+                        label={`kept for ${reasoning.provider}`}
+                        hint="its reasoning and ids, sent back with the next request"
+                      />
+                    </>
+                  )}
+                </Show>
+              </>
+            )}
+          </Show>
+        </Fold>
       </Show>
 
       <CliFoot
@@ -507,6 +519,11 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
         <Fact field="renderedBytes" hint="The size of the request body.">
           {formatExactBytes(props.call.renderedBytes ?? 0)}
         </Fact>
+      </Show>
+      <Show when={props.call.providerUsage !== undefined}>
+        <Fold title="token counts as the model provider sent them">
+          <JsonView value={props.call.providerUsage} label="usage" />
+        </Fold>
       </Show>
     </div>
   )

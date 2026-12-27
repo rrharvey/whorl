@@ -8,13 +8,14 @@
  *
  * The heading opens and shuts it. It starts shut, with one line of the text
  * beside the heading, so a long result does not push away the rows after it.
+ * `startOpen` is for the one text a reader opened the section to read.
  *
  * Everything here is model and tool output. It enters the DOM as text nodes
  * only, never through `innerHTML`.
  */
 
 import type { ContentSummary } from '../../../dist/advanced.js'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show, type JSX } from 'solid-js'
 import { formatExactBytes } from '../format.js'
 import { layOutJson } from '../json-layout.js'
 import { ContentParts } from './ContentParts.jsx'
@@ -35,9 +36,12 @@ function Part(props: {
   readonly part: ContentSummary
   readonly label: string
   readonly hint?: string | undefined
+  readonly startOpen: boolean
+  readonly action?: JSX.Element
 }) {
   const [exact, setExact] = createSignal(false)
-  const [open, setOpen] = createSignal(false)
+  // Only the first value counts. After that the reader opens and shuts it.
+  const [open, setOpen] = createSignal(props.startOpen)
   const text = () => inlineOf(props.part)
   const pieces = createMemo(() => {
     const found = text()
@@ -84,6 +88,7 @@ function Part(props: {
             </button>
           </span>
         </Show>
+        {props.action}
         <span class="payload-size mono">{formatExactBytes(props.part.bytes)}</span>
         <Show when={text()} keyed>
           {(words) => (
@@ -119,6 +124,10 @@ export function Payload(props: {
   readonly label: string
   /** A few words on who read or wrote the text. */
   readonly hint?: string
+  /** Starts open, for the one text a reader came to read. */
+  readonly startOpen?: boolean
+  /** A control beside the heading, such as a link to the thing the text belongs to. */
+  readonly action?: JSX.Element
 }) {
   // Parts are never joined, because the separator a join would add was never recorded.
   return (
@@ -132,6 +141,8 @@ export function Payload(props: {
               : `${props.label} · part ${at() + 1} of ${props.parts.length}`
           }
           hint={at() === 0 ? props.hint : undefined}
+          startOpen={props.startOpen === true}
+          action={props.action}
         />
       )}
     </For>

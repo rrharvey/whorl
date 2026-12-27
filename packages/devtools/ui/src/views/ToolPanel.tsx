@@ -22,10 +22,9 @@ import { describeEvent } from '../event-detail.js'
 import { formatExactMs, formatInt, formatRollup } from '../format.js'
 import { costGaps, type ToolCallNode } from '../run-report.js'
 import { Callout, CliFoot } from './pieces.jsx'
-import { Fact } from './RunSections.jsx'
+import { Fact, PartFact } from './RunSections.jsx'
 
 type Call = ChatToolCall<TimelineEvent>
-type Part = NonNullable<Call['arguments']> | NonNullable<Call['result']>['parts'][number]
 
 function fields(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return {}
@@ -156,20 +155,6 @@ function Group(props: { readonly title: string; readonly children: JSX.Element }
       <p class="mono req-group-title">{props.title}</p>
       {props.children}
     </div>
-  )
-}
-
-/** What the record says of a part besides its text: its type, tags and hash. */
-function PartFact(props: { readonly part: Part; readonly label: string }) {
-  return (
-    <Fact
-      label={props.label}
-      hint="The media type, the content tags and the hash the record gives this text. No tags means restricted: the strictest handling applies."
-    >
-      {props.part.mediaType} · tags{' '}
-      {props.part.tags.length === 0 ? 'none (restricted)' : props.part.tags.join(', ')} ·{' '}
-      {props.part.hash}
-    </Fact>
   )
 }
 

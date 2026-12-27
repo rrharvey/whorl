@@ -82,6 +82,20 @@ export function Fact(
   )
 }
 
+/** What the record says of a part besides its text: its type, tags and hash. */
+export function PartFact(props: { readonly part: ContentSummary; readonly label: string }) {
+  return (
+    <Fact
+      label={props.label}
+      hint="The media type, the content tags and the hash the record gives this text. No tags means restricted: the strictest handling applies."
+    >
+      {props.part.mediaType} · tags{' '}
+      {props.part.tags.length === 0 ? 'none (restricted)' : props.part.tags.join(', ')} ·{' '}
+      {props.part.hash}
+    </Fact>
+  )
+}
+
 /** Everything the workspace fetched about the run in the side panel. */
 export interface RunAnswers {
   /** Whether each request, built again, has its recorded hash. Undefined until checked, or when it could not be. */

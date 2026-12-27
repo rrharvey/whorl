@@ -1015,15 +1015,21 @@ describe("a model call's sections", () => {
     const { container } = open()
     openSection(container, 1, 'response')
 
-    const text = rowBody(container, 'call:r1:1/response').textContent
-    expect(text).toContain('why it stopped')
-    expect(text).toContain('pieces it arrived in')
-    // The reply, exactly as the message recorded it, with each part's facts.
-    expect(text).toContain('said by assistant')
-    expect(text).toContain('reply, as message n2')
-    // The provider's own usage object, as it sent it.
-    expect(text).toContain("the provider's own count")
-    expect(text).toContain('prompt_tokens')
+    const shown = rowBody(container, 'call:r1:1/response')
+    const text = shown.textContent
+    // The reply is open from the start, above everything folded away.
+    const reply = shown.querySelector('.payload-label')
+    expect(reply?.textContent).toContain('reply')
+    expect(reply?.getAttribute('aria-expanded')).toBe('true')
+    const folds = [...shown.querySelectorAll('details')]
+    expect(folds.map((each) => each.open)).not.toContain(true)
+    const details = folds.at(-1)?.textContent
+    expect(details).toContain('response details')
+    expect(details).toContain('why it stopped')
+    expect(details).toContain('pieces it arrived in')
+    expect(details).toContain('n2')
+    // The provider's token counts are under Usage and timing.
+    expect(text).not.toContain('prompt_tokens')
     expect(text).toContain('whorl runs trace r1 --step 1 --conversation c1')
   })
 
@@ -1042,6 +1048,11 @@ describe("a model call's sections", () => {
       'output2000.0016008 USD / 1M',
     ])
     const text = shown.textContent
+    // The provider's own usage object, as it sent it, stays shut at the end.
+    const raw = shown.querySelector('details')
+    expect(raw?.open).toBe(false)
+    expect(raw?.textContent).toContain('token counts as the model provider sent them')
+    expect(raw?.textContent).toContain('prompt_tokens')
     expect(text).toContain('0.002440 USD')
     expect(text).toContain('price list version')
     // The recorded name is in the hover, so a reader can still search for it.

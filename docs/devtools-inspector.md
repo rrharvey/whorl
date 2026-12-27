@@ -83,10 +83,12 @@ what the model didn't see.
 
 ### Response, Usage and timing, and Changes
 
-- **Response** shows why the model stopped, what it wrote, the tools it asked for, and any error. If
-  a check ran on the reply, its verdict is here too.
+- **Response** shows what the model wrote and the tools it asked for. An error, or a reply that was
+  cut short, comes first. If a check ran on the reply, its verdict follows. Ids and other small facts
+  are under "response details".
 - **Usage and timing** shows what the call cost, split by kind of token. Then it splits the time into
-  building the request, waiting for the first token, and writing. It lists every retry.
+  building the request, waiting for the first token, and writing. It lists every retry. The token
+  counts exactly as the model service sent them are at the end.
 - **Changes since the last request** compares the request with the one before it. Model services
   charge less for a start that hasn't changed, so look here when caching isn't helping. It shows the
   first place the two differ.
