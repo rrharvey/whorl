@@ -40,6 +40,11 @@ tools as it happens. [Watch your app in the dev tools](./devtools-beside-your-ap
 
 ## The browser screen
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./images/devtools-dark.png">
+  <img src="./images/devtools-light.png" alt="The Whorl dev tools: a chat on the left, and on the right each step of the run with its cost, its time and the full request the model was sent">
+</picture>
+
 Your conversations are on the left, the chat is in the middle, and the inspector is on the right.
 "Events" at the top shows the raw list of everything recorded.
 

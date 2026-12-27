@@ -22,20 +22,27 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/devtools-dark.png">
-  <img src="./docs/images/devtools-light.png" alt="The Whorl dev tools: a chat on the left, and on the right each step of the run with its cost, its time and the full request the model was sent">
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/app-beside-devtools-dark.png">
+  <img src="./docs/images/app-beside-devtools-light.png" alt="A shop's chat page beside the Whorl dev tools. The customer asks for a refund, and the dev tools show each model call and tool call behind the answer, with its cost and its time">
 </picture>
 
-## Understand what your agent did
+## Use your app, and watch your agent work
 
-The agent above refunded a broken mug. The dev tools show why it did that, how long it took
-and what it cost:
+Run the dev tools beside your app while you build it. Send a message in the app, and every model
+call and tool call behind the answer shows up next to it as it happens. Your app needs no extra
+code, because the dev tools read the database it already writes to.
+
+In the picture, a customer asks a shop for a refund. The dev tools show what the agent did about it:
 
 - **Why.** Open any model call to read the exact request it was sent. Here it includes the
   shop's refund rule and the order the agent looked up.
-- **How long.** The model took 2.7 seconds, and waiting for a person to approve the refund
-  took 3.8.
-- **How much.** The conversation cost $0.0012, split by model call.
+- **How long.** The answer took 3.2 seconds, and nearly all of it was the model.
+- **How much.** It cost $0.0012, split by model call.
+
+[Watch your app in the dev tools](./docs/devtools-beside-your-app.md) has a sample you can run
+with one command and no API key, and shows how to set up your own app.
+
+## How it works
 
 Whorl runs the agent loop for you. It sends the conversation to the model, runs the tools
 the model asks for, and repeats until the model answers. It writes each of those steps to
@@ -134,8 +141,8 @@ OpenRouter ([`docs/openai.md`](./docs/openai.md)).
   clone of this repository, then type `/log` or `/cost` to read back what a turn recorded.
 - [`examples/recorded-tool`](./examples/recorded-tool) runs a weather tool in
   `whorl-dev` with a scripted model, so it needs no API key.
-- [`examples/web-host`](./examples/web-host) serves an agent to a browser page, and lists
-  what a real deployment must change.
+- [`examples/web-host`](./examples/web-host) serves an agent to a browser page, with the dev tools
+  running beside it, and lists what a real deployment must change.
 
 ## Packages
 
