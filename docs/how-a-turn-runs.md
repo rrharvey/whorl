@@ -2,25 +2,27 @@
 
 <!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/conversation/writer.ts packages/devtools/ui/src/views/** -->
 
-You asked your agent for the time, and it answered. Between your message and that answer it
-called the model twice and ran a tool. This page shows you where to see each of those things,
-and what Whorl calls them.
+You asked your agent for the time, and it answered. Between your message and that answer it called
+the model twice and ran a tool. This page shows you where to see each of those things, and what
+Whorl calls them.
 
-The screen you chatted on has two halves. The chat is on the left. The **Inspector** on the
-right lists the same conversation as a series of rows you can open. It shows what the model
-was sent, what it answered, how many tokens each call used, and how long each part took.
-
-Whorl can show you this because it writes down each thing as it happens, in a list kept in
-your database. That list is called the [log](./glossary.md#log). The chat, the inspector and
-the token counts are all read from it, so they always agree with each other. Nothing in the
-log is edited later, so it stays a true history of what happened.
-
-You will meet three words here that the rest of the docs use all the time. A **turn** is one
-message from a user and everything the agent does to answer it. A **step** is one call to the
-model, plus any tools that call asked for. An **event** is one entry in the log, such as "the
-tool started".
+You will meet three words here that the rest of the docs use all the time. A **turn** is one message
+from a user and everything the agent does to answer it. A **step** is one call to the model, plus
+any tools that call asked for. An **event** is one entry in Whorl's record of what happened, such as
+"the tool started".
 
 This is page 2 of 5. It uses the agent from [Run your first agent](./start-here.md).
+
+## Where to look
+
+The screen you chatted on has two halves. The chat is on the left. The **Inspector** on the right
+lists the same conversation as a series of rows you can open. It shows what the model was sent, what
+it answered, how many tokens each call used, and how long each part took.
+
+Whorl can show you this because it writes down each thing as it happens, in a list kept in your
+database. That list is called the [log](./glossary.md#log). The chat, the inspector and the token
+counts are all read from it, so they always agree with each other. Nothing in the log is edited
+later, so it stays a true history of what happened.
 
 ## Open the turn
 

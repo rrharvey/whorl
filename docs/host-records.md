@@ -7,6 +7,14 @@ a summary. Whorl can't see inside your tool, so it doesn't know those calls happ
 cost. If your code records them, the dev tools show each one under the tool call that made it, and
 add its cost to the total.
 
+Whorl comes with a recorder for this. You wrap each outside call in `recorder.record`, and it notes
+how long the call took, whether it worked and what it cost.
+
+Two jobs stay with you, and this page covers both. When you erase a conversation, erase its rows
+too. And if you want a spending limit, your code has to enforce it.
+
+## What Whorl records, and what you must
+
 Whorl records what goes through it: messages, its own model calls, each tool call's arguments and
 result, who approved what, and every change to a slot. Anything else is for your code to record:
 
@@ -16,13 +24,8 @@ result, who approved what, and every change to a slot. Anything else is for your
 - model calls a [reply check](./checking-a-reply.md) makes
 - old versions of any text a slot only refers to
 
-Whorl comes with a recorder for the first kind. You wrap each outside call in `recorder.record`, and
-it notes how long the call took, whether it worked and what it cost. It keeps the rows in a table
-beside the log. If you already have a table like that, keep it, and tell the dev tools how to read
-it.
-
-Two jobs stay with you. When you erase a conversation, erase its rows too. And if you want a
-spending limit, your code has to enforce it. This page covers both.
+The recorder covers the first kind. It keeps the rows in a table beside the log. If you already have
+a table like that, keep it, and tell the dev tools how to read it.
 
 ## Recording a call
 

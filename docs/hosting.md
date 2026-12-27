@@ -5,24 +5,26 @@
 So far you have talked to your agent in `whorl-dev`, which is for you alone. To let other people use
 it, you run it on a server of your own. Whorl gives you both halves: `createHttpHost` makes the
 routes a browser calls, and a small browser library calls them.
+[`examples/web-host`](../examples/web-host) is a complete server with a page to chat on. Start from
+it if you can.
 
-It needs three things that only you can supply:
+**Until you set `canAccess`, every user of a tenant can open every conversation in it.** A tenant is
+one of your customers, or whatever group of people you keep apart from the rest. Read [Who can open
+a conversation](./access-control.md) before you go live.
+
+## What you bring
+
+Whorl needs three things that only you can supply:
 
 - **Who is calling.** A function that reads your login cookie or token and says who the user is.
 - **Where conversations are saved.** A [database driver](./storage.md).
 - **A [secret key](./secret-key.md),** from wherever you keep secrets.
 
 You also have two jobs that `whorl-dev` did for you: carrying on after a crash, and deciding who may
-open which conversation. **Until you set `canAccess`, every user of a tenant can open every
-conversation in it.** A tenant is one of your customers, or whatever group of people you keep apart
-from the rest. [Who can open a conversation](./access-control.md) covers that, and you should read
-it before you go live.
+open which conversation.
 
 The server itself keeps nothing that matters in memory. You can restart it at any time, and a
 browser that was connected picks up where it was.
-
-[`examples/web-host`](../examples/web-host) is a complete server with a page to chat on. Start from
-it if you can.
 
 ## A minimal server
 

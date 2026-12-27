@@ -2,25 +2,28 @@
 
 <!-- covers: packages/whorl/src/conversation/destroy.ts packages/whorl/src/log/gate.ts packages/whorl/src/eval/erasure.ts packages/devtools/src/deletion.ts -->
 
-When someone asks you to delete a conversation, two things have to happen. It has to disappear
-from the app right away, and later the data itself has to be erased from the database. Whorl does
-these as two steps, and only the first happens on its own when a user presses Delete in your app.
+When someone asks you to delete a conversation, two things have to happen. It has to disappear from
+the app right away, and later the data itself has to be erased from the database. Whorl does these
+as two steps, and only the first happens on its own when a user presses Delete in your app. Your
+server has to ask for the second.
 
-**Step 1 marks it.** The conversation is hidden, no message can be added to it, and the model
-never sees it again. The route `POST /conversations/:id/deletion` does this.
+After both, nothing the user wrote is left in Whorl's tables. The audit trail and the cost figures
+keep their rows, which hold ids, sizes and hashes and no messages. In the dev tools, Delete does
+both steps at once.
 
-**Step 2 erases it.** The messages, files and events are removed for good. Your server has to ask
-for this by calling `destroyMarkedConversation`, usually from a job that runs every so often.
+## The two steps
 
-The steps are apart because other parts of your app may still be reading. If you keep an audit
-trail or cost figures, each is filled in by a [projection](./glossary.md#projection), code that reads
-the conversation's events a moment after they are written. Erase too soon, and a slow reader would
-lose events it can never get back. So step 2 checks first, and erases only when every reader you
-listed has caught up.
+**Step 1 marks it.** The conversation is hidden, no message can be added to it, and the model never
+sees it again. The route `POST /conversations/:id/deletion` does this.
 
-After that, nothing the user wrote is left in Whorl's tables. The audit trail and the cost figures
-keep their rows, which hold ids, sizes and hashes and no messages. In the dev tools, Delete does both
-steps at once.
+**Step 2 erases it.** The messages, files and events are removed for good. Your server asks for this
+by calling `destroyMarkedConversation`, usually from a job that runs every so often.
+
+The steps are apart because other parts of your app may still be reading. If you keep an audit trail
+or cost figures, each is filled in by a [projection](./glossary.md#projection), code that reads the
+conversation's events a moment after they are written. Erase too soon, and a slow reader would lose
+events it can never get back. So step 2 checks first, and erases only when every reader you listed
+has caught up.
 
 ## Erasing marked conversations
 

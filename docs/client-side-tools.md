@@ -6,17 +6,19 @@ Some tools can only work where the user is. Asking a question, picking a file or
 location needs the browser and not your server. A client-side tool is one the model can call like
 any other, and the user's page does the work.
 
-You declare it with `clientTool()`, which takes a name, a description and an input schema, and no
-`run` function. When the model calls it, Whorl pauses the turn. Your page sees the waiting call,
-does what it needs to, and sends the result. The turn then carries on.
+You declare it without a `run` function. When the model calls it, Whorl pauses the turn. Your page
+sees the waiting call, does what it needs to, and sends the result. The turn then carries on.
+
+If your server can do the work, use a normal tool, which is faster. If you want a person to say yes
+before a server tool runs, use [approval](./approving-tool-calls.md).
+
+## While the call waits
 
 Nothing has to keep running while the user thinks. Your server can even restart, because the waiting
 call is saved. If nobody answers within an hour, the turn fails. Change that with
 `suspensionTimeoutMs` on the tool.
 
-If your server can do the work, use a normal tool, which is faster. If you want a person to say yes
-before a server tool runs, use [approval](./approving-tool-calls.md). A "please confirm" tool isn't
-a safe replacement, because the model can forget to call it.
+Don't build a "please confirm" tool in place of approval. The model can forget to call it.
 
 ## Declare it
 

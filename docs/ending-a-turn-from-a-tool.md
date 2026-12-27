@@ -7,8 +7,12 @@ already know what the answer should be. When a notes app's search finds nothing,
 any notes about that" is all there is to say. Another model call would cost money, take a few
 seconds, and might still say something wrong.
 
-A tool can end the turn itself. It returns `endTurn` with the text for the user, beside the usual
-`content`:
+So a tool can end the turn itself, with text you wrote. Use this only when the text needs no
+judgment. If the answer should depend on what else the user said, let the model write it.
+
+## Return the answer
+
+The tool returns `endTurn` with the text for the user, beside the usual `content`:
 
 <!-- docs-check setup
 import { tool } from '@rharvey/whorl'
@@ -32,8 +36,7 @@ const searchNotes = tool({
 ```
 
 The tool decides each time it runs, so the same tool can end the turn when it finds nothing and let
-the model answer when it finds something. Use this only when the text needs no judgment. If the
-answer should depend on what else the user said, let the model write it.
+the model answer when it finds something.
 
 ## What to expect
 

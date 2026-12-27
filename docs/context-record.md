@@ -8,20 +8,26 @@ the dev tools, by opening a step's [Request](./devtools-inspector.md#request). T
 anyone reading the record itself.
 
 The record doesn't hold the request. It holds everything needed to build the request again, and a
-hash of the exact bytes that were sent. To show you a past request, the dev tools build it again,
-hash the result, and compare. There are three outcomes:
+hash of the exact bytes that were sent. So Whorl can show you a past request and prove that it is
+the one the model received.
+
+## Checking a past request
+
+To show you a past request, the dev tools build it again, hash the result, and compare. There are
+three outcomes:
 
 - **It matches.** What you see is exactly what the model received.
 - **It doesn't match.** Something changed that shouldn't have, and the dev tools warn you.
 - **It can't be checked.** Something the request was built from is gone, such as a slot's source
   text or an older version of your policy.
 
-[`ContextAssembledPayload`](./reference/api/@rharvey/whorl/run.md#contextassembledpayload) lists
-every field. Two things about it are worth knowing before you read one. The system prompt is saved
-in full, and it can't be marked secret, so keep passwords and personal details out of your prompts.
-And the big fields are not repeated on every step, as explained below.
-
 `whorl runs verify <runId>` checks every step of a run from the terminal.
+
+## What the record holds
+
+[`ContextAssembledPayload`](./reference/api/@rharvey/whorl/run.md#contextassembledpayload) lists
+every field. The system prompt is saved in full, and it can't be marked secret, so keep passwords
+and personal details out of your prompts.
 
 ## Full text and pointers
 

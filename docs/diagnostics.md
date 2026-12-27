@@ -3,16 +3,14 @@
 <!-- covers: packages/whorl/src/diagnostics/** -->
 
 When something breaks in production, you want to hear about it, and you want enough detail to fix
-it. Diagnostics sends a record of each run to a place you choose, such as a file, your logger or a
-tracing service. It also reports trouble that no conversation would show, such as the database
-refusing a write.
+it. Diagnostics sends a record of each run to a place you choose, such as a file or your logger. It
+also reports trouble that no conversation would show, such as the database refusing a write.
 
-It is separate from the [log](./event-log.md), which already holds everything that happened. Use
-diagnostics to be told, and [the dev tools](./devtools.md) to look closely once you know which
+Use diagnostics to be told, and [the dev tools](./devtools.md) to look closely once you know which
 conversation to open. If you use a tracing service such as Grafana, Honeycomb or Datadog, start with
 [OpenTelemetry](./opentelemetry.md), which does more of the work for you.
 
-It is safe to turn on:
+## Is it safe to turn on?
 
 - **It never slows a user down.** Nothing waits for it, and an error in it is ignored.
 - **It sends no messages or prompts.** Each piece of content is described by its type, size and
@@ -20,7 +18,7 @@ It is safe to turn on:
 - **It never holds up a deletion,** because it keeps nothing.
 
 The price of that is that it can miss things. If your server is down, nothing is sent for what
-happened in the meantime.
+happened in the meantime. The [log](./event-log.md) still has all of it.
 
 ## Setting it up
 

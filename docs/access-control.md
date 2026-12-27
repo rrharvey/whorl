@@ -8,15 +8,19 @@ keep the people inside one customer apart until you tell it how.
 > **The default is open inside a tenant.** Without a `canAccess` option, any signed-in user who has
 > a conversation's id can read it, write to it and delete it, as long as they share its tenant.
 
-A [tenant](./glossary.md#tenant) is the wall between customers, and you choose what it is. Your
-`identity` function returns a `tenantId` for each request, and nothing ever crosses from one to
-another.
+A [tenant](./glossary.md#tenant) is the wall between customers, and you choose what it is. If every
+user has one of their own, you are done. If several people share one, such as everyone at a company,
+you pass a function that decides who may open what.
 
-If every user has a tenant of their own, you are done. If several share one, such as everyone at a
-company, pass `canAccess` to `createHttpHost`. Whorl then asks your function about each request, and
-refuses unless it returns `true`. `startedByCaller`, which comes with Whorl, lets only the person
-who started a conversation open it. For anything else, such as sharing with a team, you write the
-function.
+## How the check works
+
+Your `identity` function returns a `tenantId` for each request, and nothing ever crosses from one
+tenant to another.
+
+Inside a tenant, `canAccess` decides. You pass it to `createHttpHost`, Whorl calls it for each
+request, and it refuses unless your function returns `true`. `startedByCaller`, which comes with
+Whorl, lets only the person who started a conversation open it. For anything else, such as sharing
+with a team, you write the function.
 
 Don't rely on hiding things in the page. A user can call the server's routes without it, so the
 check has to be on the server.

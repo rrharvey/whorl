@@ -10,7 +10,11 @@ Whorl takes a recorded message and runs it again with your change. The model is 
 tools are not. Each tool call gets the result it got the first time, so nothing is sent, bought or
 deleted again, and the only thing that differs is your change.
 
-There are four steps, and you can stop after any of them:
+To test your own code without a model, see [Testing your agent](./testing.md).
+
+## Four steps
+
+You can stop after any of them:
 
 1. **Score** what already happened. A scorer is a small function that says one thing about a run,
    such as how many steps it took.
@@ -23,8 +27,6 @@ There are four steps, and you can stop after any of them:
 Models answer differently every time, so one replay proves little. Only an experiment with several
 tries gives you an answer you can trust, and it costs real money, so it won't start without a
 spending limit.
-
-To test your own code without a model, see [Testing your agent](./testing.md).
 
 ## Score runs
 

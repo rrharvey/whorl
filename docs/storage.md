@@ -2,12 +2,18 @@
 
 <!-- covers: packages/whorl/src/log/driver.ts packages/whorl/src/log/migration.ts packages/whorl/src/log/hub.ts packages/whorl/src/log/notifier.ts packages/whorl/src/sqlite/** packages/whorl/src/memory/** packages/whorl/src/http/conversation-pool.ts -->
 
-Every message, tool call and result your agent produces goes into a database, and you choose
-which one. On your own machine, `whorl-dev` uses SQLite, a database in a single file, and you
-have nothing to set up. For a server with real users, you will probably want Postgres.
+Every message, tool call and result your agent produces goes into a database, and you choose which
+one. On your own machine, `whorl-dev` uses SQLite, a database in a single file, and you have nothing
+to set up. For a server with real users, you will probably want [Postgres](./postgres.md).
 
-You choose by passing a driver, the piece that connects Whorl to one kind of database. The rest
-of your code stays the same, so you can start with a file and move later.
+**The database holds the only copy of your conversations.** The chat history, the costs and the
+audit trail can all be worked out again from it. Nothing can work it out again from them. So back it
+up, and never delete it to get past an error.
+
+## Choosing a driver
+
+You choose by passing a driver, the piece that connects Whorl to one kind of database. The rest of
+your code stays the same, so you can start with a file and move later.
 
 | Driver           | From                      | Use it for                                        |
 | ---------------- | ------------------------- | ------------------------------------------------- |
@@ -15,14 +21,8 @@ of your code stays the same, so you can start with a file and move later.
 | `PostgresDriver` | `@rharvey/whorl-postgres` | Several servers, or data you already keep there   |
 | `MemoryDriver`   | `@rharvey/whorl/memory`   | Fast tests. Everything is gone when the test ends |
 
-One rule matters whichever you choose: **the database holds the only copy of your
-conversations.** The chat history, the costs and the audit trail can all be worked out again from
-it. Nothing can work it out again from them. So back it up, and never delete it to get past an
-error. When a new version of Whorl changes the tables, it upgrades an old database in place the
-first time it opens it.
-
-This page covers the SQLite file, moving to more than one server, and what to know before you
-connect a database Whorl has no driver for. [Postgres](./postgres.md) has a page of its own.
+When a new version of Whorl changes the tables, it upgrades an old database in place the first time
+it opens it.
 
 ## The SQLite file
 

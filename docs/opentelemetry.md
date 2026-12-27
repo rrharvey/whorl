@@ -7,6 +7,14 @@ If your app already sends traces to a service such as Grafana, Honeycomb or Data
 see the model calls and tool calls inside it, with how long each took, the tokens it used, and
 whether it failed.
 
+**No messages leave by default.** Only names, ids, times, token counts and error codes go out. A
+tool's arguments and results go out only if you ask. A tracing service is often another company's,
+and deleting a conversation in Whorl doesn't delete it there.
+
+If you don't use a tracing service, [diagnostics](./diagnostics.md) writes to a file.
+
+## How it fits in
+
 OpenTelemetry is the common standard for this kind of data. It calls each timed piece of work a
 span. Whorl names its spans by OpenTelemetry's own rules for AI, so a service with a special view
 for agents can use it.
@@ -14,13 +22,8 @@ for agents can use it.
 Your agent doesn't change, and never waits for this. The package reads the [log](./event-log.md)
 after the fact and saves its place, so a restarted server sends what finished while it was down.
 
-**No messages leave by default.** A span holds names, ids, times, token counts and error codes. A
-tool's arguments and results go out only if you ask. A tracing service is often another company's,
-and deleting a conversation in Whorl doesn't delete it there.
-
 You set up the OpenTelemetry side with its own packages and hand it to Whorl. One setup can serve
-the rest of your app as well. If you don't use a tracing service, [diagnostics](./diagnostics.md)
-writes to a file.
+the rest of your app as well.
 
 ## Setting it up
 

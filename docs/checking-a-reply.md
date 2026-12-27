@@ -5,7 +5,15 @@
 Sometimes your code should read what the model wrote before the user does. A weather app might
 refuse any reply with a link in it, because a web page a tool fetched could have talked the model
 into adding one. A [guardrail](./glossary.md#guardrail) is a function you write that makes that
-check.
+check. It can let a reply through, change it, or ask the model to write it again.
+
+The cost is streaming. The user can't watch a checked reply appear word by word, because your code
+has to read all of it first.
+
+For a reply in a fixed shape, use a [reply schema](./structured-replies.md). To stop a tool from
+running, use [approval](./approving-tool-calls.md).
+
+## The four answers
 
 You list guardrails on the agent. For each reply, Whorl hands the finished text to your `check`
 function, which gives one of four answers:
@@ -15,15 +23,9 @@ function, which gives one of four answers:
 - **`edit`** sends the text with parts changed.
 - **`retry`** asks the model to write it again, with a note from you.
 
-The cost is streaming. The user can't watch a checked reply appear word by word, because your code
-has to read all of it first. If only some replies need a check, say which ones with `covers`.
-
-Whatever you decide is saved. When a check changes a reply, the log keeps what the model really
-wrote, and only you can see it. The conversation holds the text you chose, so the model never reads
-its own refused words on a later turn.
-
-If all you need is a reply in a fixed shape, use a [reply schema](./structured-replies.md). To stop
-a tool from running, use [approval](./approving-tool-calls.md).
+When a check changes a reply, the log keeps what the model really wrote, and only you can see it.
+The conversation holds the text you chose, so the model never reads its own refused words on a later
+turn.
 
 ## Writing one
 
