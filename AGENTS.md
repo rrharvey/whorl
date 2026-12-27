@@ -11,7 +11,7 @@ pnpm site:build     # write the homepage (site/) to site/dist — published to G
 pnpm docs:check     # links, names, ts examples, version text and history phrases in the docs
 pnpm docs:generate  # rebuild the generated tables in event-types.md and client-protocol.md
 pnpm docs:api       # rewrite docs/reference/api and each package's API.md from the TSDoc comments
-pnpm docs:affected  # list the docs pages whose code this branch changed — run before calling work done
+pnpm docs:affected  # list the docs pages whose code this branch changed — the docs-review skill starts here
 pnpm lint:types     # type-aware oxlint rules (slower, separate from `lint`)
 pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
@@ -122,6 +122,8 @@ never heard of the host that asked for it.
 A skill is a folder in `.agents/skills/` whose `SKILL.md` holds the steps for one job. Any
 agent that reads skills can run it, and any other can follow the file.
 
+- `docs-review` finds sentences in the docs that the code contradicts, and fixes them.
+- `change-review` checks a branch or pull request against the rules `pnpm check` cannot judge.
 - `reader-test` reads one docs page as a newcomer would and reports where they get stuck.
 
 To add one, use only the `name` and `description` fields at the top, and write the steps for
@@ -174,9 +176,10 @@ style.
   `pnpm docs:generate`. `pnpm check` fails when they are stale, and on an
   exported symbol with no TSDoc comment. `packages/whorl/README.md` is generated
   from the root `README.md` the same way: edit the root one only.
-- Before calling a change done, run `pnpm docs:affected`. It lists every page whose
-  covered code your branch changed. Read each one and fix what the change made
-  wrong. A new page names its code in a `covers` comment under its title.
+- Before opening a pull request that changes code, run the `docs-review` skill. It starts from
+  `pnpm docs:affected`, which lists the pages whose code the branch changed, then checks
+  what they say against the code. A new page names its code in a `covers` comment under its
+  title.
 - Each package's `API.md` lists its exports. `pnpm docs:api` writes it, and a
   changed line there is a change to the package's public surface.
 - A TSDoc comment says what the symbol does today. It never names a docs page,

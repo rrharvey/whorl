@@ -86,6 +86,7 @@ pnpm clean          # remove build output
   Whorl's own terms and made-up hosts such as a weather tool or a notes app.
 - **Update the docs in the same pull request.** `pnpm docs:affected` lists the pages
   whose code your branch changed. Read each one and fix what your change made wrong.
+  If you use a coding agent, its `docs-review` skill does this with you.
   [`docs/writing.md`](./docs/writing.md) is the voice guide, and `pnpm docs:check`
   enforces its mechanical rules.
 - **Keep the homepage in step.** The page in `site/` repeats the README's install commands
@@ -153,8 +154,9 @@ Copilot's coding agent and others read it on their own, and Claude Code reads it
 `{ "context": { "fileName": "AGENTS.md" } }`. For any other agent, tell it to read
 `AGENTS.md` first.
 
-`.agents/skills/` holds step-by-step instructions for common jobs, such as testing a docs page
-on a newcomer. Many agents find them there. With one that doesn't, ask it to follow the job's
+`.agents/skills/` holds step-by-step instructions for common jobs. Run `change-review` before
+you open a pull request: it checks your branch against the rules `pnpm check` cannot judge.
+Many agents find the skills there. With one that doesn't, ask it to follow the skill's
 `SKILL.md`. Claude Code finds them through links in `.claude/skills/`. On Windows, turn on
 symlinks in Git before you clone, or use the dev container, or the links arrive as plain text
 files.

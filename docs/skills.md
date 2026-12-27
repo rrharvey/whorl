@@ -8,8 +8,8 @@ there is a storm, and on every other day those pages cost money and distract it.
 
 You give each skill a name, a one-line description and a function that returns the full text. The
 model always sees the names and descriptions. When a task fits one, it calls a tool named
-`load_skill`, which Whorl adds for you, and gets the full text. The text then stays for the rest of
-the conversation.
+`load_skill`, which Whorl adds for you, and gets the full text. The text stays in view
+as the conversation grows, though an old skill may be dropped once several newer ones are loaded.
 
 A skill can also have:
 
