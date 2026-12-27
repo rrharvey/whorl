@@ -10,7 +10,7 @@ Whorl runs that loop for you. You say which model to use, what its instructions 
 it has. Whorl writes down every step, so when your agent does something odd, you can look up exactly
 what the model was told and what each call cost.
 
-This page gets an agent running on your machine in about five minutes. It is the first of five short
+This page gets an agent running on your machine. It is the first of five short
 pages that build on the same agent.
 
 ## The five pages

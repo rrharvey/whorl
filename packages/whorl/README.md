@@ -52,7 +52,7 @@ Here is the same kind of conversation held in the dev tools, with the chat in th
   <img src="https://raw.githubusercontent.com/rrharvey/whorl/main/docs/images/devtools-light.png" alt="The Whorl dev tools on their own: a list of conversations, a chat with the agent, and each step of the run with its cost, its time and the full request the model was sent">
 </picture>
 
-[Try it in five minutes](#try-it-in-five-minutes) sets up the dev tools chat.
+[Get started](#get-started) sets up the dev tools chat.
 [Watch your app in the dev tools](https://github.com/rrharvey/whorl/blob/main/docs/devtools-beside-your-app.md) covers the other way, with a
 sample you can run with one command and no API key.
 
@@ -78,7 +78,7 @@ Add the [audit trail](https://github.com/rrharvey/whorl/blob/main/docs/event-log
 call, decision and deletion in SQLite or Postgres, with the ID of who acted. It never holds
 message text, so it can outlive [a deleted conversation](https://github.com/rrharvey/whorl/blob/main/docs/deleting-a-conversation.md).
 
-## Try it in five minutes
+## Get started
 
 You need [Node.js](https://nodejs.org) 24 or later and an Anthropic API key in
 `ANTHROPIC_API_KEY`.
