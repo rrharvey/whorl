@@ -2982,6 +2982,31 @@ button:disabled {
   font-weight: 600;
 }
 
+/* The lines about a run as a whole, under its steps. They are set close
+   together, and their words wrap, so nothing in them needs opening to read. */
+.ol-row.run-line {
+  min-height: 0;
+  padding-block: 2px;
+}
+
+.ol-node:not(:has(> .run-line)) + .ol-node > .run-line {
+  margin-top: 8px;
+}
+
+.run-line > .ol-name {
+  align-items: baseline;
+  white-space: normal;
+}
+
+.run-line .ol-label {
+  width: 92px;
+  color: var(--text-dim);
+}
+
+.run-line .ol-says {
+  color: var(--text);
+}
+
 /* What happened there, in words. */
 .ol-says {
   flex: 0 1 auto;
@@ -2992,7 +3017,6 @@ button:disabled {
 }
 
 /* Rows about the row above, and not a step of the run. */
-.ol-about .ol-label,
 .ol-tool-details .ol-label {
   color: var(--text-dim);
   font-style: italic;

@@ -47,15 +47,12 @@ describe('the outline of a conversation', () => {
     expect(ids(outline.roots)).toStrictEqual(['conversation', 'run:r1', 'run:r3'])
   })
 
-  it("lists a run's steps and tool calls in time order, then one row about the run", () => {
+  it("lists a run's steps and tool calls in time order, then the lines about the whole run", () => {
     const run = outline.byId.get('run:r1')
     expect(ids(run?.children ?? [])).toStrictEqual([
       'call:r1:0',
       'tool:t%201',
       'call:r1:1',
-      'run:r1/about',
-    ])
-    expect(ids(outline.byId.get('run:r1/about')?.children ?? [])).toStrictEqual([
       'run:r1/facts',
       'run:r1/time',
       'run:r1/cost',
@@ -75,7 +72,7 @@ describe('the outline of a conversation', () => {
     ])
     const sub = outline.byId.get('run:r2')
     expect(sub?.depth).toBe(2)
-    expect(ids(sub?.children ?? []).slice(0, 2)).toStrictEqual(['call:r2:0', 'run:r2/about'])
+    expect(ids(sub?.children ?? []).slice(0, 2)).toStrictEqual(['call:r2:0', 'run:r2/facts'])
   })
 
   it('draws a run with no report from the steps and tool calls the chat saw', () => {
@@ -155,6 +152,7 @@ describe('a row named by an older link', () => {
     ['run:r1/check', 'run:r1'],
     ['run:r1/scores', 'run:r1'],
     ['run:r1/try', 'run:r1'],
+    ['run:r1/about', 'run:r1/facts'],
   ])('opens %s at %s', (old, now) => {
     expect(currentRowId(old)).toBe(now)
   })

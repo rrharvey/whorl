@@ -31,8 +31,8 @@ export const CALL_SECTIONS: readonly { readonly id: CallSection; readonly label:
 const RUN_SECTION_LABELS: Readonly<Record<RunSection, string>> = {
   facts: 'Who and when',
   waiting: 'Waiting for an answer',
-  time: 'Where the time went',
-  cost: 'Where the money went',
+  time: 'Time',
+  cost: 'Cost',
 }
 
 export type OutlineNode =
@@ -102,14 +102,6 @@ export type OutlineNode =
       readonly children: readonly OutlineNode[]
     }
   | {
-      /** The one row that holds everything about a run as a whole. */
-      readonly kind: 'about'
-      readonly id: string
-      readonly depth: number
-      readonly runId: string
-      readonly children: readonly OutlineNode[]
-    }
-  | {
       readonly kind: 'run-section'
       readonly id: string
       readonly depth: number
@@ -155,7 +147,7 @@ export function recordRowId(recordId: string): string {
 const MOVED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   call: { '/timing': '/usage' },
   tool: { '/input': '', '/output': '', '/timing': '/details' },
-  run: { '/deviations': '', '/check': '', '/scores': '', '/try': '' },
+  run: { '/deviations': '', '/check': '', '/scores': '', '/try': '', '/about': '/facts' },
 }
 
 /**
@@ -246,18 +238,16 @@ function runSection(
   }
 }
 
-/** The row that asks for an answer when the run waits for one, then the row about the whole run. */
+/**
+ * What is true of a run as a whole: a line each for who and when, the time and
+ * the cost. Before them is the row that asks for an answer, when the run waits
+ * for one.
+ */
 function runTail(runId: string, parent: string, depth: number, waiting: boolean): OutlineNode[] {
-  const about: OutlineNode = {
-    kind: 'about',
-    id: `${parent}/about`,
-    depth,
-    runId,
-    children: (['facts', 'time', 'cost'] as const).map((section) =>
-      runSection(runId, parent, depth + 1, section),
-    ),
-  }
-  return waiting ? [runSection(runId, parent, depth, 'waiting'), about] : [about]
+  const sections: readonly RunSection[] = ['facts', 'time', 'cost']
+  return (waiting ? ['waiting' as const, ...sections] : sections).map((section) =>
+    runSection(runId, parent, depth, section),
+  )
 }
 
 function callSections(runId: string, stepIndex: number, parent: string, depth: number) {

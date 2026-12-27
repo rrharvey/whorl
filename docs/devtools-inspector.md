@@ -11,7 +11,7 @@ anything. Open a row when you want the detail. Three questions bring most people
 
 - **What exactly did the model receive?** Open a model row, then **Request**.
 - **What did a tool get, and what did it return?** Open the tool's row.
-- **Where did the time and the money go?** Read across the columns, or open **about this run**.
+- **Where did the time and the money go?** Read across the columns, then the last lines of the run.
 
 ## How to read it
 
@@ -89,14 +89,13 @@ what the model didn't see.
   charge less for a start that hasn't changed, so look here when caching isn't helping. It shows the
   first place the two differ.
 
-## About this run
+## The run as a whole
 
-The last row of a run holds what is true of the run as a whole:
+An open run ends with three lines about all of it. Open one for the exact figures:
 
 - **Who and when**: how the run started and ended, who asked for it, and the error if it failed.
-- **Where the time went**: every millisecond, split by kind of work. The parts add up to the run's
-  full time.
-- **Where the money went**: the full cost and what makes it up.
+- **Time**: every millisecond, split by kind of work. The parts add up to the run's full time.
+- **Cost**: the full cost and what makes it up.
 
 A run that needs a person has one more row, **Waiting for an answer**, with a form or Approve and
 Decline buttons.

@@ -578,7 +578,9 @@ describe('the inspector', () => {
       'call:r1:0',
       'tool:t1',
       'call:r1:1',
-      'run:r1/about',
+      'run:r1/facts',
+      'run:r1/time',
+      'run:r1/cost',
     ])
     const [first, tool, second] = rows
     // Each row says what kind of thing it is.
@@ -637,6 +639,18 @@ describe('the inspector', () => {
     expect(row(container, 'run:r1').querySelector('.ol-warn')?.textContent).toBe('▲ 2')
   })
 
+  it('shows the lines about the whole run as soon as the run is open', () => {
+    const { container } = open()
+    fireEvent.click(row(container, 'run:r1'))
+    expect(row(container, 'run:r1/facts').textContent).toContain('started by')
+    expect(row(container, 'run:r1/time').textContent).toContain('model calls 570 ms')
+    expect(row(container, 'run:r1/cost').textContent).toContain('model calls $0.0024')
+    // No row above them has to be opened, and the exact figures are one click in.
+    expect(container.querySelector('[data-row="run:r1/about"]')).toBeNull()
+    openRows(container, 'run:r1/time')
+    expect(rowBody(container, 'run:r1/time').textContent).toContain('570')
+  })
+
   it('offers a replay on an open run only, without shutting it', () => {
     const { container } = open()
     openRows(container, 'run:r1')
@@ -647,7 +661,7 @@ describe('the inspector', () => {
 
   it('says what each shut row holds, so the reader can tell which to open', () => {
     const { container } = open()
-    openRows(container, 'run:r1', 'run:r1/about')
+    openRows(container, 'run:r1')
     expect(row(container, 'run:r1/time').textContent).toContain('model calls 570 ms')
     expect(row(container, 'run:r1/cost').textContent).toContain('1 model call with no price')
     openRows(container, 'call:r1:1')
@@ -662,14 +676,14 @@ describe('the inspector', () => {
 
   it('reports the money without asking the server for it', () => {
     const { container } = open()
-    openRows(container, 'run:r1', 'run:r1/about', 'run:r1/cost')
+    openRows(container, 'run:r1', 'run:r1/cost')
     expect(rowBody(container, 'run:r1/cost').textContent).toContain('at least 0.0024 USD')
     expect(asked('/cost')).toBe(0)
   })
 
   it('splits the time as the server measured it', () => {
     const { container } = open()
-    openRows(container, 'run:r1', 'run:r1/about', 'run:r1/time')
+    openRows(container, 'run:r1', 'run:r1/time')
     // The buckets add up to the run's 710 ms, and an empty one is left out.
     const lines = [...rowBody(container, 'run:r1/time').querySelectorAll('.ptable tr')].map(
       (each) => each.textContent,
@@ -723,7 +737,7 @@ describe('the inspector', () => {
     const { container } = open()
     openSection(container, 0, 'request')
     openSection(container, 1, 'request')
-    openRows(container, 'call:r1:1/usage', 'run:r1/about', 'run:r1/cost')
+    openRows(container, 'call:r1:1/usage', 'run:r1/cost')
     await settle()
     fireEvent.click(row(container, 'run:r1'))
     fireEvent.click(row(container, 'run:r1'))
@@ -902,7 +916,7 @@ describe("a model call's sections", () => {
     await settle()
     expect(asked('/request')).toBe(2)
     // The run's own rows ask for no request, because a run is not one call.
-    openRows(container, 'run:r1/about', 'run:r1/time')
+    openRows(container, 'run:r1/time')
     await settle()
     expect(asked('/request')).toBe(2)
   })

@@ -614,7 +614,7 @@ export function CostSection(props: {
   readonly cost: RunReport['cost']
   readonly hostRecordsState: HostRecordsState | undefined
   readonly priceSheet: { readonly version: string; readonly currency: string } | undefined
-  /** What the cost is of. A run's row already says "Where the money went", so it has no heading. */
+  /** What the cost is of. A run's row already says "Cost", so it has no heading. */
   readonly of?: 'run' | 'conversation'
 }) {
   const whole = () => props.of ?? 'run'

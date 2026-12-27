@@ -32,7 +32,7 @@ tools as it happens. [Watch your app in the dev tools](./devtools-beside-your-ap
 | What did the model see on this step? | A model call's Request in the inspector, or `whorl runs request`  |
 | Does the record match what was sent? | The same place, or `whorl runs verify`                            |
 | What did this message cost?          | The run's row in the inspector, or `whorl runs report`            |
-| Where did the time go?               | The bars in the inspector, or the run's "about this run"          |
+| Where did the time go?               | The bars in the inspector, and the Time line at the end of a run  |
 | How did it fit in the whole request? | Your tracing service, through [OpenTelemetry](./opentelemetry.md) |
 | Why did a run fail?                  | The run's row in the inspector                                    |
 | Is anything stuck?                   | `whorl health`                                                    |

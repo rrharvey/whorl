@@ -258,7 +258,7 @@ describe('the conversation screen', () => {
     expect(container.querySelector('.rail')?.textContent).toContain('as of this event')
 
     fireEvent.click(button(container, 'run 1'))
-    expect(container.querySelector('.rail')?.textContent).toContain('about this run')
+    expect(container.querySelector('.rail')?.textContent).toContain('started by')
   })
 
   it('marks a reply a guardrail changed, and opens the check from the mark', () => {

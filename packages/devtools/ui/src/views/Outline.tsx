@@ -327,7 +327,7 @@ export function Outline(props: {
     const current = (): OutlineNode => props.outline.byId.get(node.id) ?? node
     const isOpen = () => props.open.has(node.id)
     const expandable = node.children.length > 0 || hasBody(node)
-    const pinned = () => isOpen() && node.depth < PINNED_LEVELS
+    const pinned = () => isOpen() && node.depth < PINNED_LEVELS && !isRunLine(node)
     // A run's requests are checked against their recorded hashes once it has
     // been opened. What the check found stays on the row after it is shut.
     const wasOpen = createMemo((was: boolean) => was || isOpen(), false)
@@ -349,6 +349,7 @@ export function Outline(props: {
             flash: props.flash === node.id,
             pinned: pinned(),
             section: isSection(node),
+            'run-line': isRunLine(node),
             wide: figuresOf(current()) === undefined && node.kind !== 'conversation',
             bad: rowOf(current())?.bad === true,
           }}
@@ -456,6 +457,14 @@ export function Outline(props: {
 
 function isSection(node: OutlineNode): boolean {
   return node.kind === 'call-section' || node.kind === 'run-section'
+}
+
+/**
+ * Whether the row is one of the lines about a run as a whole. They sit close
+ * together and wrap, so a reader has all of them without opening one.
+ */
+function isRunLine(node: OutlineNode): boolean {
+  return node.kind === 'run-section' && node.section !== 'waiting'
 }
 
 /** Whether opening the row shows a body of its own above its children. */
@@ -697,13 +706,6 @@ function RowName(props: {
         <>
           <span class="ol-label">{node.label}</span>
           <span class="ol-says">{summaryOf(node, env, props.words)}</span>
-        </>
-      )
-    case 'about':
-      return (
-        <>
-          <span class="ol-label">about this run</span>
-          <span class="ol-says">who started it · where the time and money went</span>
         </>
       )
     case 'tool-details':
