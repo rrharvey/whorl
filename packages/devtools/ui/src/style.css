@@ -2972,11 +2972,10 @@ button:disabled {
   max-width: calc(100% - 175px);
 }
 
-/* Nothing follows this one but a warning, so it may take the whole cell. */
+/* What a model call did matters more than the model's name after it, so the
+   name shows only in the room that is left. */
 .ol-label.whole {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: none;
+  max-width: calc(100% - 82px);
 }
 
 .ol-label b {
@@ -3218,6 +3217,10 @@ button:disabled {
   .kind + .ol-label:not(.whole),
   .kind[data-kind] + .ol-label:not(.whole) {
     max-width: calc(100% - 90px);
+  }
+
+  .ol-label.whole {
+    max-width: calc(100% - 36px);
   }
 
   .ol-warn {

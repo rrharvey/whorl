@@ -630,8 +630,7 @@ function RowName(props: {
           <Kind kind="model">model</Kind>
           <Show when={says() !== ''} fallback={<span class="ol-label">{model()}</span>}>
             <span
-              class="ol-label"
-              classList={{ whole: row()?.sameModel === true }}
+              class="ol-label whole"
               title={`Step ${node.stepIndex} of the run, answered by ${model()}`}
             >
               {says()}
