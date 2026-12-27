@@ -29,7 +29,7 @@ later, so it stays a true history of what happened.
 Go back to the conversation you started, where you asked "What time is it in Lisbon?" In the
 inspector, open **run 1**. A run is the log's name for the work Whorl does on one turn.
 
-You will see two steps with your tool between them:
+You will see two **model** rows with your **tool** row between them. Each model row is a step:
 
 ```mermaid
 flowchart LR
@@ -50,7 +50,7 @@ Whorl keeps going around until the model answers without asking for a tool.
 
 ## Read what the model was sent
 
-Open **step 1**, then **Request**. This is everything the model read before it answered, in
+Open the second **model** row, then **Request**. This is everything the model read before it answered, in
 order: your instructions, your message, its own request for the tool, and the time the tool
 returned.
 
@@ -58,16 +58,15 @@ This is the first place to look when an agent says something strange. The answer
 here: a missing fact, a vague instruction, or a tool that returned something you did not
 expect.
 
-The other rows under a step tell you the rest:
+The other rows under it tell you the rest:
 
-| Row      | What it answers                                  |
-| -------- | ------------------------------------------------ |
-| Response | What did the model say, and why did it stop?     |
-| Usage    | How many tokens did it use? What did it cost?    |
-| Timing   | How long did it take?                            |
-| Diff     | What changed in the request since the last call? |
+| Row                            | What it answers                                    |
+| ------------------------------ | -------------------------------------------------- |
+| Response                       | What did the model say, and why did it stop?       |
+| Usage and timing               | How many tokens, at what cost, in how long?        |
+| Changes since the last request | What is different from the last thing it was sent? |
 
-Costs read `unpriced` until you give `whorl-dev` a price list, because Whorl ships no prices.
+Costs read `no price` until you give `whorl-dev` a price list, because Whorl ships no prices.
 [Showing what it costs](./configuring-an-agent.md#showing-what-it-costs) has an example.
 
 ## Look at the log

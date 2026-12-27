@@ -3,89 +3,109 @@
 <!-- covers: packages/devtools/ui/src/** packages/devtools/src/context.ts packages/devtools/src/timeline.ts packages/devtools/src/runs.ts packages/devtools/src/report.ts packages/devtools/ui/src/run-report.ts -->
 
 You sent your agent a message and the answer was wrong, slow or expensive. The inspector is where
-you find out why. It is the large column beside the chat in `whorl-dev`, and it shows everything the
-agent did as an outline you open one row at a time.
+you find out why. It is the large column beside the chat in `whorl-dev`, and it lists what the agent
+did in the order it happened.
 
-It is built to answer three questions:
+A closed row already says what happened there, so you can follow a whole answer without opening
+anything. Open a row when you want the detail. Three questions bring most people here:
 
-- **What exactly did the model receive?** Open a step's **Request**.
-- **What did it use, and what did that cost?** Open **Usage**, or a run's **cost** row.
-- **Where did the time go?** Look at the bars, or a run's **time** row.
+- **What exactly did the model receive?** Open a model row, then **Request**.
+- **What did a tool get, and what did it return?** Open the tool's row.
+- **Where did the time and the money go?** Read across the columns, or open **about this run**.
 
 ## How to read it
 
-Each message you send starts a [run](./glossary.md#run). Under a run are its
-[steps](./glossary.md#step), one for each call to the model, and the tools that call asked for. All
-rows start closed, and a closed row still shows its result, tokens, cost and time.
+Each message you send starts a [run](./glossary.md#run). Its row shows the message you sent. Under it
+are the things the run did, and each starts with a colored square and a word:
 
-Labels are the names Whorl uses in its own records, such as `stopReason`, so you can search the code
-or the log for one. Hover over a label for an explanation.
+- **model** is one call to the model. The row says what came back, such as "asked for weather".
+- **tool** is a tool of yours that ran, with the arguments it was given.
+- **outside call** is a call your tool's own code made and [recorded](./host-records.md), such as a
+  paid search. It sits under the tool that made it.
+- **check** is a [check on the reply](./checking-a-reply.md).
 
-Nothing is guessed. A number that wasn't recorded says `not reported`, and a call with no known
-price says `unpriced`. The one exception is a token count marked `est.`
+The **status** column is blank when all went well, so a word there is worth reading. An orange `▲`
+means the model was sent something you might not expect, such as a conversation with old messages
+left out. The row says what, and Request shows where.
+
+**in** and **out** are tokens. **took** is how long the row lasted, and the bar shows when.
+
+These figures are rounded. Hover over one, or open the row, for the exact number. A number that
+wasn't recorded shows a dash or `not reported`, and a call with no known price says `no price`. A
+plus sign after a cost means something is missing from it.
+
+Inside a row, labels are the names Whorl uses in its own records, such as `stopReason`, so you can
+search the code or the log for one. Hover over a label for an explanation.
 
 ## Finding your way around
 
 - **Click a row** to open or close it. Alt-click opens everything under it.
-- **From the chat**, click "inspect" on a tool call, or a run's line, to jump to its row.
+- **From the chat**, click a tool call or a run's line to jump to its row.
 - **Keys:** `j` and `k` move up and down, the left and right arrows close and open.
 - **Maximize** gives the inspector the whole window, which helps with a long request.
 - **The address bar** keeps track of the open row, so you can bookmark it.
+- **replay**, on an open run, sends the message again in a new conversation, with a changed system
+  prompt if you like. Your tools don't run. Whorl answers their calls from the log.
 
-## A step
+## A tool call
+
+The row opens to the **arguments** the model wrote and the **result** it read. JSON is laid out with
+line breaks to make it easier to read. Press **exact** to see it as it was recorded. The copy button
+always copies the exact text.
+
+**Call details**, under the outside calls, holds the rest: how long the tool itself took, who allowed
+the call, its ids and its events. When calls ran at the same time, it names the others.
+
+## A model call
 
 ### Request
 
 This is the request the model received, rebuilt from the log. Whorl kept a hash of the exact bytes,
 and the first line says whether the rebuild matches it. If it matches, you are reading exactly what
-was sent. If it doesn't, a warning says so. If it can't be rebuilt, usually because a
-[slot](./glossary.md#slot)'s source text has changed, you see the parts that were recorded.
+was sent. If it doesn't, a warning says so, on the closed row too. If it can't be rebuilt, usually
+because a [slot](./glossary.md#slot)'s source text has changed, you see the parts that were recorded.
 
 **Parts** shows the request piece by piece: the system prompt, the conversation, the slots, then the
 tools and settings. Marks point out what isn't obvious:
 
-- `added by assembly`: Whorl wrote this part, such as the list of skills.
+- `added by Whorl`: Whorl wrote this part, such as the list of skills.
 - `kept`: old, and still sent because a tool sets `keepNewestResults`.
 - `cache breakpoint`: the model service was asked to cache up to here.
-- `drifted`: the source of this slot value has changed since.
+- `▲ changed since it was added`: the source of this slot value is different now.
 - `summary of`: this text stands in for older messages.
+
+When Whorl left something out, an orange line marks the spot. For old
+messages, "show them" shows what the model didn't see.
 
 **Body** shows the raw request, with search and a copy button.
 
-### Response, Usage, Timing and Diff
+### Response, Usage and timing, and Changes
 
 - **Response** shows why the model stopped, what it wrote, the tools it asked for, and any error. If
-  a [check on the reply](./checking-a-reply.md) ran, its verdict is here too.
-- **Usage** lists each kind of token with its price.
-- **Timing** splits the call into building the request, waiting for the first token, and writing. It
-  lists every retry.
-- **Diff** compares the request with the one before it. Model services charge less for a start that
-  hasn't changed, so look here when caching isn't helping. It shows the first place the two differ.
+  a check ran on the reply, its verdict is here too.
+- **Usage and timing** lists each kind of token with its price. Then it splits the call into building
+  the request, waiting for the first token, and writing. It lists every retry.
+- **Changes since the last request** compares the request with the one before it. Model services
+  charge less for a start that hasn't changed, so look here when caching isn't helping. It shows the
+  first place the two differ.
 
-## A tool call
+## About this run
 
-- **Input** is what the model asked for.
-- **Output** is the result the model read, how long the tool took, any error, and any
-  [outside calls you recorded](./host-records.md).
-- **Timing** lists the call's events. Calls that ran at the same time show their place, such as
-  `2/3`.
+The last row of a run holds what is true of the run as a whole:
 
-## Rows about the whole run
+- **Who and when**: how the run started and ended, who asked for it, and the error if it failed.
+- **Where the time went**: every millisecond, split by kind of work. The parts add up to the run's
+  full time.
+- **Where the money went**: the full cost and what makes it up.
 
-- **start and end**: how the run started and ended, who asked for it, and the error if it failed.
-- **waiting on**: a form or Approve and Decline buttons, when the run needs a person.
-- **time**: where every millisecond went. The parts add up to the run's full time.
-- **cost**: the full cost and what makes it up.
-- **deviations**: what Whorl left out or changed in the requests, such as old messages that didn't
-  fit.
-- **context check**, **scores** and **try again**: check every request, see [eval](./evals.md)
-  scores, and run the message again with your current code.
+A run that needs a person has one more row, **Waiting for an answer**, with a form or Approve and
+Decline buttons.
 
 ### How cost adds up
 
 A run's cost counts its own model calls, the outside calls you recorded, and any run it started,
-such as a summary. Each is counted once. A total that is missing something says so. It shows "at
-least" or ends in a plus sign, and hovering says what is missing. Without a
+such as a summary. Each is counted once. A total that is missing something ends in a plus sign or
+says "at least", and hovering says what is missing. Without a
 [price list](./configuring-an-agent.md#showing-what-it-costs), you see tokens and no money.
 
 ### How time adds up
@@ -96,8 +116,8 @@ hour for an approval doesn't look slow.
 
 ## The whole conversation
 
-Click the cost at the top of the page. You get every run with its cost and time, and tables of where
-the money went by model, by tool and by outside service.
+The first row adds up every run. Open it for tables of where the money went by model, by tool and by
+kind of outside call.
 
 ## The same answers in the terminal
 
@@ -110,6 +130,10 @@ agent can run them to look into a problem on its own:
 - `whorl runs trace <runId> --step N` prints one step.
 
 Add `--config <path>` to include prices and your recorded outside calls.
+
+The reasons for this layout are in records
+[0049](./decisions/0049-the-inspector-is-one-outline.md) and
+[0079](./decisions/0079-a-closed-row-says-what-happened.md).
 
 ## Open issues
 

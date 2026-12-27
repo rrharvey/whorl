@@ -58,7 +58,7 @@ done. If one call fails, the others still count.
 
 ## In the dev tools
 
-The [inspector](./devtools-inspector.md) draws the bars side by side and marks each call with its
-place, such as `2/3`. In an [eval](./evals.md), calls always run one at a time.
+The [inspector](./devtools-inspector.md) draws the bars side by side. Open a call's **call details**
+to see which calls it ran with. In an [eval](./evals.md), calls always run one at a time.
 
 The reasons are in [record 0048](./decisions/0048-tools-run-at-once-only-when-they-opt-in.md).

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { modelNode, recordNode, report, rollup, toolNode, tokens } from './fixtures.test-support.js'
-import { conversationTokens, costGaps, findReport, findToolCall, recordCost, recordsOf } from './run-report.js'
+import {
+  conversationTokens,
+  costGaps,
+  findReport,
+  findToolCall,
+  recordCost,
+  recordsOf,
+} from './run-report.js'
 
 // A run whose tool call started a run beneath it, and that run made a tool
 // call of its own with a host record under it.
@@ -77,16 +84,18 @@ describe('recordCost', () => {
   })
 })
 
+/** A run whose only news is its tokens: its own, and those of its outside calls. */
+const spent = (id: string, input: number, outside: number) =>
+  report(id, 0, 1, [], {
+    tokens: {
+      modelCalls: tokens({ inputTokens: input, outputTokens: 5 }),
+      hostRecords: tokens({ inputTokens: outside }),
+    },
+  })
+
 describe('conversationTokens', () => {
   it("adds up what the runs' own rows show, outside calls included", () => {
-    const run = (id: string, input: number, outside: number) =>
-      report(id, 0, 1, [], {
-        tokens: {
-          modelCalls: tokens({ inputTokens: input, outputTokens: 5 }),
-          hostRecords: tokens({ inputTokens: outside }),
-        },
-      })
-    expect(conversationTokens([run('a', 20, 2), run('b', 10, 0)])).toStrictEqual({
+    expect(conversationTokens([spent('a', 20, 2), spent('b', 10, 0)])).toStrictEqual({
       inputTokens: 32,
       outputTokens: 10,
       cacheReadTokens: 0,

@@ -78,7 +78,7 @@ client.subscribe((state) => {
 Everyone who can read the conversation gets the tool's arguments. Set `showArguments: false` if they
 shouldn't. The user can also stop the turn with `cancelActiveRun`.
 
-In `whorl-dev`, a form to answer the call is in the inspector, under "waiting on".
+In `whorl-dev`, a form to answer the call is in the inspector, under "Waiting for an answer".
 
 ## Answer it from a script or a test
 

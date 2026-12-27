@@ -4,8 +4,8 @@
 
 A tool often calls services of its own, such as a paid forecast search or a small model that writes
 a summary. Whorl can't see inside your tool, so it doesn't know those calls happened or what they
-cost. If your code records them, the dev tools show each one under the tool call that made it, and
-add its cost to the total.
+cost. If your code records them, the dev tools show each one as an **outside call** under the tool
+that made it, and add its cost to the total.
 
 Whorl comes with a recorder for this. You wrap each outside call in `recorder.record`, and it notes
 how long the call took, whether it worked and what it cost.

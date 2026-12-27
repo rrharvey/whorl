@@ -99,7 +99,7 @@ const sendEmail = tool({
 Add `sendEmail` to `tools`, restart, and ask "Email sam@example.com to pack an umbrella." The
 model asks for the tool, and the turn pauses. Nothing has been sent yet.
 
-To answer, look at the inspector. Open the newest run, then **waiting on**. It shows the exact
+To answer, look at the inspector. Open the newest run, then **Waiting for an answer**. It shows the exact
 arguments the model chose, with **Approve** and **Decline**. Approve it, and the tool runs, the
 turn carries on, and the outbox file has your email. If you decline and give a reason, the model
 reads the reason.

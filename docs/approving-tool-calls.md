@@ -89,7 +89,7 @@ client.subscribe((state) => {
 
 The person can also stop the turn with `cancelActiveRun`. The tool then never runs.
 
-In `whorl-dev`, Approve and Decline are in the inspector, under "waiting on".
+In `whorl-dev`, Approve and Decline are in the inspector, under "Waiting for an answer".
 
 ## Choose what the person sees
 

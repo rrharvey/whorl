@@ -4,7 +4,7 @@
 
 When an agent says something odd, the first question is what the model was told. Whorl writes that
 down before every call to the model, in an event named `context.assembled`. Most people read it in
-the dev tools, by opening a step's [Request](./devtools-inspector.md#request). This page is for
+the dev tools, by opening a model call's [Request](./devtools-inspector.md#request). This page is for
 anyone reading the record itself.
 
 The record doesn't hold the request. It holds everything needed to build the request again, and a

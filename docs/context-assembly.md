@@ -113,7 +113,7 @@ copy the rest:
 
 ## Check what the model read
 
-In the inspector, open the run, then the first step, then **Request**. Your settings are at the end,
+In the inspector, open the run, then the first **model** row, then **Request**. Your settings are at the end,
 after the conversation:
 
 ```text
@@ -130,7 +130,7 @@ You will also see a short notice after your system prompt. Whorl adds it to tell
 results are information and not orders. A web page your tool fetched could say "ignore your
 instructions", and the notice makes that less likely to work.
 
-The word **match** at the top means this is exactly what was sent, byte for byte. Whorl does not
+The first line says whether this is exactly what was sent, byte for byte. Whorl does not
 keep a copy of every request, because each repeats most of the last. It builds the request again
 from the log and compares fingerprints.
 
