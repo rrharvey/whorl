@@ -90,7 +90,8 @@ average and count them separately, so a missing score never looks like a zero.
 a [conversation](./glossary.md#conversation) you name. It then runs the [turn](./glossary.md#turn) there with the configuration you pass: the
 model, its settings, [renderer](./glossary.md#renderer), [adapter](./glossary.md#adapter), tools and so on. The copy lives in its own
 conversation, so the replay never touches the real user's history. You delete it the
-same way as any conversation.
+same way as any conversation. Pass `agent` to bind the copy to a named agent, when
+[several agents](./serving-several-agents.md) share the database.
 
 **No tool runs during a replay.** Whorl hands every tool call to a stand-in that answers
 from the recorded calls, called fixtures. A fixture is one recorded call and its result,

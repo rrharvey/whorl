@@ -54,7 +54,16 @@ import {
 } from '@rharvey/whorl/run'
 import type { ToolResult } from '@rharvey/whorl/tools'
 import type { ApplyResult, BranchReason, CommandContext } from '@rharvey/whorl/conversation'
-import { agentRunConfig, type HostOptions } from './host.js'
+import {
+  agentOf,
+  bindingName,
+  otherAgent,
+  recordedAgent,
+  servedAgents,
+  type OtherAgent,
+  type ServedAgents,
+} from './agents.js'
+import { agentRunConfig, type AgentsHostOptions, type HostOptions } from './host.js'
 import { checkingAnswers } from './unstable.js'
 
 /**
@@ -223,6 +232,12 @@ export interface SendMessageInput {
    * node the new branch grows from.
    */
   readonly fork?: { readonly fromNodeId: NodeId; readonly reason: BranchReason }
+  /**
+   * The agent to answer, for the first message of a conversation. Left out,
+   * the default agent does. Every later message goes to the conversation's own
+   * agent, and one that names another is refused.
+   */
+  readonly agent?: string
 }
 
 /**
@@ -239,6 +254,13 @@ export type SendMessageOutcome =
    * cannot be used again, so a new conversation needs a new one.
    */
   | { readonly ok: false; readonly reason: 'destroyed'; readonly error: string }
+  /** The conversation belongs to another agent, or to one that is not served. Nothing was written. */
+  | {
+      readonly ok: false
+      readonly reason: 'other-agent'
+      readonly agent: string | undefined
+      readonly error: string
+    }
 
 /**
  * Appends the message — or, with `fork`, cuts a branch at an older node and
@@ -247,12 +269,16 @@ export type SendMessageOutcome =
  * up in the conversation's recorded events, which is where the UI reads it
  * from. A message to an archived conversation unarchives it.
  *
+ * The first message binds the conversation to the agent that answers it, in
+ * the same write. A message naming an agent that is not served throws a
+ * `TypeError`.
+ *
  * @advanced
  */
 export async function sendMessage(
   driver: StorageDriver,
   writers: ConversationWriters,
-  host: HostOptions,
+  host: HostOptions | AgentsHostOptions,
   scope: ConversationScope,
   context: CommandContext,
   input: SendMessageInput,
@@ -266,19 +292,30 @@ export async function sendMessage(
       ...(input.files ?? []),
     ],
   }
-  let opened: { conversation: ConversationWriter; asked: ApplyResult }
+  const served = servedAgents(host)
+  let opened: {
+    conversation: ConversationWriter
+    agent: HostOptions
+    asked: ApplyResult
+  }
   try {
-    opened = await writers.using(scope, context.principal, async (writer) => ({
-      conversation: writer,
-      asked:
+    const outcome = await writers.using(scope, context.principal, async (writer) => {
+      // Chosen before anything is written, so a refused message leaves no trace.
+      const agent = await chooseAgent(driver, served, writer, input.agent)
+      if ('ok' in agent) return agent
+      const name = bindingName(agent)
+      const asked =
         input.fork === undefined
-          ? await writer.appendMessage(draft)
+          ? await writer.appendMessage({ ...draft, ...(name === undefined ? {} : { agent: name }) })
           : await writer.createBranch({
               ...draft,
               fromNodeId: input.fork.fromNodeId,
               reason: input.fork.reason,
-            }),
-    }))
+            })
+      return { conversation: writer, agent, asked }
+    })
+    if ('ok' in outcome) return outcome
+    opened = outcome
   } catch (error) {
     // The driver keeps a tombstone where a destroyed conversation was, and
     // refuses to open it again. Said plainly, because the screen shows it.
@@ -289,8 +326,10 @@ export async function sendMessage(
       error: `conversation ${scope.conversationId} was deleted and erased, so its id cannot be used again. Start a new conversation under another id.`,
     }
   }
-  const { conversation, asked } = opened
+  const { conversation, agent, asked } = opened
   if (!asked.ok) {
+    // Two first messages at once: the other one bound the conversation.
+    if (asked.reason === 'other-agent') return otherAgent(served, asked.agent)
     return asked.reason === 'stale-head'
       ? { ok: false, reason: 'stale-head', actualHead: asked.actualHead }
       : { ok: false, reason: 'deleted' }
@@ -309,7 +348,7 @@ export async function sendMessage(
     // message caused. `causedBy` is the message itself, which is what ties
     // the run to the row above it in the stream.
     context: { ...context, initiator: 'system', causedBy: asked.eventId },
-    ...checkingAnswers(agentRunConfig(host)),
+    ...checkingAnswers(agentRunConfig(agent)),
     // The run's own events are most of what a live screen is waiting for, so
     // it gets the same notifier the conversation writer has.
     ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
@@ -325,6 +364,33 @@ export async function sendMessage(
   })
 
   return { ok: true, runId: startedRunId, head: asked.head, seq: asked.seq }
+}
+
+/**
+ * The agent that answers a message, or the refusal.
+ *
+ * A bound conversation has its own agent. One with messages and no binding
+ * belongs to the agent its latest run names, or to the default. Only a
+ * conversation nothing was said in yet takes the agent the message names.
+ */
+async function chooseAgent(
+  driver: StorageDriver,
+  served: ServedAgents,
+  conversation: ConversationWriter,
+  requested: string | undefined,
+): Promise<HostOptions | OtherAgent> {
+  if (requested !== undefined && !served.byName.has(requested)) {
+    throw new TypeError(`no agent "${requested}" in the config`)
+  }
+  const fresh = conversation.agent === undefined && conversation.tree.nodes.size === 0
+  const name = fresh
+    ? (requested ?? served.defaultAgent)
+    : agentOf(served, await recordedAgent(driver, conversation.scope))
+  const agent = served.byName.get(name)
+  if (agent === undefined || (requested !== undefined && requested !== name)) {
+    return otherAgent(served, name)
+  }
+  return agent
 }
 
 /**

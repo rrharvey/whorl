@@ -1,5 +1,6 @@
 import type { TenantListing } from '../../dist/index.js'
 import { createSignal } from 'solid-js'
+import type { Capabilities } from './api.js'
 
 /**
  * What the screen needs to know about a tenant. The server's listing fits,
@@ -64,4 +65,82 @@ export function mostRecentlyActive(tenants: readonly TenantSummary[]): TenantSum
 /** What the picker shows for a tenant: the host's label, or the id alone. */
 export function tenantTitle(tenant: TenantSummary): string {
   return tenant.label === undefined ? tenant.tenantId : `${tenant.label} · ${tenant.tenantId}`
+}
+
+/** What the server says it runs. `undefined` until the app has asked. */
+const [server, setServer] = createSignal<Capabilities | undefined>(undefined)
+export { setServer }
+
+/** The names of the agents the server runs, in the config's order. */
+function agentNames(): readonly string[] {
+  return (server()?.agents ?? []).flatMap((agent) => agent.name ?? [])
+}
+
+/**
+ * The agents to choose between. Empty with one agent, where there is no choice
+ * to make, so the screen shows nothing about agents.
+ */
+export function agentChoices(): readonly string[] {
+  const names = agentNames()
+  return names.length > 1 ? names : []
+}
+
+/** The key the last picked agent is kept under, so it holds across reloads. */
+const PICKED_AGENT_KEY = 'whorl.devtools.agent'
+
+function storedAgent(): string | undefined {
+  try {
+    return globalThis.localStorage.getItem(PICKED_AGENT_KEY) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+const [picked, setPicked] = createSignal<string | undefined>(storedAgent())
+
+/** Remembers the agent new conversations go to. */
+export function pickAgent(name: string): void {
+  setPicked(name)
+  try {
+    globalThis.localStorage.setItem(PICKED_AGENT_KEY, name)
+  } catch {
+    // A browser that refuses storage remembers the pick for this visit only.
+  }
+}
+
+/**
+ * The agent a new conversation goes to: the last one picked, or the server's
+ * default when that agent has left the config. `undefined` with one agent.
+ */
+export function pickedAgent(): string | undefined {
+  const choices = agentChoices()
+  if (choices.length === 0) return undefined
+  const name = picked()
+  return name !== undefined && choices.includes(name)
+    ? name
+    : (server()?.defaultAgent ?? choices[0])
+}
+
+/** Which agent a conversation has, as its screen shows it. */
+export interface ConversationAgent {
+  /** The name to show. Absent when there is only one agent and it is this one. */
+  readonly shown?: string
+  /** The name to send with the first message, which ties the conversation to it. */
+  readonly first?: string
+  /** The conversation's agent is not in the config, so nobody can answer here. */
+  readonly missing: boolean
+}
+
+export function conversationAgent(tree: {
+  readonly agent?: string
+  readonly nodes: readonly unknown[]
+}): ConversationAgent {
+  if (tree.agent === undefined && tree.nodes.length === 0) {
+    const name = pickedAgent()
+    return { missing: false, ...(name === undefined ? {} : { shown: name, first: name }) }
+  }
+  const name = tree.agent
+  if (name === undefined) return { missing: false }
+  const missing = server()?.write === true && !agentNames().includes(name)
+  return { missing, ...(missing || agentChoices().length > 0 ? { shown: name } : {}) }
 }

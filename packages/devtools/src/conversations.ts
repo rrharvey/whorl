@@ -18,6 +18,7 @@ import { applyEvent, EMPTY_TREE, foldStream } from '@rharvey/whorl/conversation/
 import { principalId, type ConversationId, type TenantId } from '@rharvey/whorl/events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import { readStream } from '@rharvey/whorl/run'
+import { latestRunAgent, type RecordedAgent } from './agents.js'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
 /**
@@ -49,7 +50,18 @@ export interface ConversationListing {
    * the path carries text.
    */
   readonly preview?: string
+  /**
+   * The agent the conversation belongs to: the one it is bound to, or for a
+   * conversation with no binding the one its latest run names. Absent when
+   * neither names one.
+   */
+  readonly agent?: string
 }
+
+/** Says which agent a conversation with messages belongs to, given what the log records. */
+export type AgentResolver = (recorded: RecordedAgent) => string | undefined
+
+const asRecorded: AgentResolver = (recorded) => recorded.bound ?? recorded.lastRun
 
 /**
  * How many characters of a message a listing's `preview` keeps.
@@ -150,6 +162,14 @@ export interface SearchConversationsOptions {
    * so it never matches.
    */
   readonly since?: number
+  /** Only conversations that belong to this agent. */
+  readonly agent?: string
+  /**
+   * Decides which agent each conversation belongs to. A server that runs
+   * agents passes its own rule, because it answers some conversations with its
+   * default agent. Left out, a row names the agent the log records.
+   */
+  readonly agentOf?: AgentResolver
   /** At most this many rows, newest first. Defaults to {@link DEFAULT_SEARCH_LIMIT}. */
   readonly limit?: number
 }
@@ -164,6 +184,12 @@ export interface ConversationSearchResult {
   readonly conversations: readonly ConversationListing[]
   /** How many conversations matched the filters, counting those past `limit`. */
   readonly matched: number
+  /**
+   * Every agent any conversation of the tenant belongs to, in name order. The
+   * filters do not narrow it, so a list filtered to one agent still offers the
+   * others.
+   */
+  readonly agents: readonly string[]
 }
 
 /** How many ids one driver page asks for while walking the whole tenant. */
@@ -200,6 +226,7 @@ export async function searchConversations(
     options.principal === undefined ? {} : { principal: principalId(options.principal) }
 
   const matches: ConversationListing[] = []
+  const agents = new Set<string>()
   let after: ConversationId | undefined
   for (;;) {
     // Each page names where the last one ended, so the pages run in order.
@@ -213,7 +240,13 @@ export async function searchConversations(
     })
     for (const conversationId of page) {
       // oxlint-disable-next-line eslint/no-await-in-loop
-      const { listing, text } = await readConversation(driver, { tenantId, conversationId })
+      const { listing, text } = await readConversation(
+        driver,
+        { tenantId, conversationId },
+        options.agentOf,
+      )
+      if (listing.agent !== undefined) agents.add(listing.agent)
+      if (options.agent !== undefined && listing.agent !== options.agent) continue
       if (options.since !== undefined && (listing.lastActivity ?? -Infinity) < options.since) {
         continue
       }
@@ -231,7 +264,11 @@ export async function searchConversations(
       (b.lastActivity ?? -Infinity) - (a.lastActivity ?? -Infinity) ||
       (a.conversationId < b.conversationId ? -1 : a.conversationId > b.conversationId ? 1 : 0),
   )
-  return { conversations: matches.slice(0, limit), matched: matches.length }
+  return {
+    conversations: matches.slice(0, limit),
+    matched: matches.length,
+    agents: [...agents].toSorted(),
+  }
 }
 
 function keepMarked(filter: ArchivedFilter | DeletedFilter, marked: boolean): boolean {
@@ -262,6 +299,7 @@ async function listingOf(
 async function readConversation(
   driver: StorageDriver,
   scope: ConversationScope,
+  resolve: AgentResolver = asRecorded,
 ): Promise<{ readonly listing: ConversationListing; readonly text: string }> {
   const [streams, events] = await Promise.all([
     driver.listStreams(scope),
@@ -272,6 +310,7 @@ async function readConversation(
   const tree = events.reduce(applyEvent, EMPTY_TREE)
   const lastActivity = events.at(-1)?.ts
   const preview = previewOf(tree)
+  const agent = await treeAgent(driver, scope, tree, resolve)
   const listing: ConversationListing = {
     conversationId: scope.conversationId,
     streamCount: streams.length,
@@ -281,8 +320,22 @@ async function readConversation(
     archived: tree.archived,
     ...(lastActivity === undefined ? {} : { lastActivity }),
     ...(preview === undefined ? {} : { preview }),
+    ...(agent === undefined ? {} : { agent }),
   }
   return { listing, text: [scope.conversationId, ...messageTexts(tree)].join('\n') }
+}
+
+/** The agent a folded conversation belongs to. One where nothing was said belongs to none yet. */
+async function treeAgent(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  tree: ConversationTree,
+  resolve: AgentResolver,
+): Promise<string | undefined> {
+  if (tree.agent !== undefined) return resolve({ bound: tree.agent })
+  if (tree.nodes.size === 0) return undefined
+  const lastRun = await latestRunAgent(driver, scope)
+  return resolve(lastRun === undefined ? {} : { lastRun })
 }
 
 /** The text parts of every user and assistant message on the live path. */
@@ -368,6 +421,11 @@ export interface ConversationNodeView {
  */
 export interface ConversationTreeView {
   readonly head?: string
+  /**
+   * The agent the conversation belongs to, by the same rule as a listing.
+   * Absent before the first message, and when nothing names one.
+   */
+  readonly agent?: string
   readonly deleted: boolean
   readonly archived: boolean
   readonly branches: readonly { readonly fromNodeId: string; readonly reason: string }[]
@@ -385,6 +443,7 @@ export interface ConversationTreeView {
 export async function conversationTree(
   driver: StorageDriver,
   scope: ConversationScope,
+  resolve: AgentResolver = asRecorded,
 ): Promise<ConversationTreeView> {
   const [tree, events] = await Promise.all([
     foldStream(driver, { scope: 'conversation', ...scope }),
@@ -397,7 +456,8 @@ export async function conversationTree(
       appendedAt.set((event.payload as MessageNode).nodeId, event.ts)
     }
   }
-  return toView(tree, appendedAt)
+  const agent = await treeAgent(driver, scope, tree, resolve)
+  return { ...toView(tree, appendedAt), ...(agent === undefined ? {} : { agent }) }
 }
 
 function toView(

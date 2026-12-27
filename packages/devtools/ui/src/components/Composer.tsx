@@ -19,6 +19,7 @@ import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 's
 import type { MessageFile, Scope, UploadedFile } from '../api.js'
 import { DevtoolsApiError, isNotConfigured, sendMessage, uploadFile } from '../api.js'
 import { formatBytes } from '../format.js'
+import type { ConversationAgent } from '../state.js'
 
 /**
  * Who the dev tools are, when they write. Not a person: this server is a
@@ -39,6 +40,8 @@ function saying(error: unknown): string {
     return 'This server was started without a model, so it can only read. Give `whorl-dev` a host to say anything.'
   }
   if (error instanceof DevtoolsApiError && error.status === 409) {
+    // A conversation that belongs to another agent comes back with its own explanation.
+    if (error.message !== 'unknown error' && error.message !== 'stale-head') return error.message
     return 'The conversation moved on while you were typing. It is up to date now — send again.'
   }
   if (error instanceof DevtoolsApiError && error.status === 410) {
@@ -59,6 +62,8 @@ export function Composer(props: {
    */
   readonly replyTo: { readonly nodeId: string; readonly preview: string } | undefined
   readonly onClearReply: () => void
+  /** Which agent answers here. Left out, the screen says nothing about agents. */
+  readonly agent?: ConversationAgent
 }) {
   const [text, setText] = createSignal('')
   const [sending, setSending] = createSignal(false)
@@ -95,11 +100,20 @@ export function Composer(props: {
     onCleanup(() => watcher.disconnect())
   })
 
+  const closed = (): boolean => props.deleted || props.agent?.missing === true
+
+  const placeholder = (): string => {
+    if (props.deleted) return 'This conversation is deleted.'
+    const agent = props.agent?.shown
+    if (props.agent?.missing === true) {
+      return `This conversation belongs to the agent ${agent}, which is not in the config. You can read it, but nobody can answer.`
+    }
+    if (props.replyTo !== undefined) return 'Reply from here…'
+    return agent === undefined ? 'Say something…' : `Say something to ${agent}…`
+  }
+
   const ready = (): boolean =>
-    !sending() &&
-    !props.deleted &&
-    uploading() === 0 &&
-    (text().trim().length > 0 || files().length > 0)
+    !sending() && !closed() && uploading() === 0 && (text().trim().length > 0 || files().length > 0)
 
   // Uploads them all at once, then adds the stored ones in the order picked,
   // so the message lists them that way.
@@ -128,6 +142,7 @@ export function Composer(props: {
         principal: DEVTOOLS_PRINCIPAL,
         text: words,
         expectedHeadNodeId: props.head ?? null,
+        ...(props.agent?.first === undefined ? {} : { agent: props.agent.first }),
         ...(attached.length === 0
           ? {}
           : {
@@ -191,7 +206,7 @@ export function Composer(props: {
         <input
           type="file"
           multiple
-          disabled={props.deleted || sending()}
+          disabled={closed() || sending()}
           onChange={(change) => {
             const picked = [...(change.currentTarget.files ?? [])]
             // Cleared so picking the same file again still fires a change.
@@ -205,14 +220,8 @@ export function Composer(props: {
         ref={(el) => (box = el)}
         class="composer-text"
         rows="2"
-        placeholder={
-          props.deleted
-            ? 'This conversation is deleted.'
-            : props.replyTo === undefined
-              ? 'Say something…'
-              : 'Reply from here…'
-        }
-        disabled={props.deleted}
+        placeholder={placeholder()}
+        disabled={closed()}
         value={text()}
         onInput={(input) => setText(input.currentTarget.value)}
         onKeyDown={(keyboard) => {

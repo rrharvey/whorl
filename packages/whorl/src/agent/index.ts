@@ -13,6 +13,8 @@
  *   `resumeTurn`, `replayCase` and `createHttpHost`, from a definition plus a
  *   provider. The host adds its own driver, writer and identity resolver.
  *
+ * `agentsServeConfig` builds the `whorl-dev` config for several agents at once.
+ *
  * `createAgent` does both steps at once for a host that only uses
  * `whorl-dev`:
  *
@@ -246,6 +248,68 @@ export function agentServeConfig(
     ...(options.readers === undefined ? {} : { readers: options.readers }),
     ...(options.renderers === undefined ? {} : { renderers: options.renderers }),
   }
+}
+
+/**
+ * One agent of several in `whorl-dev`: what `agentRunOptions` returns, and the
+ * value its tools, hooks and guardrails read as `host`.
+ *
+ * @stable
+ */
+export interface ServedAgentOptions extends AgentRunConfig {
+  /** The value every tool, hook and guardrail of this agent reads as `host` on each turn. */
+  readonly hostContext?: unknown
+}
+
+/**
+ * Everything `agentsServeConfig` takes: the agents, and what they share.
+ *
+ * @stable
+ */
+export interface AgentsServeOptions extends Omit<AgentServeOptions, 'provider' | 'hostContext'> {
+  /**
+   * The agents by name, each as `agentRunOptions` returns it. The same map
+   * works as `agents` in `createHttpHost`.
+   */
+  readonly agents: Readonly<Record<string, ServedAgentOptions>>
+  /**
+   * The agent for a conversation that has messages and names none. Defaults to
+   * the first in `agents`.
+   */
+  readonly defaultAgent?: string
+}
+
+/**
+ * The shape `whorl-dev --config` loads for several agents over one database.
+ *
+ * @stable
+ */
+export interface AgentsConfig extends Omit<AgentConfig, 'hostOptions'> {
+  readonly agents: Readonly<Record<string, ServedAgentOptions>>
+  readonly defaultAgent?: string
+}
+
+/**
+ * Places several agents in one `whorl-dev`, over one database.
+ *
+ * ```ts
+ * export default agentsServeConfig({
+ *   db: 'data/agents.db',
+ *   agents: {
+ *     notes: agentRunOptions(notesAgent, provider),
+ *     weather: agentRunOptions(weatherAgent, provider),
+ *   },
+ * })
+ * ```
+ *
+ * You pick the agent when you start a conversation, and the first message ties
+ * the conversation to it. The database, prices, host records and readers are
+ * shared by every agent.
+ *
+ * @stable
+ */
+export function agentsServeConfig(options: AgentsServeOptions): AgentsConfig {
+  return { ...options, db: options.db ?? DEFAULT_DB }
 }
 
 /**

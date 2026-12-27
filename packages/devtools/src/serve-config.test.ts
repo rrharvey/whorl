@@ -1,6 +1,6 @@
 import { createHostRecorder, staticPriceSheet } from '@rharvey/whorl/metrics'
 import { describe, expect, it } from 'vitest'
-import { checkHostOptions, checkServeConfig } from './serve-config.js'
+import { checkHostOptions, checkServeConfig, configuredHost } from './serve-config.js'
 
 const HOST = {
   renderer: {},
@@ -87,6 +87,42 @@ describe('checking what whorl-dev loads', () => {
   it('takes a host with no secret key, which whorl-dev keeps beside the database', () => {
     const { secretHashKey: _, ...keyless } = HOST
     expect(checkHostOptions(keyless, 'host.mjs')).toBe(keyless)
+  })
+
+  it('takes several agents by name, with the default and the key they share', () => {
+    const { secretHashKey, ...AGENT } = HOST
+    const agents = { notes: AGENT, weather: { ...AGENT, agent: 'weather' } }
+    const config = { db: 'data/agents.db', agents, defaultAgent: 'weather', secretHashKey }
+    expect(checkServeConfig(config, 'whorl.config.ts')).toBe(config)
+    expect(configuredHost(checkServeConfig(config, 'whorl.config.ts'))).toEqual({
+      agents,
+      defaultAgent: 'weather',
+      secretHashKey,
+    })
+    expect(configuredHost({})).toBeUndefined()
+  })
+
+  it.each([
+    [
+      'hostOptions beside agents',
+      { hostOptions: HOST, agents: { notes: HOST } },
+      /only one of them/,
+    ],
+    ['a list', { agents: [HOST] }, /agents must be an object/],
+    ['an empty map', { agents: {} }, /at least one agent/],
+    ['a name the log does not take', { agents: { 'my notes': HOST } }, /"my notes"/],
+    ['a missing field', { agents: { notes: {} } }, /agents\.notes\.model is missing/],
+    [
+      'a field nothing reads',
+      { agents: { notes: { ...HOST, stepSetings: 1 } } },
+      /agents\.notes\.stepSetings is not a field/,
+    ],
+    ['a key inside one agent', { agents: { notes: HOST } }, /secretHashKey goes beside agents/],
+    ['a default nobody serves', { agents: { notes: HOST }, defaultAgent: 'gone' }, /"gone"/],
+    ['a default that is not a name', { agents: { notes: HOST }, defaultAgent: 1 }, /the name of/],
+    ['a default with no agents', { defaultAgent: 'notes' }, /defaultAgent goes with agents/],
+  ])('refuses %s', (_, config, message) => {
+    expect(() => checkServeConfig(config, 'whorl.config.ts')).toThrow(message)
   })
 
   it('refuses a default export that is not an object', () => {

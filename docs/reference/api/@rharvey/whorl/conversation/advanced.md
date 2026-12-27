@@ -117,3 +117,27 @@ projections that span every stream in a tenant.
 #### Returns
 
 `Promise`\<[`ConversationTree`](../conversation.md#conversationtree)\>
+
+***
+
+### isAgentName()
+
+```ts
+function isAgentName(name): boolean;
+```
+
+**`Advanced`**
+
+Whether a host may write this name into the log as an agent's: letters,
+digits, `.`, `_` and `-`, starting with a letter or digit, at most 64
+characters.
+
+#### Parameters
+
+##### name
+
+`string`
+
+#### Returns
+
+`boolean`

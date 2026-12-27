@@ -14,6 +14,40 @@ own, the same posture `createHttpHost` already takes.
 
 ## Interfaces
 
+### AgentsHostOptions
+
+**`Stable`**
+
+Several agents over one database, with the key they share. The map is the
+one `createHttpHost` takes as `agents`.
+
+#### Properties
+
+##### agents
+
+```ts
+readonly agents: Readonly<Record<string, HostAgentOptions>>;
+```
+
+The agents by name. The key names the agent.
+
+##### defaultAgent?
+
+```ts
+readonly defaultAgent?: string;
+```
+
+The agent for a conversation that has messages and names none. Defaults to
+the first in `agents`.
+
+##### secretHashKey
+
+```ts
+readonly secretHashKey: SecretHashKey;
+```
+
+***
+
 ### CliDeps
 
 **`Stable`**
@@ -26,7 +60,7 @@ config. Tests pass their own.
 ##### host?
 
 ```ts
-readonly host?: HostOptions;
+readonly host?: HostOptions | AgentsHostOptions;
 ```
 
 Enables `verify` and `replay`. Without it, both exit 2 with a plain explanation.
@@ -393,6 +427,16 @@ preview of its first message.
 
 #### Properties
 
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent the conversation belongs to: the one it is bound to, or for a
+conversation with no binding the one its latest run names. Absent when
+neither names one.
+
 ##### archived
 
 ```ts
@@ -563,10 +607,14 @@ the host recorder's. Omit it and a delete leaves every store's rows alone.
 ##### host?
 
 ```ts
-readonly host?: HostOptions;
+readonly host?: HostOptions | AgentsHostOptions;
 ```
 
-Enables `/replay` and `/compare`, and a full rebuild on `/verify`. Read-only views work without it.
+The agent to run, or several as `agents`. Enables sending, `/replay` and
+`/compare`, and a full rebuild on `/verify`. Read-only views work without it.
+
+With several, the first message of a conversation picks its agent, and each
+recorded run is rebuilt with the slots and tools of the agent that ran it.
 
 ##### hostRecords?
 
@@ -662,6 +710,243 @@ readonly uiDir?: string;
 ```
 
 Built files to serve for everything that is not an API route. No default — omit to serve no UI.
+
+***
+
+### HostAgentOptions
+
+**`Stable`**
+
+One agent of several a dev tools server runs: its run options, and the value
+its tools read as `host`.
+
+#### Extends
+
+- [`AgentRunConfig`](whorl/run.md#agentrunconfig)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`adapter`](whorl/run.md#adapter-3)
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The name of the agent this run is, written on `run.started`. A run for a
+conversation bound to another agent is refused before anything is
+written, with the code `other-agent`. A conversation with no binding takes
+any agent, because the host decides what an unbound conversation counts as.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`agent`](whorl/run.md#agent-3)
+
+##### assembly
+
+```ts
+readonly assembly: AssemblyConfig;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
+
+##### ~~guardrail?~~
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-2)
+
+##### hooks?
+
+```ts
+readonly hooks?: ProposalHookRegistry;
+```
+
+Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`hooks`](whorl/run.md#hooks-3)
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value every tool, hook and guardrail reads as `host` on each turn. Never logged.
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`modelSettings`](whorl/run.md#modelsettings-8)
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`policy`](whorl/run.md#policy-2)
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-4)
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replyRetries`](whorl/run.md#replyretries-2)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](whorl/run.md#stepsettings-3) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-5)
+
+##### slots?
+
+```ts
+readonly slots?: object;
+```
+
+The run's declared slots, if it has any, and the resolvers their `ref` members need.
+
+###### declarations
+
+```ts
+readonly declarations: readonly SlotDeclaration[];
+```
+
+###### resolvers?
+
+```ts
+readonly resolvers?: ResolverRegistry;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-7)
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, its settings and the tool choice for one step. Asked once
+per step, after the hooks and before assembly. Absent means every step
+runs with `model` and `modelSettings` and says nothing about tool choice.
+
+`resumeTurn` asks the same function for the steps after a suspension, with
+a context rebuilt from the log, so a host passes the same function to both.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`stepSettings`](whorl/run.md#stepsettings-3)
+
+##### tools?
+
+```ts
+readonly tools?: ToolRegistry;
+```
+
+The handlers behind the declarations.
+
+When `assembly.tools` is left out, the registry's declarations are what the
+request offers — which is the shape a host wants nine times in ten. Setting
+both is for a host that offers a tool it cannot run here, such as a
+client-side one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-10)
 
 ***
 
@@ -1126,7 +1411,7 @@ Off the run's `run.started`: the agent that ran, when the host named one.
 
 ###### Inherited from
 
-[`RunListing`](#runlisting).[`agent`](#agent-2)
+[`RunListing`](#runlisting).[`agent`](#agent-4)
 
 ##### endedAt?
 

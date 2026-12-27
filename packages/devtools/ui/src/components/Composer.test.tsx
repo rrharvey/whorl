@@ -1,5 +1,6 @@
 import { fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ConversationAgent } from '../state.js'
 import { Composer } from './Composer.jsx'
 
 const answer = (status: number, body: unknown): Response =>
@@ -14,6 +15,7 @@ function open(
   head: string | undefined,
   deleted = false,
   replyTo?: { readonly nodeId: string; readonly preview: string },
+  agent?: ConversationAgent,
 ) {
   const onClearReply = vi.fn<() => void>()
   const result = render(() => (
@@ -23,6 +25,7 @@ function open(
       deleted={deleted}
       replyTo={replyTo}
       onClearReply={onClearReply}
+      {...(agent === undefined ? {} : { agent })}
     />
   ))
   const box = result.container.querySelector('textarea')
@@ -73,6 +76,51 @@ describe('Composer', () => {
       principal: 'devtools',
       text: 'hello there',
       expectedHeadNodeId: 'n2',
+    })
+  })
+
+  it('names the agent it talks to, and sends the name only with the first message', async () => {
+    const first = open(undefined, false, undefined, {
+      missing: false,
+      shown: 'weather',
+      first: 'weather',
+    })
+    expect(first.box.placeholder).toBe('Say something to weather…')
+    fireEvent.input(first.box, { target: { value: 'hello' } })
+    fireEvent.submit(first.form)
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled()
+    })
+    expect(sent().body).toMatchObject({ agent: 'weather', expectedHeadNodeId: null })
+
+    vi.mocked(fetch).mockClear()
+    const later = open('n2', false, undefined, { missing: false, shown: 'weather' })
+    fireEvent.input(later.box, { target: { value: 'hello' } })
+    fireEvent.submit(later.form)
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled()
+    })
+    expect(sent().body).not.toHaveProperty('agent')
+  })
+
+  it('takes no message when the agent is not in the config, and says which one', () => {
+    const { box, form } = open('n2', false, undefined, { missing: true, shown: 'weather' })
+    expect(box.disabled).toBe(true)
+    expect(box.placeholder).toContain('the agent weather, which is not in the config')
+    fireEvent.submit(form)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('shows why the server refused a message to another agent', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(answer(409, { ok: false, error: 'belongs to notes' }))),
+    )
+    const { box, form, container } = open('n2')
+    fireEvent.input(box, { target: { value: 'hello' } })
+    fireEvent.submit(form)
+    await vi.waitFor(() => {
+      expect(trouble(container)).toBe('belongs to notes')
     })
   })
 

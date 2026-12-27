@@ -5,7 +5,9 @@ import type { GuardrailInput, ModelAdapter, ProposalHookContext, Renderer } from
 import type { ToolContext } from '../tools/index.js'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import {
+  agentRunOptions,
   agentServeConfig,
+  agentsServeConfig,
   createAgent,
   createHostRecorder,
   defineAgent,
@@ -201,6 +203,18 @@ describe('createAgent', () => {
       db,
     }).hostOptions
     expect(config.hostOptions).toEqual(viaCreate)
+  })
+
+  it('places several agents over one database, sharing what goes beside them', () => {
+    const agents = {
+      notes: agentRunOptions(defineAgent({ model: 'm1', systemPrompt: 'notes' }), PROVIDER),
+      weather: agentRunOptions(defineAgent({ model: 'm2', systemPrompt: 'weather' }), PROVIDER),
+    }
+    expect(agentsServeConfig({ agents })).toEqual({ db: 'data/agent.db', agents })
+    const prices = staticPriceSheet({ version: 'v1', prices: {} })
+    expect(
+      agentsServeConfig({ db: 'data/both.db', agents, defaultAgent: 'weather', prices }),
+    ).toEqual({ db: 'data/both.db', agents, defaultAgent: 'weather', prices })
   })
 
   it('carries the name, the slots and the hooks into what whorl-dev loads', () => {

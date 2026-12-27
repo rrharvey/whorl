@@ -22,6 +22,15 @@ import {
   TENANT,
 } from './fixtures.test-support.js'
 
+const HOST = {
+  renderer: jsonRenderer,
+  adapter: scriptedModel([{ text: 'hi' }]),
+  model: 'fake-model',
+  modelSettings: MODEL_SETTINGS,
+  assembly: { budgetLimit: 100_000 },
+  secretHashKey: SECRET_HASH_KEY,
+}
+
 describe('runCli', () => {
   let dir: string
   let dbPath: string
@@ -69,14 +78,7 @@ describe('runCli', () => {
         ...flags,
       ],
       {
-        host: {
-          renderer: jsonRenderer,
-          adapter: scriptedModel([{ text: 'hi' }]),
-          model: 'fake-model',
-          modelSettings: MODEL_SETTINGS,
-          assembly: { budgetLimit: 100_000 },
-          secretHashKey: SECRET_HASH_KEY,
-        },
+        host: HOST,
       },
     )
     expect(replayed.exitCode).toBe(0)
@@ -217,7 +219,7 @@ describe('runCli', () => {
       '--since',
       '2999-01-01',
     ])
-    expect(JSON.parse(future.stdout)).toEqual({ conversations: [], matched: 0 })
+    expect(JSON.parse(future.stdout)).toMatchObject({ conversations: [], matched: 0 })
 
     const bad = await runCli(['conversations', 'list', '--db', dbPath, '--limit', 'all'])
     expect(bad.exitCode).toBe(2)
@@ -242,7 +244,7 @@ describe('runCli', () => {
     ])
     expect(archived.exitCode).toBe(0)
     expect(JSON.parse(archived.stdout)).toEqual({ ok: true, archived: true, changed: true })
-    expect(await list()).toEqual({ conversations: [], matched: 0 })
+    expect(await list()).toMatchObject({ conversations: [], matched: 0 })
     expect(await list('--archived', 'only')).toMatchObject({ matched: 1 })
 
     const back = await runCli([
@@ -292,7 +294,7 @@ describe('runCli', () => {
     const destroyed = await runCli(['conversations', 'destroy', ...at], { readers: [] })
     expect(destroyed.exitCode).toBe(0)
     const listed = await runCli(['conversations', 'list', ...at, '--deleted', 'include'])
-    expect(JSON.parse(listed.stdout)).toEqual({ conversations: [], matched: 0 })
+    expect(JSON.parse(listed.stdout)).toMatchObject({ conversations: [], matched: 0 })
   })
 
   it('a delete a reader holds up waits, shows in health, and destroy finishes it', async () => {
@@ -456,6 +458,46 @@ describe('runCli', () => {
 
     const noConfig = await runCli(['tenants', '--config', join(dir, 'missing.mjs')])
     expect(noConfig.exitCode).toBe(2)
+  })
+
+  it('names and filters each conversation by agent, as a --config with several serves them', async () => {
+    const driver = new SqliteDriver({ path: dbPath })
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi' }]), 'hello', {
+      agent: 'weather',
+    })
+    await driver.close()
+    const list = async (...extra: string[]) =>
+      JSON.parse(
+        (await runCli(['conversations', 'list', '--db', dbPath, '--tenant', TENANT, ...extra]))
+          .stdout,
+      )
+    expect(await list()).toMatchObject({ conversations: [{ agent: 'weather' }] })
+    expect(await list('--agent', 'weather')).toMatchObject({ matched: 1, agents: ['weather'] })
+    expect(await list('--agent', 'notes')).toMatchObject({ matched: 0, agents: ['weather'] })
+
+    // Weather is not in this config, so its default agent answers here.
+    const agent = `{ renderer: {}, adapter: {}, model: 'm', modelSettings: {}, assembly: {} }`
+    const configPath = join(dir, 'whorl.config.mjs')
+    await writeFile(configPath, `export default { agents: { notes: ${agent}, tasks: ${agent} } }`)
+    expect(await list('--config', configPath, '--agent', 'notes')).toMatchObject({ matched: 1 })
+
+    // A bin given several agents replays a run with the one that ran it, or refuses.
+    const { secretHashKey, ...only } = HOST
+    const replay = (agents: Record<string, typeof only>, into: string) =>
+      runCli(
+        ['replay', runId, '--db', dbPath, '--tenant', TENANT, '--principal', 'usr_1'].concat([
+          '--conversation',
+          SCOPE.conversationId,
+          '--into',
+          into,
+        ]),
+        { host: { agents, secretHashKey } },
+      )
+    expect((await replay({ notes: only, weather: only }, 'again')).exitCode).toBe(0)
+    expect(await list('--agent', 'weather')).toMatchObject({ matched: 2 })
+    const refused = await replay({ notes: only, tasks: only }, 'more')
+    expect(refused.exitCode).toBe(2)
+    expect(refused.stdout).toContain('not in the config')
   })
 
   it('--config with a recorder reads the rows its tools wrote to the database', async () => {

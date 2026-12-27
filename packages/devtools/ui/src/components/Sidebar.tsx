@@ -5,7 +5,10 @@ import { randomConversationName } from '../names.js'
 import type { Route } from '../router.js'
 import { routeHref } from '../router.js'
 import {
+  agentChoices,
   conversationChanges,
+  pickAgent,
+  pickedAgent,
   setSelectedTenant,
   tenantTitle,
   type TenantSummary,
@@ -16,6 +19,7 @@ import { WhorlMark } from './WhorlMark.jsx'
 interface ListQuery {
   readonly tenant: string
   readonly principal: string | undefined
+  readonly agent: string | undefined
   readonly search: string | undefined
   readonly window: TimeWindow
   readonly showArchived: boolean
@@ -59,6 +63,9 @@ const PAGE_SIZE = 50
 const SEARCH_DELAY_MS = 300
 
 const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Whether there is an agent to pick. With one, the sidebar says nothing about agents. */
+const severalAgents = (): boolean => agentChoices().length > 0
 
 export function Sidebar(props: {
   readonly route: Route
@@ -117,13 +124,15 @@ export function Sidebar(props: {
     const trimmed = principalInput().trim()
     setPrincipalApplied(trimmed.length > 0 ? trimmed : undefined)
   }
+  // `undefined` lists every agent's conversations.
+  const [agentFilter, setAgentFilter] = createSignal<string | undefined>(undefined)
   // "Show more" asks again for more rows. The list is sorted by activity, which
   // moves while you read, so asking for the next page from an offset could
   // skip a row. A changed filter starts again from one page.
   const [limit, setLimit] = createSignal(PAGE_SIZE)
   createEffect(
     on(
-      [() => props.tenant, principalApplied, searchApplied, timeWindow, showArchived],
+      [() => props.tenant, principalApplied, agentFilter, searchApplied, timeWindow, showArchived],
       () => setLimit(PAGE_SIZE),
       { defer: true },
     ),
@@ -136,6 +145,7 @@ export function Sidebar(props: {
         : {
             tenant: props.tenant,
             principal: principalApplied(),
+            agent: agentFilter(),
             search: searchApplied(),
             window: timeWindow(),
             showArchived: showArchived(),
@@ -145,6 +155,7 @@ export function Sidebar(props: {
       fetchConversations(query.tenant, {
         archived: query.showArchived ? 'include' : undefined,
         principal: query.principal,
+        agent: query.agent,
         q: query.search,
         // Worked out on each fetch, so a list left open keeps its window current.
         since: query.window === '30d' ? Date.now() - 30 * DAY_MS : undefined,
@@ -167,6 +178,12 @@ export function Sidebar(props: {
 
   const rows = () => listing()?.conversations ?? []
   const matched = () => listing()?.matched ?? 0
+
+  // An agent that left the config still has conversations to find.
+  const agentsToFilter = () => [
+    ...agentChoices(),
+    ...(listing()?.agents ?? []).filter((name) => !agentChoices().includes(name)),
+  ]
 
   const labeled = (): TenantSummary | undefined =>
     props.tenants?.find((tenant) => tenant.tenantId === props.tenant && tenant.label !== undefined)
@@ -288,6 +305,16 @@ export function Sidebar(props: {
         <Show when={props.tenant !== undefined}>
           <div class="side-section">
             <span class="micro-label">New conversation</span>
+            <Show when={severalAgents()}>
+              <select
+                class="side-filter agent-pick"
+                aria-label="Agent for a new conversation"
+                value={pickedAgent() ?? ''}
+                onChange={(event) => pickAgent(event.currentTarget.value)}
+              >
+                <For each={agentChoices()}>{(name) => <option value={name}>{name}</option>}</For>
+              </select>
+            </Show>
             <form
               class="new-convo"
               onSubmit={(submit) => {
@@ -356,6 +383,20 @@ export function Sidebar(props: {
                 if (event.key === 'Enter') applySearch()
               }}
             />
+            <Show when={severalAgents()}>
+              <select
+                class="side-filter agent-filter"
+                aria-label="Which agent's conversations"
+                value={agentFilter() ?? ''}
+                onChange={(event) => {
+                  const name = event.currentTarget.value
+                  setAgentFilter(name === '' ? undefined : name)
+                }}
+              >
+                <option value="">All agents</option>
+                <For each={agentsToFilter()}>{(name) => <option value={name}>{name}</option>}</For>
+              </select>
+            </Show>
             <select
               class="side-filter window-select"
               aria-label="Which conversations, by last activity"
@@ -415,6 +456,14 @@ export function Sidebar(props: {
                         )}
                       </Show>
                       <span class="convo-meta">
+                        <Show when={severalAgents() ? conversation.agent : undefined}>
+                          {(name) => (
+                            <>
+                              <span class="convo-agent mono">{name()}</span>
+                              {' · '}
+                            </>
+                          )}
+                        </Show>
                         <Show when={conversation.lastActivity !== undefined}>
                           <span title={formatTimestamp(conversation.lastActivity)}>
                             {formatRelative(conversation.lastActivity)}

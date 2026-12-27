@@ -55,6 +55,7 @@ import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
 import { placeRecords } from '../host-rows.js'
 import type { Place } from '../router.js'
 import { routeHref } from '../router.js'
+import { conversationAgent } from '../state.js'
 import { buildChat, firstEventOf, type Thing } from '../chat.js'
 import {
   buildOutline,
@@ -168,6 +169,8 @@ export function StreamWorkspace(props: {
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
   )
+  /** Which agent answers here. Before the first message, the one picked in the sidebar. */
+  const agent = createMemo(() => conversationAgent(props.tree))
   const replyTo = createMemo(
     (): { readonly nodeId: string; readonly preview: string } | undefined => {
       const nodeId = replyTarget()
@@ -679,6 +682,20 @@ export function StreamWorkspace(props: {
             <div class="page-title">
               <h1 class="mono">{props.conversationId}</h1>
               <CopyButton text={props.conversationId} label="Copy conversation id" />
+              <Show when={agent().shown} keyed>
+                {(name) => (
+                  <span
+                    class="page-agent mono"
+                    title={
+                      agent().first === undefined
+                        ? 'The agent this conversation belongs to. It never changes.'
+                        : 'The agent that will answer. Your first message ties the conversation to it.'
+                    }
+                  >
+                    agent {name}
+                  </span>
+                )}
+              </Show>
               <Show when={props.tree.deleted}>
                 <Badge kind="error">deleted</Badge>
               </Show>
@@ -810,6 +827,7 @@ export function StreamWorkspace(props: {
             deleted={props.tree.deleted}
             replyTo={replyTo()}
             onClearReply={() => setReplyTarget(undefined)}
+            agent={agent()}
           />
         </div>
 

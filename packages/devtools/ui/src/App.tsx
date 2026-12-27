@@ -11,12 +11,12 @@
 import type { JSX } from 'solid-js'
 import { createResource, createSignal, ErrorBoundary, Show } from 'solid-js'
 import type { Scope } from './api.js'
-import { fetchTenants } from './api.js'
+import { fetchCapabilities, fetchTenants } from './api.js'
 import { errorMessage, Notice } from './components/Notice.jsx'
 import { Sidebar } from './components/Sidebar.jsx'
 import { createRouteSignal } from './route-signal.js'
 import type { Route } from './router.js'
-import { resolveTenant } from './state.js'
+import { resolveTenant, setServer } from './state.js'
 import { ConversationView } from './views/ConversationView.jsx'
 import { HomeView } from './views/HomeView.jsx'
 
@@ -44,6 +44,12 @@ export function App() {
     }
   }
   const [tenants] = createResource(async () => (await fetchTenants()).tenants)
+  // A server that does not answer is treated as one that only reads. The routes
+  // wait for this, so a first message always names the agent on screen.
+  const [asked] = createResource(async () => {
+    setServer(await fetchCapabilities().catch(() => ({ write: false, delete: false })))
+    return true
+  })
   const tenant = () => resolveTenant(tenants())
   const needsTenantPick = () => (tenants()?.length ?? 0) > 1 && tenant() === undefined
   // An empty database lists no tenant, so the sidebar asks for an id. Until
@@ -114,7 +120,10 @@ export function App() {
           when={tenants.error === undefined}
           fallback={<Notice>{errorMessage(tenants.error)}</Notice>}
         >
-          <Show when={tenants() !== undefined} fallback={<p class="dim">Loading…</p>}>
+          <Show
+            when={tenants() !== undefined && asked() === true}
+            fallback={<p class="dim">Loading…</p>}
+          >
             <Show when={route()} keyed>
               {(current) => (
                 <ErrorBoundary fallback={(error) => <Notice>{errorMessage(error)}</Notice>}>

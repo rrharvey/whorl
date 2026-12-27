@@ -111,6 +111,8 @@ export interface ConversationFilters {
   /** Archived conversations are left out unless this says `include` or `only`. */
   readonly archived?: ArchivedFilter | undefined
   readonly principal?: string | undefined
+  /** Only conversations that belong to this agent. */
+  readonly agent?: string | undefined
   /** Text to look for in the id and the messages, ignoring case. */
   readonly q?: string | undefined
   /** Only conversations active at or after this time, in epoch milliseconds. */
@@ -126,6 +128,7 @@ export function fetchConversations(
     tenant,
     archived: filters.archived,
     principal: filters.principal,
+    agent: filters.agent,
     q: filters.q,
     since: filters.since === undefined ? undefined : String(filters.since),
     limit: filters.limit === undefined ? undefined : String(filters.limit),
@@ -153,6 +156,10 @@ export function setConversationArchived(
 export interface Capabilities {
   readonly write: boolean
   readonly delete: boolean
+  /** The agents the server runs. One agent may have no name. */
+  readonly agents?: readonly { readonly name?: string; readonly model: string }[]
+  /** The agent a new conversation gets when nobody picks one. */
+  readonly defaultAgent?: string
 }
 
 export function fetchCapabilities(): Promise<Capabilities> {
@@ -374,6 +381,8 @@ export interface SendMessageRequest {
    * only where the new branch grows from.
    */
   readonly fork?: { readonly fromNodeId: string; readonly reason: 'fork' }
+  /** The agent to answer, on a conversation's first message. It stays that conversation's agent. */
+  readonly agent?: string
   /** Files uploaded with `uploadFile`, sent as parts of the message after its text. */
   readonly files?: readonly MessageFile[]
 }

@@ -120,6 +120,11 @@ export interface ReplayRequest {
   readonly secretHashKey: SecretHashKey
   /** Who the replay runs as, and under which trace. `causedBy` is set by the driver. */
   readonly context: Omit<CommandContext, 'causedBy'>
+  /**
+   * The agent the replay runs as. The new conversation is bound to it, and the
+   * run records it. Omit it and the replay names no agent.
+   */
+  readonly agent?: string
 
   // ── The configuration under test ──────────────────────────────────────────
   // Passed whole rather than as a delta over the recording. A delta needs a
@@ -249,11 +254,12 @@ export async function replayRun(request: ReplayRequest): Promise<ReplayResult> {
   })
 
   try {
-    const causedBy = await copyPath(conversation, seed, request.context)
+    const causedBy = await copyPath(conversation, seed, request.context, request.agent)
     const result = await runTurn({
       driver,
       conversation,
       context: { ...request.context, ...(causedBy === undefined ? {} : { causedBy }) },
+      ...(request.agent === undefined ? {} : { agent: request.agent }),
       renderer: request.renderer,
       adapter: request.adapter,
       model: request.model,
@@ -375,11 +381,14 @@ async function entryOf(driver: StorageDriver, source: RunAddress): Promise<NodeI
  *
  * Every copy is attributed to whoever asked for the replay, because that is who
  * wrote it. The people whose messages these were did not send them again.
+ *
+ * With `agent`, the first copy also binds the new conversation to that agent.
  */
 export async function copyPath(
   conversation: ConversationWriter,
   path: readonly MessageDraft[],
   context: Omit<CommandContext, 'causedBy'>,
+  agent?: string,
 ): Promise<EventId | undefined> {
   let head: NodeId | undefined
   let causedBy: EventId | undefined
@@ -400,6 +409,7 @@ export async function copyPath(
     const applied = await conversation.appendMessage({
       ...context,
       ...(causedBy === undefined ? {} : { causedBy }),
+      ...(agent === undefined ? {} : { agent }),
       expectedHeadNodeId: head,
       ...draft,
     })

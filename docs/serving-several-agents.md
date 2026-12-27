@@ -1,6 +1,6 @@
 # Serving several agents
 
-<!-- covers: packages/whorl/src/conversation/agents.ts packages/whorl/src/http/host.ts packages/whorl/src/agent/definition.ts -->
+<!-- covers: packages/whorl/src/conversation/agents.ts packages/whorl/src/http/host.ts packages/whorl/src/agent/definition.ts packages/whorl/src/agent/index.ts packages/devtools/src/agents.ts packages/devtools/src/send.ts -->
 
 A [host](./glossary.md#host) can run more than one agent over one database, such as a `notes` agent beside a
 `weather` agent under the same [tenant](./glossary.md#tenant). Each agent has a name, and the name goes in three
@@ -131,6 +131,53 @@ conversation of an agent the host does not serve
 The driver's index holds no agent. The Postgres and SQLite schemas have no migration path,
 so a new column would mean dropping every store. Reading seq 1 needed no schema
 change.
+
+## Several agents in whorl-dev
+
+`whorl-dev` runs the same map, so you can talk to every agent from one screen while you
+build them. `agentsServeConfig` places it in the config file:
+
+```js
+// whorl.config.ts
+import { agentRunOptions, agentsServeConfig } from '@rharvey/whorl'
+import { anthropicProvider } from '@rharvey/whorl-anthropic'
+import { notesAgent } from './src/notes-agent.ts'
+import { weatherAgent } from './src/weather-agent.ts'
+
+const provider = anthropicProvider()
+
+export default agentsServeConfig({
+  db: 'data/agents.db',
+  agents: {
+    notes: agentRunOptions(notesAgent, provider),
+    weather: agentRunOptions(weatherAgent, provider),
+  },
+})
+```
+
+- **You pick the agent when you start a conversation.** A list under "New conversation"
+  names each agent, and the browser remembers your last choice. The first message binds the
+  conversation, as it does in `createHttpHost`.
+- **The screen says whose conversation it is.** Each row of the list, the header and the
+  message box name the agent. A second list shows one agent's conversations.
+- **You can read a conversation whose agent is missing, and nobody answers in it.** The
+  message box names the missing agent. Renaming an agent has the same effect, because the
+  log holds the old name. Put the name back in `agents` to continue.
+- **Each run uses its own agent.** A replay, a resume and the inspector's rebuilt request
+  take the slots, tools and model of the agent that made the run.
+- **The agents share the rest.** The database, its secret key, prices, host records and
+  readers belong to the config, beside `agents`.
+
+A conversation with messages and no binding belongs to the agent its latest run names, when
+the config has that agent. Otherwise it belongs to `defaultAgent`, or to the first agent in
+the map when you name none. `createHttpHost` always uses its default there. `whorl-dev` looks
+at the run because a developer's database often holds conversations from several agents that
+took turns in it. It binds nothing after the fact.
+
+With one agent the screen shows no agent lists or labels. If that agent has a name, `whorl-dev`
+binds new conversations to it, so they still belong to it when you add a second.
+
+[Record 0077](./decisions/0077-whorl-dev-runs-several-agents.md) explains the choices.
 
 ## Metrics and the dev tools
 

@@ -132,6 +132,17 @@ describe('checkVersions', () => {
     expect(checkVersions(db, { ...hook(loud), agent: 'notes' })).toEqual([])
   })
 
+  it('names the agent when several are checked at once', () => {
+    const agents = (check: typeof quiet) => [
+      { ...hook(check), agent: 'weather' },
+      { ...hook(quiet), agent: 'notes' },
+    ]
+    expect(checkVersions(db, ...agents(quiet))).toEqual([])
+    const messages = checkVersions(db, ...agents(loud))
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatch(/^weather: /)
+  })
+
   it('keeps hashes in the file, never the prompt', () => {
     checkVersions(db, prompt('my private words', 'notes@1'))
     expect(readFileSync(versionsPath(db), 'utf8')).not.toContain('private')

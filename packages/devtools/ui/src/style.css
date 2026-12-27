@@ -450,6 +450,11 @@ code,
   gap: 8px;
 }
 
+.page-agent {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .page-spend {
   appearance: none;
   padding: 0;

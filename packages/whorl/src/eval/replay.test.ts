@@ -514,3 +514,22 @@ describe('replaying a run whose steps chose their own settings', () => {
     )
   })
 })
+
+describe('replaying as a named agent', () => {
+  it('binds the new conversation and names the agent on the run', async () => {
+    const source = await recordRun(driver, SEARCHED, countingTools().registry)
+    const { replay: replayed } = await replay(source.runId, SEARCHED, { agent: 'weather' })
+
+    const tree = await foldStream(driver, { scope: 'conversation', ...REPLAY_SCOPE })
+    expect(tree.agent).toBe('weather')
+    const events = await readStream(driver, {
+      scope: 'run',
+      ...REPLAY_SCOPE,
+      runId: replayed.runId,
+    })
+    expect(events.find((event) => event.type === RUN_STARTED)?.payload).toMatchObject({
+      runKind: 'eval',
+      agent: 'weather',
+    })
+  })
+})

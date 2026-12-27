@@ -54,6 +54,7 @@ import type {
   DeletionReason,
   SecretHashKey,
 } from '../conversation/index.js'
+import { isAgentName } from '../conversation/agents.js'
 import { CONVERSATION_AGENT_BOUND } from '../conversation/events.js'
 import { decodeEvent } from '../events/codec.js'
 import {
@@ -992,13 +993,6 @@ function matchRoute(
 }
 
 /**
- * An agent name, as a host may write it into the permanent log: letters,
- * digits, `.`, `_` and `-`, starting with a letter or digit, at most 64
- * characters.
- */
-const AGENT_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/i
-
-/**
  * The agents a host serves, by name. A host with one unnamed agent keys it by
  * `undefined`, and that key matches only a conversation with no binding.
  */
@@ -1007,15 +1001,17 @@ interface ServedAgents {
   readonly defaultAgent: string | undefined
 }
 
+/** Refuses a name the log should not carry. */
+function checkName(name: string): void {
+  if (!isAgentName(name)) {
+    throw new TypeError(
+      `agent name "${name}" must be letters, digits, ".", "_" or "-", at most 64 characters`,
+    )
+  }
+}
+
 /** Checks the agent options once, at startup, so a typo fails before the first request. */
 function servedAgents(options: HttpHostOptions): ServedAgents {
-  const checkName = (name: string): void => {
-    if (!AGENT_NAME.test(name)) {
-      throw new TypeError(
-        `agent name "${name}" must be letters, digits, ".", "_" or "-", at most 64 characters`,
-      )
-    }
-  }
   if (options.agents === undefined) {
     if (options.agent !== undefined) checkName(options.agent)
     return { byName: new Map([[options.agent, options]]), defaultAgent: options.agent }

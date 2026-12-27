@@ -56,9 +56,17 @@ import {
 import { conversationCost, runCost } from './cost.js'
 import { destroyWhenReady, markForDeletion, readersSeen } from './deletion.js'
 import { conversationReport, runReport } from './report.js'
-import { stepRequest, verifyRun } from './context.js'
+import { stepRequest, verifyRun, type VerifyOptions } from './context.js'
 import { healthReport } from './health.js'
-import type { HostOptions } from './host.js'
+import {
+  agentOf,
+  agentOfRun,
+  agentToRun,
+  rebuildOptions,
+  servedAgents,
+  type RecordedAgent,
+} from './agents.js'
+import type { AgentsHostOptions, HostOptions } from './host.js'
 import {
   conversationHostRecords,
   runHostRecords,
@@ -73,6 +81,7 @@ import {
   readFork,
   resumeSuspendedCall,
   sendMessage,
+  type SendMessageOutcome,
 } from './send.js'
 import { scoreRun } from './score.js'
 import { runSlots } from './slots.js'
@@ -89,8 +98,14 @@ import { watchConversation } from './watch.js'
  */
 export interface DevtoolsServerOptions {
   readonly driver: StorageDriver
-  /** Enables `/replay` and `/compare`, and a full rebuild on `/verify`. Read-only views work without it. */
-  readonly host?: HostOptions
+  /**
+   * The agent to run, or several as `agents`. Enables sending, `/replay` and
+   * `/compare`, and a full rebuild on `/verify`. Read-only views work without it.
+   *
+   * With several, the first message of a conversation picks its agent, and each
+   * recorded run is rebuilt with the slots and tools of the agent that ran it.
+   */
+  readonly host?: HostOptions | AgentsHostOptions
   /**
    * Enables the hash check on `/verify` without `host`. A server given `host`
    * also sends, resumes and replays, and each of those opens a writer. A host
@@ -170,6 +185,17 @@ class HttpError extends Error {
   }
 }
 
+/**
+ * The status for each refused message. 409 says look again: the head moved, or
+ * the conversation has another agent. 410 says it takes no more messages.
+ */
+const REFUSAL_STATUS = {
+  'stale-head': 409,
+  'other-agent': 409,
+  deleted: 410,
+  destroyed: 410,
+} as const satisfies Record<Exclude<SendMessageOutcome, { ok: true }>['reason'], number>
+
 function writeJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify(body, undefined, 2))
@@ -212,13 +238,29 @@ const DELETE_PATIENCE = { attempts: 6, delayMs: 500 }
  */
 export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
   const { driver } = options
-  // A step with slots rebuilds only through the agent's own resolvers, so the
-  // context check and the raw request take the host's slots when there is one.
-  const slotsOption = {
-    ...(options.host?.slots === undefined ? {} : { slots: options.host.slots }),
-    ...(options.host?.tools === undefined ? {} : { tools: options.host.tools.declarations }),
+  // Read once here, so a map of agents that cannot be served stops the server at startup.
+  const served = options.host === undefined ? undefined : servedAgents(options.host)
+  const belongsTo = (recorded: RecordedAgent): string | undefined => agentOf(served, recorded)
+
+  /** What rebuilding a run's requests needs, from the agent that ran it. */
+  async function rebuilding(scope: ConversationScope, target: RunId): Promise<VerifyOptions> {
+    const found = await rebuildOptions(driver, scope, target, { ...options, served })
+    if (found !== undefined) return found
+    throw new HttpError(
+      501,
+      'no renderer configured — pass `renderer` or `host` to `createDevtoolsServer`',
+    )
   }
-  const renderersOption = options.renderers === undefined ? {} : { renderers: options.renderers }
+
+  /** The agent to carry a recorded run on, or to replay it. Refused when it is not served. */
+  async function runningAgent(scope: ConversationScope, target: RunId): Promise<HostOptions> {
+    if (served === undefined) {
+      throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
+    }
+    const found = await agentToRun(driver, served, scope, target)
+    if ('error' in found) throw new HttpError(409, found.error)
+    return found.agent
+  }
 
   // How a write in this process tells a watch in this process, without either
   // going back to the database to find out. It only reaches this process, and
@@ -241,7 +283,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
   // through never opens a writer, which is what keeps the read-only case
   // read-only.
   let openWriters: ConversationWriters | undefined
-  const writers = (host: HostOptions): ConversationWriters => {
+  const writers = (host: HostOptions | AgentsHostOptions): ConversationWriters => {
     openWriters ??= new ConversationWriters(driver, host.secretHashKey, notifier)
     return openWriters
   }
@@ -282,7 +324,14 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 
     if (pathname === '/conversations' && req.method === 'GET') {
       const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
-      writeJson(res, 200, await searchConversations(driver, tenant, searchOptions(query)))
+      writeJson(
+        res,
+        200,
+        await searchConversations(driver, tenant, {
+          ...searchOptions(query),
+          agentOf: belongsTo,
+        }),
+      )
       return true
     }
 
@@ -293,7 +342,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         tenantId: tenant,
         conversationId: conversationId(conversationMatch[1]),
       }
-      writeJson(res, 200, await conversationTree(driver, scope))
+      writeJson(res, 200, await conversationTree(driver, scope, belongsTo))
       return true
     }
 
@@ -413,7 +462,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       // A refused message is not an error the server made: the head moved, or
       // the conversation is gone, or its id belonged to one that was erased. 409 says "look again and try", which is what
       // a second window on the same conversation should do.
-      writeJson(res, outcome.ok ? 202 : outcome.reason === 'stale-head' ? 409 : 410, outcome)
+      writeJson(res, outcome.ok ? 202 : REFUSAL_STATUS[outcome.reason], outcome)
       return true
     }
 
@@ -495,6 +544,10 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       writeJson(res, 200, {
         write: options.host !== undefined,
         delete: options.host !== undefined,
+        agents: [...(served?.byName ?? [])].map(([name, agent]) =>
+          name === undefined ? { model: agent.model } : { name, model: agent.model },
+        ),
+        ...(served?.defaultAgent === undefined ? {} : { defaultAgent: served.defaultAgent }),
       })
       return true
     }
@@ -545,37 +598,19 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 
     const verifyMatch = req.method === 'GET' ? RUN_VERIFY_ROUTE.exec(pathname) : null
     if (verifyMatch?.[1] !== undefined) {
-      const renderer = options.renderer ?? options.host?.renderer ?? options.renderers?.[0]
-      if (renderer === undefined)
-        throw new HttpError(
-          501,
-          'no renderer configured — pass `renderer` or `host` to `createDevtoolsServer`',
-        )
       const scope = await requireScope(query)
-      const result = await verifyRun(driver, scope, runId(verifyMatch[1]), {
-        renderer,
-        ...renderersOption,
-        ...slotsOption,
-      })
+      const target = runId(verifyMatch[1])
+      const result = await verifyRun(driver, scope, target, await rebuilding(scope, target))
       writeJson(res, 200, result)
       return true
     }
 
     const requestMatch = req.method === 'GET' ? RUN_STEP_REQUEST_ROUTE.exec(pathname) : null
     if (requestMatch?.[1] !== undefined && requestMatch[2] !== undefined) {
-      const renderer = options.renderer ?? options.host?.renderer ?? options.renderers?.[0]
-      if (renderer === undefined)
-        throw new HttpError(
-          501,
-          'no renderer configured — pass `renderer` or `host` to `createDevtoolsServer`',
-        )
       const scope = await requireScope(query)
       const step = Number(requestMatch[2])
-      const result = await stepRequest(driver, scope, runId(requestMatch[1]), step, {
-        renderer,
-        ...renderersOption,
-        ...slotsOption,
-      })
+      const target = runId(requestMatch[1])
+      const result = await stepRequest(driver, scope, target, step, await rebuilding(scope, target))
       writeJson(res, 200, result)
       return true
     }
@@ -585,7 +620,10 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     const slotsMatch = req.method === 'GET' ? RUN_SLOTS_ROUTE.exec(pathname) : null
     if (slotsMatch?.[1] !== undefined) {
       const scope = await requireScope(query)
-      writeJson(res, 200, await runSlots(driver, scope, runId(slotsMatch[1]), options.host?.slots))
+      const target = runId(slotsMatch[1])
+      const agent =
+        served === undefined ? undefined : await agentOfRun(driver, served, scope, target)
+      writeJson(res, 200, await runSlots(driver, scope, target, agent?.slots))
       return true
     }
 
@@ -627,14 +665,9 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
       const scope = await requireScope(query)
       const body = await readJsonBody(req)
-      const outcome = await handleResume(
-        driver,
-        writers(options.host),
-        options.host,
-        scope,
-        runId(resumeMatch[1]),
-        body,
-      )
+      const target = runId(resumeMatch[1])
+      const agent = await runningAgent(scope, target)
+      const outcome = await handleResume(driver, writers(options.host), agent, scope, target, body)
       writeJson(res, 200, outcome)
       return true
     }
@@ -643,7 +676,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       if (options.host === undefined)
         throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
       const body = await readJsonBody(req)
-      writeJson(res, 200, await handleReplay(driver, options.host, body, notifier))
+      writeJson(res, 200, await handleReplay(driver, runningAgent, body, notifier))
       return true
     }
 
@@ -800,7 +833,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 /**
  * The filters `GET /conversations` takes: `archived` and `deleted` (each
  * `exclude`, `include` or `only`), `principal`, `q` for text, `since` as an ISO date or epoch
- * milliseconds, and `limit`.
+ * milliseconds, `agent`, and `limit`.
  */
 function searchOptions(query: URLSearchParams): SearchConversationsOptions {
   const archived = query.get('archived')
@@ -808,6 +841,7 @@ function searchOptions(query: URLSearchParams): SearchConversationsOptions {
   const principal = query.get('principal')
   const search = query.get('q')
   const since = query.get('since')
+  const agent = query.get('agent')
   const limit = query.get('limit')
   return {
     ...(archived === null ? {} : { archived: parseMarkFilter(archived, 'archived') }),
@@ -815,6 +849,7 @@ function searchOptions(query: URLSearchParams): SearchConversationsOptions {
     ...(principal === null ? {} : { principal }),
     ...(search === null ? {} : { search }),
     ...(since === null ? {} : { since: parseTime(since, 'since') }),
+    ...(agent === null ? {} : { agent }),
     ...(limit === null ? {} : { limit: parseLimit(limit, 'limit') }),
   }
 }
@@ -875,7 +910,7 @@ function asReplayBody(value: unknown): ReplayRequestBody {
 
 async function handleReplay(
   driver: StorageDriver,
-  host: HostOptions,
+  agentFor: (scope: ConversationScope, target: RunId) => Promise<HostOptions>,
   body: unknown,
   notifier: LogNotifier,
 ) {
@@ -896,6 +931,7 @@ async function handleReplay(
     initiator: 'user' as const,
     principal: principalId(parsed.principal),
   }
+  const host = await agentFor(source.scope, source.runId)
   if (parsed.prompt !== undefined) {
     return editPrompt(driver, host, source, into, context, parsed.prompt, notifier)
   }
@@ -905,7 +941,7 @@ async function handleReplay(
 async function handleSendMessage(
   driver: StorageDriver,
   writers: ConversationWriters,
-  host: HostOptions,
+  host: HostOptions | AgentsHostOptions,
   scope: ConversationScope,
   body: unknown,
 ) {
@@ -920,6 +956,10 @@ async function handleSendMessage(
     'expectedHeadNodeId' in body,
   )
   const fork = readFork(body['fork'])
+  const agent = body['agent']
+  if (agent !== undefined && typeof agent !== 'string') {
+    throw new HttpError(400, '"agent" must be a string')
+  }
   const files = await readFiles(driver, scope, body['files'])
   if (text === '' && files.length === 0) throw new HttpError(400, '"text" or "files" is required')
   const context = {
@@ -932,6 +972,7 @@ async function handleSendMessage(
     ...(files.length === 0 ? {} : { files }),
     expectedHeadNodeId,
     ...(fork === undefined ? {} : { fork }),
+    ...(agent === undefined ? {} : { agent }),
   })
 }
 
