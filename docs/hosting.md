@@ -8,6 +8,9 @@ routes a browser calls, and a small browser library calls them.
 [`examples/web-host`](../examples/web-host) is a complete server with a page to chat on. Start from
 it if you can.
 
+While you build it, [run the dev tools beside your server](./devtools-beside-your-app.md) to see what
+each message made the agent do.
+
 **Until you set `canAccess`, every user of a tenant can open every conversation in it.** A tenant is
 one of your customers, or whatever group of people you keep apart from the rest. Read [Who can open
 a conversation](./access-control.md) before you go live.

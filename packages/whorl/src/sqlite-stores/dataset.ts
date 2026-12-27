@@ -52,8 +52,8 @@ export class SqliteDatasetStore implements DatasetStore {
   /**
    * Takes the driver rather than a connection, so this shares the one the
    * driver already holds. SQLite allows a single writer per file, and a second
-   * connection on the same path would sit behind the driver's write lock with
-   * no busy timeout to wait it out.
+   * connection on the same path would only wait for the
+   * driver's.
    */
   constructor(driver: SqliteDriver) {
     this.#database = driver.database

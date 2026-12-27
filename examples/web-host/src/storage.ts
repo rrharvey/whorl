@@ -7,6 +7,7 @@
  * projection saves its rows and its position in one transaction.
  */
 
+import { fileURLToPath } from 'node:url'
 import { PostgresDriver } from '@rharvey/whorl-postgres'
 import { PostgresAuditStore, PostgresMetricsStore } from '@rharvey/whorl-postgres/stores'
 import type { AuditStore } from '@rharvey/whorl/audit'
@@ -14,6 +15,9 @@ import type { StorageDriver } from '@rharvey/whorl/log'
 import type { MetricsStore } from '@rharvey/whorl/metrics'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { SqliteAuditStore, SqliteMetricsStore } from '@rharvey/whorl/sqlite-stores'
+
+/** The SQLite file. The dev tools open the same one, to show what the server does. */
+export const SQLITE_PATH = fileURLToPath(new URL('../data/web-host.db', import.meta.url))
 
 /** The driver and the two stores the server needs. */
 export interface Storage {
