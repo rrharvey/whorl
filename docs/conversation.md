@@ -3,9 +3,9 @@
 <!-- covers: packages/whorl/src/conversation/** packages/whorl/src/slots/** packages/whorl/src/run/state-reader.ts packages/whorl/src/run/state-writer.ts -->
 
 A Whorl conversation is a tree of messages, and nothing in it is ever edited or removed.
-Editing a message, regenerating an answer, retrying a failed turn and starting a
-sub-agent all work the same way: Whorl adds a new branch and moves the pointer to the
-current path. One mechanism gives four features and destroys nothing.
+Editing a message, regenerating an answer, retrying a failed turn and replying from an older
+message all work the same way: Whorl adds a new branch and moves the pointer to the current
+path. One mechanism gives four features and destroys nothing.
 
 Whorl stores messages in its own shape and turns them into a provider's format only when
 it builds a request, so a [conversation](./glossary.md#conversation) can switch models part way.
@@ -133,20 +133,23 @@ by how long the state stays true:
 
 ## Who may write
 
-| Writer             | Initiator | Where it runs | The run   |
-| ------------------ | --------- | ------------- | --------- |
-| Server-side tool   | model     | in the host   | continues |
-| Client-side tool   | model     | in the client | pauses    |
-| Direct user action | user      | in the client | is idle   |
-| Proposal hook      | system    | in the host   | continues |
+| Writer           | Initiator | Where it runs | The run   |
+| ---------------- | --------- | ------------- | --------- |
+| Server-side tool | model     | in the host   | continues |
 
-Every [writer](./glossary.md#writer) goes through one path, so pinning, hashing and audit happen in one place.
+| Your server, for a user | user | in the host | is idle |
+| Proposal hook | system | in the host | continues |
+
+Every write goes through one path, so the permission check, the hash and the record happen
+in one place.
 
 - **A server-side tool writes slots by returning `slots` on its result.** The run marks
   each write `model`, so a tool cannot claim to be the host. It writes them after the
   result message, so a fork that drops the result drops the writes too.
-- **A result fulfilled by the client cannot write slots.** A client that could write slots
-  could write the prompt.
+- **Your server writes for a user with `appendSlotOperation`**, from `@rharvey/whorl/run`, when
+  someone picks an item or changes a setting between turns.
+- **A client-side tool's result cannot write slots.** A client that could write slots could
+  write the prompt.
 
 ## When a write lands
 

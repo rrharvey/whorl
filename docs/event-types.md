@@ -140,10 +140,11 @@ Notes on the types that need them:
 - **`tool.call.started` is the intent record, written before the tool runs.** For an
   effectful tool the loop flushes it to disk and waits, so an effect can never happen
   without a durable record that it was attempted. Every `tool.call.started` carries an
-  `idempotencyKey`, which Whorl passes to the tool. A tool that declares
-  `honorsIdempotencyKey` is retried after a crash, because the outside system drops the
-  duplicate. For any other effectful tool, resume records the outcome as unknown and
-  leaves it to a status-check [hook](./glossary.md#hook) or a person. A call that ran
+  `idempotencyKey`, which Whorl passes to the tool. After a crash, a call
+  to a tool that declares `honorsIdempotencyKey` is safe to run again, because the outside
+  system drops the duplicate. For any other effectful tool nobody can tell from the log
+  whether the effect happened. Recovery fails both unless the host carries the run on
+  ([Recovering after a crash](./surviving-a-crash.md#recovering-after-a-crash)). A call that ran
   at the same time as others carries `batch`, which lists them
   ([`running-tools-at-once.md`](./running-tools-at-once.md#what-the-log-holds)).
 - **`tool.call.completed` carries what the harness saw of the call**: the tool's name,

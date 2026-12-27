@@ -146,8 +146,10 @@ await chat.close()
 ```
 
 [`examples/chat`](../examples/chat) is a terminal chat that wires the same pieces by hand,
-with no `createAgent`. Run it with `pnpm chat`, then type `/log`, `/verify`, `/cost` and
-`/audit` to read back what your turn wrote.
+with no `createAgent`. Run it with `pnpm chat` from a clone of the Whorl repository. It has commands of its own you
+type at its prompt: `/log` prints the events a turn wrote, `/verify` checks that the log can
+rebuild the request, `/cost` shows what was spent, and `/audit` shows the audit trail. They
+belong to that example, so your own agent does not have them.
 
 ## The packages
 
@@ -156,14 +158,14 @@ with no outside dependency, each behind its own entry, and the parts form layers
 depends only on the ones above it. The others are split off for the outside library each
 needs. The [API reference](./reference/api/README.md) has a page per entry.
 
-| Layer       | Entries or packages                                                                                      | What they do                                                                 |
-| ----------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Foundations | `whorl/events`, `whorl/slots`, `whorl/tools`                                                             | The event shape, slot declarations, tool declarations                        |
-| The log     | `whorl/log`, `whorl/sqlite`, `whorl/memory`, `whorl-postgres`                                            | Storage drivers and the writer that keeps events in order                    |
-| The core    | `whorl/conversation`, `whorl/run`                                                                        | The message tree, and the turn loop                                          |
-| Views       | `whorl/client`, `whorl/audit`, `whorl/metrics`, `whorl/diagnostics`, `whorl/eval`, `whorl-opentelemetry` | Projections over the log                                                     |
-| Hosts       | `whorl/http`, `whorl/browser`, `whorl-react`, `whorl`, `whorl-anthropic`, `whorl-openai`                 | A web server, its browser client, the React hooks, the facade, the providers |
-| Tools       | `whorl-devtools`, `whorl-testing`                                                                        | `whorl-dev` with its web UI, and the conformance kits                        |
+| Layer       | Entries or packages                                                                                                                                            | What they do                                                                                            |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Foundations | `@rharvey/whorl/events`, `@rharvey/whorl/slots`, `@rharvey/whorl/tools`                                                                                        | The event shape, slot declarations, tool declarations                                                   |
+| The log     | `@rharvey/whorl/log`, `@rharvey/whorl/sqlite`, `@rharvey/whorl/memory`, `@rharvey/whorl-postgres`                                                              | Storage drivers and the writer that keeps events in order                                               |
+| The core    | `@rharvey/whorl/conversation`, `@rharvey/whorl/run`                                                                                                            | The message tree, and the turn loop                                                                     |
+| Views       | `@rharvey/whorl/client`, `@rharvey/whorl/audit`, `@rharvey/whorl/metrics`, `@rharvey/whorl/diagnostics`, `@rharvey/whorl/eval`, `@rharvey/whorl-opentelemetry` | Projections over the log                                                                                |
+| Hosts       | `@rharvey/whorl/http`, `@rharvey/whorl/browser`, `@rharvey/whorl-react`, `@rharvey/whorl`, `@rharvey/whorl-anthropic`, `@rharvey/whorl-openai`                 | A web server, its browser client, the React hooks, `defineAgent` and `createAgent`, the model providers |
+| Tools       | `@rharvey/whorl-devtools`, `@rharvey/whorl-testing`                                                                                                            | `whorl-dev` with its web UI, and the conformance kits                                                   |
 
 ## Open issues
 

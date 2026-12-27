@@ -93,8 +93,8 @@ The key has an `id` and at least 32 random bytes.
 
 - **Give a new key a new id.** Each hash names its key's id, so hashes made before a
   change of key stay checkable with the old key.
-- **Keep old keys for as long as you keep their hashes.** Audit keeps keyed hashes after
-  a conversation is deleted, so a key you destroy takes the ability to check those
+- **Keep old keys for as long as you keep their hashes.** Audit keeps the keyed hash of a dropped secret after its
+  conversation is deleted, so a key you destroy takes the ability to check those
   hashes with it. Destroying a key on purpose is the host's call.
 
 [`SECURITY.md`](../SECURITY.md) lists this key among the limits a host should know before

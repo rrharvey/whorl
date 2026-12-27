@@ -33,9 +33,8 @@ next write is rejected.
 `-`, starting with a letter or digit, at most 64 characters. `createHttpHost` checks every
 name at startup, because each one is written into events that are never rewritten.
 
-`runTurn` writes the name on `run.started` as `agent`. The field is optional, so a run whose
-host named no agent looks the way every run looked before names existed, and the event
-version stayed at 1.
+`runTurn` writes the name on `run.started` as `agent`. The field is optional, and a run whose
+host named no agent leaves it out.
 
 ## One host, several agents
 
@@ -72,7 +71,8 @@ model settings, step settings, assembly, tools, [slots](./glossary.md#slot) and 
 entry whose own `agent` field names something else is refused at startup, and so is a
 `defaultAgent` that is not a key.
 
-The inline form still works as it did. With `agent` set, the host binds each new
+To serve one agent, pass its settings straight to `createHttpHost`, with no `agents` map.
+With `agent` set, the host binds each new
 conversation to that name. With `agent` unset, the host binds nothing and serves only
 conversations with no binding.
 
@@ -128,9 +128,8 @@ row's agent, and takes `?agent=` to show one agent's conversations. It leaves ou
 conversation of an agent the host does not serve
 ([`access-control.md`](./access-control.md#the-history-list)).
 
-The driver's index holds no agent. The Postgres and SQLite schemas have no migration path,
-so a new column would mean dropping every store. Reading seq 1 needed no schema
-change.
+The driver's index holds no agent, so this listing reads the first event of each
+conversation it looks through. The binding is always that event.
 
 ## Several agents in whorl-dev
 

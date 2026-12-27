@@ -234,10 +234,10 @@ the rest, and
 [record 0047](./decisions/0047-a-guardrail-checks-a-tools-ending-only-when-it-opts-in.md)
 explains why the check is opt-in.
 
-## One seam or two
+## A guardrail or a tool's ending
 
 A tool result that ends the turn ([`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md))
-and a guardrail both put text the host wrote where a model's would be. They stayed two
-seams. A tool result decides before the model writes anything, and it saves a model call.
+and a guardrail both put text the host wrote where a model's would be. They are separate because they act at
+different times. A tool result decides before the model writes anything, and it saves a model call.
 A guardrail decides after the model wrote, from what it wrote. Each has the one input the
 other lacks.

@@ -71,8 +71,10 @@ has the screen and the commands.
   come back. The trail proves a deletion was requested and names who asked for it. The
   bytes being gone follows mechanically from the gate.
 - **Audit keeps stand-in IDs, never identities.** Audit records identify actors by
-  host-issued stand-in IDs and keyed hashes (hashes made with a secret key, so a record
-  can prove what content was without containing any of it). When someone asks for their
+  host-issued stand-in IDs. For the arguments and result of a tool call they keep a size and
+  a hash, never the content. The hash is a plain one unless the content was tagged `secret`,
+  so a short, guessable value can be found by hashing guesses
+  ([`content-parts.md`](./content-parts.md#keyed-hashes)). When someone asks for their
   data to be deleted, the host starts by deleting its own mapping from stand-in ID to
   person. Nobody edits audit records. What survives is still a per-person trail under a
   stand-in ID.

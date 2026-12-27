@@ -102,9 +102,10 @@ stand-in "session run" for conversation events.
 ## Names
 
 Types are dotted and lowercase, because readers subscribe by prefix. The verbs are a
-closed list: `requested`, `started`, `completed`, `failed`, `cancelled`, `denied`,
-`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`, `abandoned`,
-`recovered`. A new type reuses one, or makes the case for a new one.
+closed list: `requested`, `authorized`, `denied`, `started`, `paused`, `completed`, `failed`,
+`cancelled`, `expired`, `retried`, `abandoned`, `recovered`, `created`, `appended`, `moved`,
+`bound`, `changed`, `marked`, `archived`, `unarchived`, `assembled`, `compacted`, `evaluated`
+and `delta`. A new type reuses one, or makes the case for a new one.
 
 Four verbs say something precise:
 
@@ -132,7 +133,7 @@ content goes to the [blob](./glossary.md#blob) store ([`content-parts.md`](./con
 
 ## Reader rules
 
-[`packages/events/README.md`](../packages/whorl/src/events/README.md) publishes these rules for
+[The events README](../packages/whorl/src/events/README.md) publishes these rules for
 anyone writing a reader. Change both together.
 
 - **Ignore what you do not know.** Unknown types and unknown fields are skipped. So adding

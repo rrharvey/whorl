@@ -19,9 +19,9 @@ so a credential never enters the log.
 
 The hashes do two jobs. Plain hashes address blobs, find duplicate content, and let the
 dev tools check a rebuilt request ([`context-record.md`](./context-record.md)). Keyed
-hashes, made with a secret key the host holds, are what audit keeps after content is
-deleted. A plain hash of short, guessable content can be reversed by hashing guesses, and
-a keyed hash cannot.
+hashes, made with a secret key the host holds, stand in for content tagged `secret`. A plain
+hash of short, guessable content can be reversed by hashing guesses. A keyed hash cannot be,
+without the key.
 
 ## The shape
 
@@ -36,7 +36,7 @@ ContentPart =
   without reading a blob.
 - **The size that decides inline or blob is host policy.** It is not part of the type, so
   it can change in any release.
-- **Readers branch on the kind once, in a [resolver](./glossary.md#resolver),** never at every place content is
+- **Readers branch on the kind once, in a resolver,** never at every place content is
   used.
 - **`name` is the file name content arrived with.** A file a user sends keeps its name,
   so the model and a client can tell two files apart. Content that was never a file has
@@ -72,8 +72,12 @@ reference has the full type.
 
 ## Keyed hashes
 
-Audit keeps keyed hashes past deletion, so a record can prove what the content was
-without handing anyone a way to guess it. Two limits:
+Only content tagged `secret` gets a keyed hash. All other content has a plain hash, and the
+audit trail keeps whichever one the event carried after the conversation is deleted. So an
+audit record of a short tool argument, such as a yes or a postcode, can be guessed by hashing
+likely values. Tag a value `secret` when that matters.
+
+A keyed hash has two limits:
 
 - A keyed hash is still a stable marker. Two records with equal hashes held equal
   content.

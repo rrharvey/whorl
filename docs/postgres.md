@@ -2,7 +2,7 @@
 
 <!-- covers: packages/postgres/src/** packages/postgres/src/stores/** -->
 
-`whorl-postgres` is a storage driver for a [host](./glossary.md#host) that already runs Postgres. A storage
+`@rharvey/whorl-postgres` is a storage driver for a [host](./glossary.md#host) that already runs Postgres. A storage
 driver is the object that stores Whorl's log, the ordered list of every [event](./glossary.md#event). Use this
 driver when several processes must share one [log](./glossary.md#log), or when you want the log in the same
 database as the rest of your data, with one thing to run and back up. It passes the same
@@ -15,14 +15,14 @@ schema of its own, `whorl` unless you pick another. A `streams` row per stream h
 event bytes, keyed by stream and `seq`, an event's position in its stream.
 
 The difference from SQLite is concurrency. Many processes write the same tables at once,
-so every [step](./glossary.md#step) that checks something and then writes first locks the stream's row, and
+so every operation that checks something and then writes first locks the stream's row, and
 holds the lock until it commits. That keeps the one-writer rule true across processes.
 
 The driver also implements `watch`. Every append sends a Postgres notification with the
 stream and its new tail. One connection per driver listens and wakes local readers. A
 notification is only a hint, so a lost one costs a reader some waiting and nothing else.
 
-`whorl-postgres/stores` puts the audit, metrics, eval and [host record](./glossary.md#host-record) stores in the same
+`@rharvey/whorl-postgres/stores` puts the audit, metrics, eval and [host record](./glossary.md#host-record) stores in the same
 schema.
 
 [`storage.md`](./storage.md) covers the driver interface.
@@ -82,7 +82,7 @@ SQLite, each because many connections write at once:
   default to a language-aware order that skips underscores, which would sort ids
   differently from SQLite and JavaScript.
 - **Everything lives in one named schema**, beside the host's own tables. Dropping the
-  schema removes every [trace](./glossary.md#trace) of the log.
+  schema removes the whole log.
 
 ## Locks keep one writer per stream
 
@@ -131,7 +131,7 @@ readers one poll later.
 
 ## Stores in the same database
 
-`whorl-postgres/stores` keeps the audit, metrics, eval, dataset, experiment, execution
+`@rharvey/whorl-postgres/stores` keeps the audit, metrics, eval, dataset, experiment, execution
 and host record stores in the driver's schema. The tables are the SQLite stores' tables,
 with the same three changes the driver makes.
 
@@ -163,7 +163,7 @@ const spend = await meter.totals({ conversationId })
   `createHostRecorder({ store })`. [`host-records.md`](./host-records.md) covers host
   records.
 
-The SQLite and Postgres stores run one body of tests from `whorl-testing/stores`, so
+The SQLite and Postgres stores run one body of tests from `@rharvey/whorl-testing/stores`, so
 the two cannot drift apart.
 
 ## What it costs

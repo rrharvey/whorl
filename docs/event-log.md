@@ -33,7 +33,7 @@ The log is split into streams. Each conversation has one stream for its messages
 branches. Each run gets a stream of its own. A run is the work Whorl does to answer one
 user message: the model calls, the tool calls, and the final reply.
 
-The `LogWriter` in `packages/log` adds events to a stream. It gives each event a `seq`,
+The `LogWriter` in `@rharvey/whorl/log` adds events to a stream. It gives each event a `seq`,
 a number that counts up from 1 within that stream with no gaps. A reader remembers the
 last `seq` it handled, and asks for everything after it.
 
@@ -61,17 +61,17 @@ flowchart TD
 
 Six readers can follow the log. Each keeps what its own job needs.
 
-| Reader        | Package                      | What it keeps                                    | Can it lose events? |
-| ------------- | ---------------------------- | ------------------------------------------------ | ------------------- |
-| Conversation  | `whorl/conversation`         | The message tree, rebuilt by reading the stream  | No                  |
-| Audit trail   | `whorl/audit`                | Tool calls, decisions and deletions, with actors | No                  |
-| Metrics       | `whorl/metrics`              | Token counts, timings and costs, never content   | No                  |
-| Diagnostics   | `whorl/diagnostics`          | Sampled traces, shape only, never content        | Yes, by sampling    |
-| OpenTelemetry | `whorl-opentelemetry`        | Nothing. It sends a span per run and call        | Yes, in a crash     |
-| Client stream | `whorl/client`, `whorl/http` | What a user may see, live                        | Streamed text, yes  |
+| Reader        | Package                                        | What it keeps                                    | Can it lose events? |
+| ------------- | ---------------------------------------------- | ------------------------------------------------ | ------------------- |
+| Conversation  | `@rharvey/whorl/conversation`                  | The message tree, rebuilt by reading the stream  | No                  |
+| Audit trail   | `@rharvey/whorl/audit`                         | Tool calls, decisions and deletions, with actors | No                  |
+| Metrics       | `@rharvey/whorl/metrics`                       | Token counts, timings and costs, never content   | No                  |
+| Diagnostics   | `@rharvey/whorl/diagnostics`                   | Sampled traces, shape only, never content        | Yes, by sampling    |
+| OpenTelemetry | `@rharvey/whorl-opentelemetry`                 | Nothing. It sends a span per run and call        | Yes, in a crash     |
+| Client stream | `@rharvey/whorl/client`, `@rharvey/whorl/http` | What a user may see, live                        | Streamed text, yes  |
 
 Nothing sits between the writer and the readers. Whorl has no message bus. The readers
-each read the same log, and the `StreamHub` in `packages/log` keeps that cheap. It runs
+each read the same log, and the `StreamHub` in `@rharvey/whorl/log` keeps that cheap. It runs
 one shared loop per stream however many readers watch it. A writer in the same process
 wakes the loop when it adds events, and a slow poll catches anything the wake missed.
 
@@ -83,22 +83,22 @@ deletion.
 
 ## What a client sees
 
-A client is a browser or app that shows the conversation to a user. The HTTP host in
-`packages/http` gives each conversation one stream of server-sent events. That stream
+A client is a browser or app that shows the conversation to a user. The HTTP host,
+`createHttpHost` in `@rharvey/whorl/http`, gives each conversation one stream of server-sent events. That stream
 merges two sources:
 
 - **Durable events**, read from the log. These are the milestones: a message was added,
   a [step](./glossary.md#step) started, a tool ran, the run finished.
 - **Transient events**, from the live channel. These are the pieces of a reply as the
-  model writes it, and the pieces of a tool call's arguments. Each one carries
+  model writes it. Each one carries
   `durability: 'transient'`, so a client can tell them apart.
 
 A transient event may be dropped or merged with the next one, because the finished reply
 reaches the log as a durable event. [`streaming-and-interruption.md`](./streaming-and-interruption.md)
 explains how a client orders them.
 
-The client is the least trusted reader, so `packages/client` strips each event before
-it goes out. By default a client sees only the user's own words and the model's reply.
+The client is the least trusted reader, so `toClientEvent` in `@rharvey/whorl/client`
+strips each event before it goes out. By default a client sees only the user's own words and the model's reply.
 System prompts, tool results and the model's reasoning are hidden. So are a call's
 arguments, unless a person has to answer that call
 ([0075](./decisions/0075-people-see-the-arguments-they-answer-for.md)). The
@@ -113,7 +113,8 @@ client to the live stream.
 
 - **Streamed text is not replayed.** A transient event has no `seq`, so there is no
   position to resume from. The client gets the finished reply when it is logged.
-- **The client skips events it already has.** `packages/browser` remembers event `id`s
+- **The client skips events it already has.** The browser client in
+  `@rharvey/whorl/browser` remembers event `id`s
   around the reconnect and drops repeats.
 - **Only deletion shortens what a client can catch up on.** A client that comes back
   after its conversation was deleted finds it gone.
@@ -123,11 +124,10 @@ client to the live stream.
 Audit answers one question: what did the system do, and on whose behalf? It is a reader
 like the others, so an audit store that is down never stops a run. It catches up later.
 
-- **What it keeps.** Every tool call, decisions to allow or deny a tool call, human
-  approvals, configuration changes, and the mark that starts a deletion. A person's
-  approval of a tool call is a `tool.call.authorized` with `decidedBy: "human"`
-  ([`approving-tool-calls.md`](./approving-tool-calls.md)). Nothing writes `approval.*`
-  or configuration events yet. Audit is ready for them when something does.
+- **What it keeps.** Every tool call, each decision to allow or deny one, and the mark that starts
+  a deletion. A person's approval of a tool call is a `tool.call.authorized` with
+  `decidedBy: "human"` ([`approving-tool-calls.md`](./approving-tool-calls.md)). The filter
+  also lets in `approval.*` and `config.changed` events, which nothing writes today.
 - **Who acted.** Each record carries `initiator`, `principal` and `parentRunId` from the
   event. A [principal](./glossary.md#principal) is a stand-in ID the host issues for a person. The record never
   holds a name or an email, and only the host can map the ID back to a person.
@@ -142,14 +142,15 @@ the log can always say whether the tool was attempted.
 
 ## Commands that change a conversation
 
-Four commands change a conversation: append a message, create a [branch](./glossary.md#branch), move the [path](./glossary.md#path),
-and mark the conversation deleted. Each one that moves the [head](./glossary.md#head) carries
+Six commands change a conversation: append a message, create a [branch](./glossary.md#branch), move the
+[path](./glossary.md#path), archive it, unarchive it, and mark it deleted. Each one that moves the [head](./glossary.md#head) carries
 `expectedHeadNodeId`. The head is the message the conversation currently ends on. If the
 head has moved since the client last looked, the command is rejected and the client
 retries with the new head.
 
-`packages/http` gives each command a route. Cancelling a run and sending a client-side
-tool's result have routes of their own. Every route takes the [tenant](./glossary.md#tenant) and principal from
+The HTTP host gives each command a route except archive and unarchive, which a host's own
+code calls on the `ConversationWriter`. Cancelling a run, sending a client-side tool's
+result and answering an approval have routes of their own. Every route takes the [tenant](./glossary.md#tenant) and principal from
 the host's identity [resolver](./glossary.md#resolver), never from the request body.
 [`hosting.md`](./hosting.md#who-is-calling) explains the resolver.
 

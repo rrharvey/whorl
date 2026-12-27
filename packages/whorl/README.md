@@ -155,7 +155,7 @@ built and tested together.
 | [`@rharvey/whorl-postgres`](https://www.npmjs.com/package/@rharvey/whorl-postgres)           | Storage on Postgres                                                 |
 | [`@rharvey/whorl-opentelemetry`](https://www.npmjs.com/package/@rharvey/whorl-opentelemetry) | Each run, model call and tool call sent to OpenTelemetry            |
 | [`@rharvey/whorl-devtools`](https://www.npmjs.com/package/@rharvey/whorl-devtools)           | The `whorl-dev` command and its web UI                              |
-| [`@rharvey/whorl-testing`](https://www.npmjs.com/package/@rharvey/whorl-testing)             | Test kits for writing your own storage driver                       |
+| [`@rharvey/whorl-testing`](https://www.npmjs.com/package/@rharvey/whorl-testing)             | Test kits for writing your own storage driver or model provider     |
 
 ## Project status
 

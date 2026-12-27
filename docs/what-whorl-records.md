@@ -136,7 +136,7 @@ until the host deletes them itself
 Who pays, how much, over what window, and what an unpriced call counts as are product
 decisions, so the host enforces a cap. The metrics [projection](./glossary.md#projection) reports what Whorl's own
 steps cost ([`metrics.md`](./metrics.md)). The host adds what its own records say the
-tools spent, and decides. `priceUsage` and `priceSpend` from `whorl/metrics` price the
+tools spent, and decides. `priceUsage` and `priceSpend` from `@rharvey/whorl/metrics` price the
 host's calls against the same [price sheet](./glossary.md#price-sheet), so both halves share one currency.
 
 A host checks its cap before a turn starts, in its own code in front of the message
@@ -145,7 +145,7 @@ how many model calls a turn makes, and `turnTimeoutMs` ends a turn that works to
 ([`how-a-turn-runs.md`](./how-a-turn-runs.md#when-a-turn-runs-out-of-time)). A tool bounds
 its own outside calls.
 
-An [experiment](./glossary.md#experiment)'s ceiling in `whorl/eval` follows the same split. The runner reads harness
+An [experiment](./glossary.md#experiment)'s ceiling in `@rharvey/whorl/eval` follows the same split. The runner reads harness
 spend from the metrics projection. Before each trial it hands that total to the host's
 `beforeTrial` function, and the host adds its own records and says whether to go on
 ([`evals.md`](./evals.md#the-spend-ceiling)).

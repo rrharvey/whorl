@@ -84,9 +84,12 @@ The `whorl` command line prints the same answers as JSON, for scripts and coding
 Each output carries the ids the next command takes, and the exit code says whether the
 answer is clean.
 
-The dev tools only read, with one exception. Trying a change against a recorded run goes
-through a [replay](./glossary.md#replay), which writes a new run and never touches the old one. The dev tools
-never take over writing a conversation that a live application owns.
+Looking at a conversation never writes to it. Sending a message, answering a waiting tool,
+archiving and deleting do write, so use them only on conversations no other program is
+running. Whorl lets one program at a time write to a conversation, so writing from the dev
+tools makes a live application's next write there fail. Trying a change against a recorded
+run goes through a [replay](./glossary.md#replay), which writes a new conversation and never touches the
+old one.
 
 [The dev tools](./devtools.md) and [the inspector](./devtools-inspector.md) cover the
 screens and every command.

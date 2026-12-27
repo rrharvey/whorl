@@ -312,11 +312,10 @@ type ContentHash = `${string}:${string}`;
 The prefix names the algorithm, so it can change without ambiguity and the
 two kinds stay apart on sight.
 
-Plain hashes address and verify content. Keyed hashes (`hmac-sha256:…`) are
-what audit keeps after the content is deleted. A plain hash of short,
-guessable content can be undone by hashing guesses until one matches. Without
-a key, audit's proof would turn into that guessing tool the moment the
-content went away.
+Plain hashes address and verify content. Keyed hashes (`hmac-sha256:…`)
+stand in for content tagged `secret`, whose value is dropped before the event
+is written. A plain hash of short, guessable content can be undone by hashing
+guesses until one matches. A keyed hash cannot be, without the key.
 
 A keyed hash is not anonymity. Equal hashes still mean equal content to anyone
 holding two records, and the key protects nothing once it leaks.

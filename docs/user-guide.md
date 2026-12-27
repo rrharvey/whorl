@@ -48,7 +48,7 @@ pnpm add @rharvey/whorl @rharvey/whorl-anthropic
 pnpm add -D @rharvey/whorl-devtools
 ```
 
-`whorl` also exports the types a [hook](./glossary.md#hook), a [guardrail](./glossary.md#guardrail) or a slot needs, and the
+`@rharvey/whorl` also exports the types a [hook](./glossary.md#hook), a [guardrail](./glossary.md#guardrail) or a slot needs, and the
 `inlineText` helper, so these two packages are all an agent imports.
 
 ## 2. Define the agent
@@ -106,10 +106,10 @@ The first run creates two files:
 
 - **`data/agent.db`** is the log. Add `data/` to `.gitignore`.
 - **`data/agent.db.secret-key`** is a development key Whorl generates. Keep it as long as you
-  keep the database, and never delete it on its own. Whorl uses it to fingerprint
-  content, so a record can still prove what a message said after the message itself is
-  deleted. A lost key cannot be rebuilt, and nobody can check those fingerprints without
-  it. [`secret-key.md`](./secret-key.md) says how to keep it safe.
+  keep the database, and never delete it on its own. Whorl never stores
+  content tagged `secret`, such as an API key a tool created. It keeps a hash made with this
+  key instead, so you can later check whether a value was that secret. A lost key cannot be
+  rebuilt, and nobody can check those hashes without it. [`secret-key.md`](./secret-key.md) says how to keep it safe.
 
 An agent with a hook, resolver or guardrail also gets `data/agent.db.versions.json`, which
 [`whorl-dev` uses to notice a forgotten version bump](./devtools.md#when-a-version-was-not-bumped).
@@ -165,10 +165,11 @@ What else to set depends on what the tool does:
   the middle of the call, is it safe to call the tool again? Each call gets an
   `idempotencyKey` in its context. Set the field to `true` if your tool makes sure the same
   key only ever takes effect once. Whorl records both fields on the call. After a
-  crash, `reconcile` labels each unfinished call. With `true`, the label is `retry`,
-  which means it is safe to call the tool again with the same key. With `false`, the
-  label is `unknown-outcome`. Whorl never calls the tool again itself. Your host decides
-  what to do with the label.
+  crash, `recoverRuns` reads them. By default it calls no tool again. It fails each
+  unfinished call and ends the turn. A host can ask it to carry the turn on instead. Then a
+  tool with `true` is called again with the same key, and for a tool with `false` your
+  host's `unknownOutcome` function decides. `whorl-dev` always uses the default.
+  [Recovering after a crash](./surviving-a-crash.md#recovering-after-a-crash) covers both.
 - **A person must say yes first**, like a tool that deletes a note. Set
   `needsApproval: true`, or a function that answers for each call. The run pauses
   before the call starts, shows the person the call's arguments, and runs it only once
