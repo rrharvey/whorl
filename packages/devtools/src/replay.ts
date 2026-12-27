@@ -20,6 +20,7 @@ import {
   type RunTaint,
 } from '@rharvey/whorl/eval'
 import type { CommandContext } from '@rharvey/whorl/conversation'
+import { bindingName } from './agents.js'
 import type { HostOptions } from './host.js'
 
 export type { ReplayResult, RunAddress, RunTaint }
@@ -40,6 +41,7 @@ export type ReplayInput = Omit<
   | 'assembly'
   | 'tools'
   | 'secretHashKey'
+  | 'agent'
 >
 
 /**
@@ -52,6 +54,7 @@ export async function runReplay(
   host: HostOptions,
   input: ReplayInput,
 ): Promise<ReplayResult> {
+  const agent = bindingName(host)
   return replayRun({
     driver,
     renderer: host.renderer,
@@ -61,6 +64,9 @@ export async function runReplay(
     ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
     assembly: host.assembly,
     secretHashKey: host.secretHashKey,
+    // Binds the replay's conversation, so it lists under the agent that ran and
+    // a message sent there later gets the same one.
+    ...(agent === undefined ? {} : { agent }),
     ...(host.tools === undefined ? {} : { tools: host.tools }),
     ...(host.guardrails === undefined ? {} : { guardrails: host.guardrails }),
     ...(host.guardrail === undefined ? {} : { guardrail: host.guardrail }),

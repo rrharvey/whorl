@@ -14,6 +14,8 @@ no server. The run helpers then place that one definition somewhere:
   `resumeTurn`, `replayCase` and `createHttpHost`, from a definition plus a
   provider. The host adds its own driver, writer and identity resolver.
 
+`agentsServeConfig` builds the `whorl-dev` config for several agents at once.
+
 `createAgent` does both steps at once for a host that only uses
 `whorl-dev`:
 
@@ -956,6 +958,92 @@ The text of the answer. Empty when the run failed or paused for a client-side to
 
 ***
 
+### AgentsConfig
+
+**`Stable`**
+
+The shape `whorl-dev --config` loads for several agents over one database.
+
+#### Extends
+
+- `Omit`\<[`AgentConfig`](#agentconfig), `"hostOptions"`\>
+
+#### Properties
+
+##### agents
+
+```ts
+readonly agents: Readonly<Record<string, ServedAgentOptions>>;
+```
+
+##### db
+
+```ts
+readonly db: string;
+```
+
+###### Inherited from
+
+[`AgentConfig`](#agentconfig).[`db`](#db)
+
+##### defaultAgent?
+
+```ts
+readonly defaultAgent?: string;
+```
+
+##### hostRecorder?
+
+```ts
+readonly hostRecorder?: HostRecorder;
+```
+
+###### Inherited from
+
+[`AgentConfig`](#agentconfig).[`hostRecorder`](#hostrecorder)
+
+##### hostRecords?
+
+```ts
+readonly hostRecords?: HostRecordsProvider;
+```
+
+###### Inherited from
+
+[`AgentConfig`](#agentconfig).[`hostRecords`](#hostrecords)
+
+##### prices?
+
+```ts
+readonly prices?: PriceSheet;
+```
+
+###### Inherited from
+
+[`AgentConfig`](#agentconfig).[`prices`](#prices)
+
+##### readers?
+
+```ts
+readonly readers?: readonly string[];
+```
+
+###### Inherited from
+
+[`AgentConfig`](#agentconfig).[`readers`](#readers)
+
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
+```
+
+###### Inherited from
+
+[`AgentConfig`](#agentconfig).[`renderers`](#renderers)
+
+***
+
 ### AgentServeOptions
 
 **`Stable`**
@@ -1044,6 +1132,122 @@ readonly renderers?: readonly Renderer[];
 
 Renderers besides the agent's own, so `whorl-dev` can rebuild a step
 another one wrote, such as an experiment variant on another provider.
+
+***
+
+### AgentsServeOptions
+
+**`Stable`**
+
+Everything `agentsServeConfig` takes: the agents, and what they share.
+
+#### Extends
+
+- `Omit`\<[`AgentServeOptions`](#agentserveoptions), `"provider"` \| `"hostContext"`\>
+
+#### Properties
+
+##### agents
+
+```ts
+readonly agents: Readonly<Record<string, ServedAgentOptions>>;
+```
+
+The agents by name, each as `agentRunOptions` returns it. The same map
+works as `agents` in `createHttpHost`.
+
+##### db?
+
+```ts
+readonly db?: string;
+```
+
+Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
+reads a relative path from the config file's folder, and keeps the secret
+key beside the database as `<db>.secret-key`.
+
+###### Inherited from
+
+[`CreateAgentOptions`](#createagentoptions).[`db`](#db-4)
+
+##### defaultAgent?
+
+```ts
+readonly defaultAgent?: string;
+```
+
+The agent for a conversation that has messages and names none. Defaults to
+the first in `agents`.
+
+##### hostRecorder?
+
+```ts
+readonly hostRecorder?: HostRecorder;
+```
+
+The recorder the agent's tools write to, for a host that keeps no table
+of its own. `whorl-dev` gives it a store in the SQLite file when it was
+created without one, and reads its rows when `hostRecords` is not given.
+
+###### Inherited from
+
+[`CreateAgentOptions`](#createagentoptions).[`hostRecorder`](#hostrecorder-4)
+
+##### hostRecords?
+
+```ts
+readonly hostRecords?: HostRecordsProvider;
+```
+
+Reads the records the host keeps of work its tools and checks did, such
+as a model call a tool made, so `whorl-dev` shows each one beside its run
+and adds its cost to the run's.
+
+###### Inherited from
+
+[`CreateAgentOptions`](#createagentoptions).[`hostRecords`](#hostrecords-4)
+
+##### prices?
+
+```ts
+readonly prices?: PriceSheet;
+```
+
+What each model costs, so `whorl-dev` shows money beside tokens. Build it
+with `staticPriceSheet`. Whorl ships no prices, so without a sheet every
+cost reads as unpriced and only tokens show.
+
+###### Inherited from
+
+[`CreateAgentOptions`](#createagentoptions).[`prices`](#prices-4)
+
+##### readers?
+
+```ts
+readonly readers?: readonly string[];
+```
+
+The readers the host runs against its log, by the name each saves its
+checkpoints under. A Delete in `whorl-dev` erases a conversation once
+every one of them has read past it. Omit it and Delete waits for every
+reader that has saved a place in the database.
+
+###### Inherited from
+
+[`CreateAgentOptions`](#createagentoptions).[`readers`](#readers-4)
+
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
+```
+
+Renderers besides the agent's own, so `whorl-dev` can rebuild a step
+another one wrote, such as an experiment variant on another provider.
+
+###### Inherited from
+
+[`CreateAgentOptions`](#createagentoptions).[`renderers`](#renderers-4)
 
 ***
 
@@ -1204,7 +1408,7 @@ key beside the database as `<db>.secret-key`.
 
 ###### Inherited from
 
-[`AgentServeOptions`](#agentserveoptions).[`db`](#db-1)
+[`AgentServeOptions`](#agentserveoptions).[`db`](#db-2)
 
 ##### ~~guardrail?~~
 
@@ -1272,7 +1476,7 @@ created without one, and reads its rows when `hostRecords` is not given.
 
 ###### Inherited from
 
-[`AgentServeOptions`](#agentserveoptions).[`hostRecorder`](#hostrecorder-1)
+[`AgentServeOptions`](#agentserveoptions).[`hostRecorder`](#hostrecorder-2)
 
 ##### hostRecords?
 
@@ -1286,7 +1490,7 @@ and adds its cost to the run's.
 
 ###### Inherited from
 
-[`AgentServeOptions`](#agentserveoptions).[`hostRecords`](#hostrecords-1)
+[`AgentServeOptions`](#agentserveoptions).[`hostRecords`](#hostrecords-2)
 
 ##### maxSteps?
 
@@ -1378,7 +1582,7 @@ cost reads as unpriced and only tokens show.
 
 ###### Inherited from
 
-[`AgentServeOptions`](#agentserveoptions).[`prices`](#prices-1)
+[`AgentServeOptions`](#agentserveoptions).[`prices`](#prices-2)
 
 ##### provider
 
@@ -1405,7 +1609,7 @@ reader that has saved a place in the database.
 
 ###### Inherited from
 
-[`AgentServeOptions`](#agentserveoptions).[`readers`](#readers-1)
+[`AgentServeOptions`](#agentserveoptions).[`readers`](#readers-2)
 
 ##### renderers?
 
@@ -1418,7 +1622,7 @@ another one wrote, such as an experiment variant on another provider.
 
 ###### Inherited from
 
-[`AgentServeOptions`](#agentserveoptions).[`renderers`](#renderers-1)
+[`AgentServeOptions`](#agentserveoptions).[`renderers`](#renderers-2)
 
 ##### replyRetries?
 
@@ -2066,6 +2270,243 @@ step with `unsupported-media` before any call goes out.
 
 ***
 
+### ServedAgentOptions
+
+**`Stable`**
+
+One agent of several in `whorl-dev`: what `agentRunOptions` returns, and the
+value its tools, hooks and guardrails read as `host`.
+
+#### Extends
+
+- [`AgentRunConfig`](whorl/run.md#agentrunconfig)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`adapter`](whorl/run.md#adapter-3)
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The name of the agent this run is, written on `run.started`. A run for a
+conversation bound to another agent is refused before anything is
+written, with the code `other-agent`. A conversation with no binding takes
+any agent, because the host decides what an unbound conversation counts as.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`agent`](whorl/run.md#agent-3)
+
+##### assembly
+
+```ts
+readonly assembly: AssemblyConfig;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
+
+##### ~~guardrail?~~
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-2)
+
+##### hooks?
+
+```ts
+readonly hooks?: ProposalHookRegistry;
+```
+
+Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`hooks`](whorl/run.md#hooks-3)
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value every tool, hook and guardrail of this agent reads as `host` on each turn.
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-9)
+
+##### modelSettings
+
+```ts
+readonly modelSettings: ModelSettings;
+```
+
+The model settings every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks others for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`modelSettings`](whorl/run.md#modelsettings-8)
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`policy`](whorl/run.md#policy-2)
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-4)
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replyRetries`](whorl/run.md#replyretries-2)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](whorl/run.md#stepsettings-3) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-5)
+
+##### slots?
+
+```ts
+readonly slots?: object;
+```
+
+The run's declared slots, if it has any, and the resolvers their `ref` members need.
+
+###### declarations
+
+```ts
+readonly declarations: readonly SlotDeclaration[];
+```
+
+###### resolvers?
+
+```ts
+readonly resolvers?: ResolverRegistry;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-7)
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, its settings and the tool choice for one step. Asked once
+per step, after the hooks and before assembly. Absent means every step
+runs with `model` and `modelSettings` and says nothing about tool choice.
+
+`resumeTurn` asks the same function for the steps after a suspension, with
+a context rebuilt from the log, so a host passes the same function to both.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`stepSettings`](whorl/run.md#stepsettings-3)
+
+##### tools?
+
+```ts
+readonly tools?: ToolRegistry;
+```
+
+The handlers behind the declarations.
+
+When `assembly.tools` is left out, the registry's declarations are what the
+request offers — which is the shape a host wants nine times in ten. Setting
+both is for a host that offers a tool it cannot run here, such as a
+client-side one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-10)
+
+***
+
 ### Skill
 
 **`Stable`**
@@ -2570,6 +3011,42 @@ beside it.
 #### Returns
 
 [`AgentConfig`](#agentconfig)
+
+***
+
+### agentsServeConfig()
+
+```ts
+function agentsServeConfig(options): AgentsConfig;
+```
+
+**`Stable`**
+
+Places several agents in one `whorl-dev`, over one database.
+
+```ts
+export default agentsServeConfig({
+  db: 'data/agents.db',
+  agents: {
+    notes: agentRunOptions(notesAgent, provider),
+    weather: agentRunOptions(weatherAgent, provider),
+  },
+})
+```
+
+You pick the agent when you start a conversation, and the first message ties
+the conversation to it. The database, prices, host records and readers are
+shared by every agent.
+
+#### Parameters
+
+##### options
+
+[`AgentsServeOptions`](#agentsserveoptions)
+
+#### Returns
+
+[`AgentsConfig`](#agentsconfig)
 
 ***
 

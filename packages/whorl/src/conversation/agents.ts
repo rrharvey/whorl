@@ -12,6 +12,19 @@ import { decodeEvent } from '../events/codec.js'
 import type { ConversationQuery, ConversationScope, StorageDriver, StreamId } from '../log/index.js'
 import { CONVERSATION_AGENT_BOUND } from './events.js'
 
+const AGENT_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/i
+
+/**
+ * Whether a host may write this name into the log as an agent's: letters,
+ * digits, `.`, `_` and `-`, starting with a letter or digit, at most 64
+ * characters.
+ *
+ * @advanced
+ */
+export function isAgentName(name: string): boolean {
+  return AGENT_NAME.test(name)
+}
+
 /**
  * The agent a conversation is bound to, read off seq 1 of its stream.
  * Undefined for a conversation with no binding, and for one that does not

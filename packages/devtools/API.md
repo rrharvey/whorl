@@ -9,6 +9,7 @@ Entries whose names end in `/advanced` hold the advanced exports, which may chan
 minor release. Every other entry holds stable exports, which keep their shape until the next
 major release.
 
+- interface `AgentsHostOptions`: Several agents over one database, with the key they share.
 - interface `CliDeps`: What the `whorl` CLI needs from outside: how to open the log, and the host's config.
 - interface `CliResult`: What a CLI command produced: its exit code and the text for standard output.
 - interface `ConfigHostOptions`: A host as a `--config` or `--host-module` file gives it.
@@ -17,6 +18,7 @@ major release.
 - interface `DatabaseOptions`: Which SQLite database the dev tools open.
 - interface `DevtoolsServer`: The dev tools HTTP server: a request listener, and a way to start listening.
 - interface `DevtoolsServerOptions`: What the dev tools server reads and runs: the driver, and the host's agent when it should send, replay or rebuild.
+- interface `HostAgentOptions`: One agent of several a dev tools server runs: its run options, and the value its tools read as `host`.
 - interface `HostOptions`: The agent's run options, plus the key every conversation write needs.
 - re-export `HostRecord`
 - re-export `HostRecordsProvider`
@@ -74,7 +76,7 @@ Advanced. Imported from `@rharvey/whorl-devtools/advanced`. The [reference page]
 - interface `RunVerification`: Whether each step of a run can be rebuilt from the log to the same bytes it sent.
 - interface `ScoreOptions`: The scorers to run.
 - function `scoreRun(driver: StorageDriver, scope: ConversationScope, runId: RunId, options: ScoreOptions): Promise<readonly ScoreRecord[]>`: Every row this run's own set of scorers wrote for it.
-- function `sendMessage(driver: StorageDriver, writers: ConversationWriters, host: HostOptions, scope: ConversationScope, context: CommandContext, input: SendMessageInput): Promise<SendMessageOutcome>`: Appends the message — or, with `fork`, cuts a branch at an older node and appends there — and starts a run, then answers without waiting for it.
+- function `sendMessage(driver: StorageDriver, writers: ConversationWriters, host: HostOptions | AgentsHostOptions, scope: ConversationScope, context: CommandContext, input: SendMessageInput): Promise<SendMessageOutcome>`: Appends the message — or, with `fork`, cuts a branch at an older node and appends there — and starts a run, then answers without waiting for it.
 - interface `SendMessageInput`: A message to send from the dev tools, with the head it follows.
 - type `SendMessageOutcome`: Whether the message was written, and if not, why.
 - type `SlotMemberText`: How a member's text was found.

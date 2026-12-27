@@ -424,6 +424,9 @@ takes the definition's fields and these together. `whorl-dev` checks the file wh
 starts, and stops on a field it would not use, with the field named. `--config <path>`
 names another file.
 
+To run several agents at once, use `agentsServeConfig` with a map of them
+([`serving-several-agents.md`](./serving-several-agents.md#several-agents-in-whorl-dev)).
+
 Paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
 file's own folder, so `whorl-dev` finds the same files from any folder you start it in.
 The secret key sits beside the database it opens, as `<db>.secret-key`, whether `db` or
@@ -435,16 +438,16 @@ missing. A third file, `<db>.versions.json`, holds the hashes `whorl-dev` uses t
 
 Flags on the command line win over the same field in the config:
 
-| Flag                        | What it sets                                                             |
-| --------------------------- | ------------------------------------------------------------------------ |
-| `--config <path>`           | The config file. The default is `./whorl.config.ts`                      |
-| `--host-module <path>`      | A file whose default export is `HostOptions`, used over the config's own |
-| `--db <path>`               | The database file                                                        |
-| `--port <n>`                | The port. The default is 4319                                            |
-| `--host <address>`          | The address to listen on. The default is `127.0.0.1`                     |
-| `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools`          |
-| `--diagnostics-file <path>` | The host's diagnostics file, which `/health` reads faults from           |
-| `--quiet`                   | Print only what went wrong                                               |
+| Flag                        | What it sets                                                                |
+| --------------------------- | --------------------------------------------------------------------------- |
+| `--config <path>`           | The config file. The default is `./whorl.config.ts`                         |
+| `--host-module <path>`      | A file whose default export is `HostOptions`, used over the config's agents |
+| `--db <path>`               | The database file                                                           |
+| `--port <n>`                | The port. The default is 4319                                               |
+| `--host <address>`          | The address to listen on. The default is `127.0.0.1`                        |
+| `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools`             |
+| `--diagnostics-file <path>` | The host's diagnostics file, which `/health` reads faults from              |
+| `--quiet`                   | Print only what went wrong                                                  |
 
 ### Showing what it costs
 

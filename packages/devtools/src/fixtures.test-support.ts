@@ -213,6 +213,8 @@ export async function recordTurn(
     readonly parentRunId?: RunId
     /** Files sent with the message, stored as blobs. */
     readonly files?: readonly FileInput[]
+    /** The agent the run names. The conversation is never bound to it. */
+    readonly agent?: string
   } = {},
 ): Promise<RunId> {
   const conversation = await openConversation(driver, SCOPE, {
@@ -233,6 +235,7 @@ export async function recordTurn(
   const result = await runTurn({
     driver,
     conversation,
+    ...(options.agent === undefined ? {} : { agent: options.agent }),
     context: { ...context(), initiator: 'system', causedBy: asked.eventId },
     renderer: options.renderer ?? jsonRenderer,
     adapter,

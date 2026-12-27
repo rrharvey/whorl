@@ -650,6 +650,16 @@ The rows a search kept, and how many matched before the limit cut them.
 
 #### Properties
 
+##### agents
+
+```ts
+readonly agents: readonly string[];
+```
+
+Every agent any conversation of the tenant belongs to, in name order. The
+filters do not narrow it, so a list filtered to one agent still offers the
+others.
+
 ##### conversations
 
 ```ts
@@ -763,6 +773,15 @@ readonly runs: readonly TimelineRun[];
 A conversation's tree as the dev tools show it.
 
 #### Properties
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent the conversation belongs to, by the same rule as a listing.
+Absent before the first message, and when nothing names one.
 
 ##### archived
 
@@ -1855,6 +1874,16 @@ readonly scorers?: readonly AnyScorer[];
 A message to send from the dev tools, with the head it follows.
 
 #### Properties
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent to answer, for the first message of a conversation. Left out,
+the default agent does. Every later message goes to the conversation's own
+agent, and one that names another is refused.
 
 ##### expectedHeadNodeId
 
@@ -3653,6 +3682,12 @@ type SendMessageOutcome =
   error: string;
   ok: false;
   reason: "destroyed";
+}
+  | {
+  agent: string | undefined;
+  error: string;
+  ok: false;
+  reason: "other-agent";
 };
 ```
 
@@ -3710,6 +3745,21 @@ Whether the message was written, and if not, why.
 
 The id belonged to a conversation that was deleted and erased. The id
 cannot be used again, so a new conversation needs a new one.
+
+***
+
+##### Type Literal
+
+```ts
+{
+  agent: string | undefined;
+  error: string;
+  ok: false;
+  reason: "other-agent";
+}
+```
+
+The conversation belongs to another agent, or to one that is not served. Nothing was written.
 
 ***
 
@@ -4261,6 +4311,10 @@ message is on disk by the time this returns; what the run does next shows
 up in the conversation's recorded events, which is where the UI reads it
 from. A message to an archived conversation unarchives it.
 
+The first message binds the conversation to the agent that answers it, in
+the same write. A message naming an agent that is not served throws a
+`TypeError`.
+
 #### Parameters
 
 ##### driver
@@ -4273,7 +4327,8 @@ from. A message to an archived conversation unarchives it.
 
 ##### host
 
-[`HostOptions`](../whorl-devtools.md#hostoptions)
+  \| [`HostOptions`](../whorl-devtools.md#hostoptions)
+  \| [`AgentsHostOptions`](../whorl-devtools.md#agentshostoptions)
 
 ##### scope
 

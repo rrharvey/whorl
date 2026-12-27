@@ -580,7 +580,7 @@ async function rebuildStep(
   const renderer = known.find((candidate) => candidate.version === recipe.rendererVersion)
   if (renderer === undefined) {
     return unavailable(
-      `this step was rendered by ${recipe.rendererVersion}, and this build renders ${known.map((candidate) => candidate.version).join(', ')}`,
+      `this step was rendered by ${recipe.rendererVersion}, and this build renders ${[...new Set(known.map((candidate) => candidate.version))].join(', ')}`,
     )
   }
   let slots: Parameters<typeof DEFAULT_POLICY.replay>[0]['slots'] = []

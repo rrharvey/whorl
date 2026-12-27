@@ -110,3 +110,4 @@ below. Link the record from the page that describes the behavior.
 | [0074](./0074-provider-options-add-to-a-request-and-never-override.md)           | Provider options add to a request, and never override Whorl's settings           |
 | [0075](./0075-people-see-the-arguments-they-answer-for.md)                       | A browser sees the arguments a person has to answer for                          |
 | [0076](./0076-diagnostics-keeps-back-error-messages.md)                          | Diagnostics keeps back an error's message unless the host asks for it            |
+| [0077](./0077-whorl-dev-runs-several-agents.md)                                  | One `whorl-dev` runs several agents over one database                            |

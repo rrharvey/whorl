@@ -18,8 +18,11 @@ major release.
 - interface `AgentReply`: What one message to the agent came back with.
 - function `agentRunOptions(definition: AgentDefinition, provider: ModelProvider): AgentRunOptions`: Joins a definition to a provider, in the shape the run functions take.
 - type `AgentRunOptions`: The agent's share of a run's arguments.
+- interface `AgentsConfig`: The shape `whorl-dev --config` loads for several agents over one database.
 - function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
 - interface `AgentServeOptions`: Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
+- function `agentsServeConfig(options: AgentsServeOptions): AgentsConfig`: Places several agents in one `whorl-dev`, over one database.
+- interface `AgentsServeOptions`: Everything `agentsServeConfig` takes: the agents, and what they share.
 - type `AgentTool`: Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs.
 - re-export `ApprovalRule`
 - type `ArgumentsOf`: The arguments `run` receives for a schema: the schema's output type, or plain JSON.
@@ -62,6 +65,7 @@ major release.
 - interface `SchemaIssue`: One problem a schema found in a value: what is wrong, and where.
 - type `SchemaResult`: A schema's answer for one value: the parsed value, or the issues it found.
 - interface `SendOptions`: What goes with a message beside its text.
+- interface `ServedAgentOptions`: One agent of several in `whorl-dev`: what `agentRunOptions` returns, and the value its tools, hooks and guardrails read as `host`.
 - interface `Skill`: One skill, as a host declares it on `defineAgent`.
 - interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
 - function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
@@ -358,6 +362,7 @@ Advanced. Imported from `@rharvey/whorl/conversation/advanced`. The [reference p
 - function `conversationAgent(driver: StorageDriver, scope: ConversationScope): Promise<string | undefined>`: The agent a conversation is bound to, read off seq 1 of its stream.
 - const `EMPTY_TREE: ConversationTree`: The tree of a conversation with no events.
 - function `foldStream(driver: StorageDriver, stream: StreamId, through: number, batchSize: number): Promise<ConversationTree>`: Reads a stream from the start and folds it, stopping after `through`.
+- function `isAgentName(name: string): boolean`: Whether a host may write this name into the log as an agent's: letters, digits, `.`, `_` and `-`, starting with a letter or digit, at most 64 characters.
 
 ## @rharvey/whorl/run
 

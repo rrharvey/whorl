@@ -41,7 +41,17 @@ import { conversationCost, runCost } from './cost.js'
 import { stepRequest, verifyRun } from './context.js'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { healthReport } from './health.js'
-import type { HostOptions } from './host.js'
+import {
+  agentOf,
+  agentOfRun,
+  agentToRun,
+  rebuildOptions,
+  servedAgents,
+  type RebuildSources,
+  type RecordedAgent,
+  type ServedAgents,
+} from './agents.js'
+import type { AgentsHostOptions, HostOptions } from './host.js'
 import {
   hostRecordErasers,
   hostRecordsFrom,
@@ -59,7 +69,7 @@ import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { conversationReport, runReport } from './report.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import { scoreRun } from './score.js'
-import type { ServeConfig } from './serve-config.js'
+import { configuredHost, type ServeConfig } from './serve-config.js'
 import { runSlots } from './slots.js'
 import { listTenants, resolveTenant } from './tenant.js'
 
@@ -79,7 +89,7 @@ export interface CliDeps {
    */
   readonly openDriver?: (path: string) => StorageDriver | Promise<StorageDriver>
   /** Enables `verify` and `replay`. Without it, both exit 2 with a plain explanation. */
-  readonly host?: HostOptions
+  readonly host?: HostOptions | AgentsHostOptions
   /**
    * Enables `verify` without `host`, for a bin that should check contexts and
    * never write. When both are given, this one wins.
@@ -116,6 +126,20 @@ export interface CliDeps {
 export interface CliResult {
   readonly exitCode: number
   readonly stdout: string
+}
+
+/** What a command runs with: the caller's deps, and the agents the config or the caller serves. */
+interface CommandDeps extends CliDeps {
+  readonly served?: ServedAgents
+}
+
+/** Rebuilding needs an agent's own slots, so it uses the agents the caller passed and no others. */
+function rebuildSources(deps: CliDeps): RebuildSources {
+  return {
+    served: deps.host === undefined ? undefined : servedAgents(deps.host),
+    ...(deps.renderer === undefined ? {} : { renderer: deps.renderer }),
+    ...(deps.renderers === undefined ? {} : { renderers: deps.renderers }),
+  }
 }
 
 class UsageError extends Error {}
@@ -205,8 +229,21 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   }
   const configDir =
     configFlag === undefined ? undefined : dirname(resolve(process.cwd(), configFlag))
-  const withConfig: CliDeps = {
+  const host = deps.host ?? configuredHost(config)
+  let served: ServedAgents | undefined
+  try {
+    served =
+      host === undefined
+        ? undefined
+        : servedAgents({ ...host, secretHashKey: unusedSecretHashKey() })
+  } catch (error) {
+    return fail(error)
+  }
+  const withConfig: CommandDeps = {
     ...deps,
+    // Which agent a conversation belongs to can depend on the agents served,
+    // so the list agrees with `whorl-dev` when both read one config.
+    ...(served === undefined ? {} : { served }),
     ...(deps.prices === undefined && config.prices !== undefined ? { prices: config.prices } : {}),
     ...(deps.hostRecords === undefined && config.hostRecords !== undefined
       ? { hostRecords: config.hostRecords }
@@ -313,7 +350,7 @@ async function scopeFrom(
 async function dispatch(
   driver: StorageDriver,
   args: ParsedArgs,
-  deps: CliDeps,
+  deps: CommandDeps,
 ): Promise<CliResult> {
   if (args.command === 'tenants') {
     return ok({ tenants: await listTenants(driver) })
@@ -327,6 +364,7 @@ async function dispatch(
       const principal = args.flags.get('principal')
       const search = args.flags.get('search')
       const since = args.flags.get('since')
+      const agent = args.flags.get('agent')
       const limit = args.flags.get('limit')
       return ok(
         await searchConversations(driver, tenant, {
@@ -335,6 +373,10 @@ async function dispatch(
           ...(principal === undefined ? {} : { principal }),
           ...(search === undefined ? {} : { search }),
           ...(since === undefined ? {} : { since: parseTime(since, '--since') }),
+          ...(agent === undefined ? {} : { agent }),
+          ...(deps.served === undefined
+            ? {}
+            : { agentOf: (recorded: RecordedAgent) => agentOf(deps.served, recorded) }),
           ...(limit === undefined ? {} : { limit: parseLimit(limit, '--limit') }),
         }),
       )
@@ -480,7 +522,11 @@ async function dispatch(
     if (args.sub === 'slots') {
       const runId = requirePositional(args, 0, 'runId')
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
-      return ok(await runSlots(driver, scope, toRunId(runId), deps.host?.slots))
+      const agent =
+        deps.host === undefined
+          ? undefined
+          : await agentOfRun(driver, servedAgents(deps.host), scope, toRunId(runId))
+      return ok(await runSlots(driver, scope, toRunId(runId), agent?.slots))
     }
     if (args.sub === 'suspended') {
       const runId = requirePositional(args, 0, 'runId')
@@ -495,46 +541,36 @@ async function dispatch(
       }
     }
     if (args.sub === 'request') {
-      const renderer = deps.renderer ?? deps.host?.renderer ?? deps.renderers?.[0]
-      if (renderer === undefined) {
-        return {
-          exitCode: 2,
-          stdout: `${JSON.stringify({ error: 'no renderer configured — embed runCli() with a `renderer` or `host` to use request' })}\n`,
-        }
-      }
       const runId = requirePositional(args, 0, 'runId')
       const step = Number(requireFlag(args, 'step'))
       if (!Number.isInteger(step) || step < 0) {
         throw new UsageError('--step must be a step index, counting from 0')
       }
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
-      const result = await stepRequest(driver, scope, toRunId(runId), step, {
-        renderer,
-        ...(deps.renderers === undefined ? {} : { renderers: deps.renderers }),
-        ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
-        ...(deps.host?.tools === undefined ? {} : { tools: deps.host.tools.declarations }),
-      })
+      const rebuild = await rebuildOptions(driver, scope, toRunId(runId), rebuildSources(deps))
+      if (rebuild === undefined) {
+        return {
+          exitCode: 2,
+          stdout: `${JSON.stringify({ error: 'no renderer configured — embed runCli() with a `renderer` or `host` to use request' })}\n`,
+        }
+      }
+      const result = await stepRequest(driver, scope, toRunId(runId), step, rebuild)
       // The same split as `verify`: 0 when the rebuild is what was sent, 1
       // when it is not, 2 when nothing could be rebuilt.
       const exitCode = result.status === 'match' ? 0 : result.status === 'mismatch' ? 1 : 2
       return { exitCode, stdout: `${JSON.stringify(result, undefined, 2)}\n` }
     }
     if (args.sub === 'verify') {
-      const renderer = deps.renderer ?? deps.host?.renderer ?? deps.renderers?.[0]
-      if (renderer === undefined) {
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      const rebuild = await rebuildOptions(driver, scope, toRunId(runId), rebuildSources(deps))
+      if (rebuild === undefined) {
         return {
           exitCode: 2,
           stdout: `${JSON.stringify({ error: 'no renderer configured — embed runCli() with a `renderer` or `host` to use verify' })}\n`,
         }
       }
-      const runId = requirePositional(args, 0, 'runId')
-      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
-      const result = await verifyRun(driver, scope, toRunId(runId), {
-        renderer,
-        ...(deps.renderers === undefined ? {} : { renderers: deps.renderers }),
-        ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
-        ...(deps.host?.tools === undefined ? {} : { tools: deps.host.tools.declarations }),
-      })
+      const result = await verifyRun(driver, scope, toRunId(runId), rebuild)
       // clean -> 0 (ran, and the record checks out); diverged -> 1 (ran, and
       // it doesn't); incomplete -> 2 (didn't fully check, so neither answer
       // is warranted) — see `VerificationStatus`.
@@ -569,6 +605,9 @@ async function dispatch(
       scope: await scopeFrom(driver, args, requireFlag(args, 'conversation')),
       runId: toRunId(runId),
     }
+    const found = await agentToRun(driver, servedAgents(deps.host), source.scope, source.runId)
+    if ('error' in found) throw new Error(found.error)
+    const host = found.agent
     const intoConversation = requireFlag(args, 'into')
     const into: ConversationScope = {
       tenantId: source.scope.tenantId,
@@ -583,11 +622,11 @@ async function dispatch(
     const promptVersion = args.flags.get('prompt-version')
     const result =
       promptText !== undefined
-        ? await editPrompt(driver, deps.host, source, into, context, {
+        ? await editPrompt(driver, host, source, into, context, {
             text: promptText,
             ...(promptVersion === undefined ? {} : { version: promptVersion }),
           })
-        : await runReplay(driver, deps.host, { source, into, context })
+        : await runReplay(driver, host, { source, into, context })
     return ok(result)
   }
 

@@ -41,13 +41,17 @@ export function versionsPath(dbPath: string): string {
  * that cannot be read counts as empty. One that cannot be written is reported,
  * and `whorl-dev` carries on.
  */
-export function checkVersions(dbPath: string, config: AgentRunConfig): readonly string[] {
+export function checkVersions(
+  dbPath: string,
+  ...agents: readonly AgentRunConfig[]
+): readonly string[] {
   if (dbPath === IN_MEMORY) return []
   const path = versionsPath(dbPath)
   const known = readKnown(path)
   const messages: string[] = []
   let changed = false
-  for (const piece of piecesOf(config)) {
+  const pieces = agents.flatMap((config) => piecesOf(config).map((piece) => ({ config, piece })))
+  for (const { config, piece } of pieces) {
     // The agent's name is part of the key, because two agents may share a
     // database and each have a hook called `profile` at version 1.
     const key = JSON.stringify([config.agent ?? '', piece.name, piece.version])
@@ -58,7 +62,7 @@ export function checkVersions(dbPath: string, config: AgentRunConfig): readonly 
     changed = true
     if (before !== undefined) {
       messages.push(
-        `${piece.name} changed but its version is still ${JSON.stringify(piece.version)}. ` +
+        `${agents.length > 1 ? `${config.agent}: ` : ''}${piece.name} changed but its version is still ${JSON.stringify(piece.version)}. ` +
           'Bump the version if it behaves differently, so new runs can be told from old ones.',
       )
     }

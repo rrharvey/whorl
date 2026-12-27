@@ -32,7 +32,7 @@ export {
 export { type RunListing } from './runs.js'
 export { type TimelineRun } from './timeline.js'
 
-export type { ConfigHostOptions, HostOptions } from './host.js'
+export type { AgentsHostOptions, ConfigHostOptions, HostAgentOptions, HostOptions } from './host.js'
 
 export { type HostRecord, type HostRecordsProvider } from './host-records.js'
 

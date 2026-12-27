@@ -7,9 +7,10 @@
  * parses to, not what gets rendered — so the assertion belongs here.
  */
 
-import { render } from '@solidjs/testing-library'
+import { fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.jsx'
+import { setServer } from './state.js'
 
 const TENANTS = { tenants: [{ tenantId: 't1' }] }
 
@@ -35,7 +36,11 @@ describe('route dispatch', () => {
     )
   })
 
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    setServer(undefined)
+    globalThis.localStorage.clear()
+  })
 
   it('says there is no health screen rather than quietly drawing the conversation', async () => {
     const { container } = at('#/c/c1/health')
@@ -62,5 +67,51 @@ describe('route dispatch', () => {
 
     expect(container.querySelector('.main')?.textContent).toContain('Name one in the sidebar')
     expect(container.querySelector('.tenant-input')).not.toBeNull()
+  })
+
+  it('names the picked agent on a new conversation, and sends it with the first message', async () => {
+    const posted: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((input, init) => {
+        const path = typeof input === 'string' ? input : ''
+        if (typeof init?.body === 'string') posted.push(JSON.parse(init.body))
+        if (path.startsWith('/capabilities'))
+          return Promise.resolve(
+            answer({
+              write: true,
+              delete: true,
+              agents: [
+                { name: 'notes', model: 'm' },
+                { name: 'weather', model: 'm' },
+              ],
+              defaultAgent: 'notes',
+            }),
+          )
+        if (path.startsWith('/health')) return Promise.resolve(new Response('{}', { status: 500 }))
+        if (path.startsWith('/tenants')) return Promise.resolve(answer(TENANTS))
+        if (path.includes('/events'))
+          return Promise.resolve(answer({ events: [], runs: [], calls: [], metrics: {} }))
+        if (path.startsWith('/conversations/c1'))
+          return Promise.resolve(
+            answer({ deleted: false, archived: false, branches: [], nodes: [] }),
+          )
+        return Promise.resolve(answer({ conversations: [], matched: 0, agents: [] }))
+      }),
+    )
+    const { container } = at('#/c/c1')
+    await vi.waitFor(() => {
+      expect(container.querySelector('.page-agent')?.textContent).toBe('agent notes')
+    })
+    // Changing the pick before anything is said changes who will answer.
+    fireEvent.change(container.querySelector('.agent-pick')!, { target: { value: 'weather' } })
+    expect(container.querySelector('.page-agent')?.textContent).toBe('agent weather')
+
+    const box = container.querySelector<HTMLTextAreaElement>('.composer textarea')!
+    fireEvent.input(box, { target: { value: 'hello' } })
+    fireEvent.submit(box.closest('form')!)
+    await vi.waitFor(() => {
+      expect(posted).toMatchObject([{ text: 'hello', agent: 'weather' }])
+    })
   })
 })

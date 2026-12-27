@@ -23,6 +23,34 @@ export interface HostOptions extends AgentRunConfig {
 }
 
 /**
+ * One agent of several a dev tools server runs: its run options, and the value
+ * its tools read as `host`.
+ *
+ * @stable
+ */
+export interface HostAgentOptions extends AgentRunConfig {
+  /** The value every tool, hook and guardrail reads as `host` on each turn. Never logged. */
+  readonly hostContext?: unknown
+}
+
+/**
+ * Several agents over one database, with the key they share. The map is the
+ * one `createHttpHost` takes as `agents`.
+ *
+ * @stable
+ */
+export interface AgentsHostOptions {
+  /** The agents by name. The key names the agent. */
+  readonly agents: Readonly<Record<string, HostAgentOptions>>
+  /**
+   * The agent for a conversation that has messages and names none. Defaults to
+   * the first in `agents`.
+   */
+  readonly defaultAgent?: string
+  readonly secretHashKey: SecretHashKey
+}
+
+/**
  * A host as a `--config` or `--host-module` file gives it. The key may be left
  * out: `whorl-dev` then reads it from `<database>.secret-key` beside the
  * database it opens, and generates that file on the first run.

@@ -7,4 +7,4 @@
  */
 
 export { applyEvent, EMPTY_TREE, foldStream } from './fold.js'
-export { conversationAgent } from './agents.js'
+export { conversationAgent, isAgentName } from './agents.js'

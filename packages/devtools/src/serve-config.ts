@@ -10,9 +10,14 @@
 
 import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rharvey/whorl/metrics'
 import type { Renderer } from '@rharvey/whorl/run'
-import type { ConfigHostOptions } from './host.js'
+import type { SecretHashKey } from '@rharvey/whorl/conversation'
+import { agentsIssues } from './agents.js'
+import type { AgentsHostOptions, ConfigHostOptions, HostAgentOptions } from './host.js'
 
-/** What a `--config` file's default export holds. `createAgent` builds it. */
+/**
+ * What a `--config` file's default export holds. `createAgent` builds it for one
+ * agent, and `agentsServeConfig` for several.
+ */
 export interface ServeConfig {
   readonly db?: string
   readonly port?: number
@@ -25,6 +30,18 @@ export interface ServeConfig {
    * it opens.
    */
   readonly hostOptions?: ConfigHostOptions
+  /**
+   * Several agents over this database, by name, in place of `hostOptions`. You
+   * pick one when you start a conversation.
+   */
+  readonly agents?: Readonly<Record<string, HostAgentOptions>>
+  /**
+   * With `agents`, the one for a conversation that has messages and names no
+   * agent. Defaults to the first.
+   */
+  readonly defaultAgent?: string
+  /** With `agents`, the key they share. Left out, it comes from the same file as for one agent. */
+  readonly secretHashKey?: SecretHashKey
   /**
    * What each model costs, so the screen can show money beside tokens.
    * `staticPriceSheet` in `@rharvey/whorl/metrics` builds one from a plain
@@ -68,6 +85,9 @@ const SERVE_CONFIG_FIELDS = {
   uiDir: true,
   diagnosticsFile: true,
   hostOptions: true,
+  agents: true,
+  defaultAgent: true,
+  secretHashKey: true,
   prices: true,
   hostRecords: true,
   hostRecorder: true,
@@ -144,12 +164,42 @@ function hostIssues(value: unknown, label: string): string[] {
   return issues
 }
 
+/** What is wrong with `agents` and the two fields that go with it. */
+function severalAgentsIssues(config: Record<string, unknown>): string[] {
+  const { agents, defaultAgent } = config
+  if (agents === undefined) {
+    return ['defaultAgent', 'secretHashKey']
+      .filter((field) => config[field] !== undefined)
+      .map((field) => `${field} goes with agents, and there is no agents`)
+  }
+  if (config['hostOptions'] !== undefined) {
+    return ['hostOptions holds one agent and agents holds several, so give only one of them']
+  }
+  if (!isRecord(agents)) return ['agents must be an object that holds each agent under its name']
+  if (defaultAgent !== undefined && typeof defaultAgent !== 'string') {
+    return ['defaultAgent must be the name of one of agents']
+  }
+  const issues: string[] = []
+  const readable: Record<string, Record<string, unknown>> = {}
+  for (const [name, agent] of Object.entries(agents)) {
+    // The key belongs to the database, and every agent here shares it.
+    if (isRecord(agent) && agent['secretHashKey'] !== undefined) {
+      issues.push(
+        `agents.${name}.secretHashKey goes beside agents, because they share one database`,
+      )
+    }
+    issues.push(...hostIssues(agent, `agents.${name}`))
+    readable[name] = isRecord(agent) ? agent : {}
+  }
+  return [...issues, ...agentsIssues(readable, defaultAgent)]
+}
+
 function fail(source: string, issues: readonly string[], hint: string): never {
   throw new Error(`${source} is not a config whorl-dev can run:\n- ${issues.join('\n- ')}\n${hint}`)
 }
 
 const HINT =
-  'createAgent() and agentServeConfig() in @rharvey/whorl build this shape. ' +
+  'createAgent(), agentServeConfig() and agentsServeConfig() in @rharvey/whorl build this shape. ' +
   'Slots, resolvers, hooks and the guardrail go in the agent definition.'
 
 /** Checks a `--config` file's default export. */
@@ -160,6 +210,7 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
   )
   if (value['hostOptions'] !== undefined)
     issues.push(...hostIssues(value['hostOptions'], 'hostOptions'))
+  issues.push(...severalAgentsIssues(value))
   if (value['prices'] !== undefined && !isPriceSheet(value['prices'])) {
     issues.push(
       'prices must be a price sheet, such as one staticPriceSheet() in @rharvey/whorl/metrics builds',
@@ -195,4 +246,18 @@ export function checkHostOptions(value: unknown, source: string): ConfigHostOpti
   if (issues.length > 0) fail(source, issues, HINT)
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked just above
   return value as ConfigHostOptions
+}
+
+/** `AgentsHostOptions` before its key is known. */
+type KeylessAgents = Omit<AgentsHostOptions, 'secretHashKey'> &
+  Pick<ConfigHostOptions, 'secretHashKey'>
+
+/** The agents a config runs: several under `agents`, or the one in `hostOptions`. */
+export function configuredHost(config: ServeConfig): ConfigHostOptions | KeylessAgents | undefined {
+  if (config.agents === undefined) return config.hostOptions
+  return {
+    agents: config.agents,
+    ...(config.defaultAgent === undefined ? {} : { defaultAgent: config.defaultAgent }),
+    ...(config.secretHashKey === undefined ? {} : { secretHashKey: config.secretHashKey }),
+  }
 }

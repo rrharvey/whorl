@@ -153,7 +153,7 @@ describe('createDevtoolsServer', () => {
     // Naming a tenant is all an empty database needs.
     const named = await get('/conversations?tenant=t_first')
     expect(named.status).toBe(200)
-    expect(named.body).toEqual({ conversations: [], matched: 0 })
+    expect(named.body).toMatchObject({ conversations: [], matched: 0 })
 
     vi.spyOn(driver, 'listTenants').mockResolvedValue([TENANT, tenantId('t_other')])
     const several = await get('/conversations')
@@ -195,6 +195,7 @@ describe('createDevtoolsServer', () => {
         }),
       ],
       matched: 1,
+      agents: [],
     })
   })
 
@@ -205,10 +206,10 @@ describe('createDevtoolsServer', () => {
     expect(found.body).toMatchObject({ matched: 1 })
 
     const missed = await get(`/conversations?tenant=${TENANT}&q=goodbye`)
-    expect(missed.body).toEqual({ conversations: [], matched: 0 })
+    expect(missed.body).toMatchObject({ conversations: [], matched: 0 })
 
     const future = await get(`/conversations?tenant=${TENANT}&since=2999-01-01`)
-    expect(future.body).toEqual({ conversations: [], matched: 0 })
+    expect(future.body).toMatchObject({ conversations: [], matched: 0 })
 
     const bad = await get(`/conversations?tenant=${TENANT}&limit=none`)
     expect(bad.status).toBe(400)
@@ -627,7 +628,7 @@ describe('archiving a conversation', () => {
 
     const archived = await postTo(port, path('archive'), { principal: PRINCIPAL })
     expect(archived).toEqual({ status: 200, body: { ok: true, archived: true, changed: true } })
-    expect(await list()).toEqual({ conversations: [], matched: 0 })
+    expect(await list()).toMatchObject({ conversations: [], matched: 0 })
     expect(await list('only')).toMatchObject({ matched: 1, conversations: [{ archived: true }] })
     expect(await list('include')).toMatchObject({ matched: 1 })
     const tree = await getFrom(port, `/conversations/${SCOPE.conversationId}?tenant=${TENANT}`)
@@ -766,7 +767,11 @@ describe('deleting a conversation', () => {
     // No reader has saved a place, so the default list waits for none.
     await serve({ host, erasers }, async (port) => {
       await seed(port)
-      expect((await getFrom(port, '/capabilities')).body).toEqual({ write: true, delete: true })
+      expect((await getFrom(port, '/capabilities')).body).toEqual({
+        write: true,
+        delete: true,
+        agents: [{ model: 'fake-model' }],
+      })
 
       const deleted = await postTo(port, path('delete'), { principal: PRINCIPAL })
       expect(deleted).toEqual({
@@ -776,7 +781,7 @@ describe('deleting a conversation', () => {
       expect(erased).toEqual([SCOPE.conversationId])
       expect(await driver.listStreams(SCOPE)).toEqual([])
       const listed = await getFrom(port, `/conversations?tenant=${TENANT}&deleted=include`)
-      expect(listed.body).toEqual({ conversations: [], matched: 0 })
+      expect(listed.body).toMatchObject({ conversations: [], matched: 0 })
 
       // Gone, so a second delete has nothing to find.
       const again = await postTo(port, path('delete'), { principal: PRINCIPAL })

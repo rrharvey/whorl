@@ -44,6 +44,9 @@ To start a conversation, type an id under "New conversation" and press Start. Wi
 box left empty, Start makes up a name such as `amber-heron-4821`. Nothing is written
 until you send the first message.
 
+When the config holds [several agents](./serving-several-agents.md#several-agents-in-whorl-dev),
+you pick one there too, and the conversation stays with that agent.
+
 An id that already names a conversation gets a warning in place of a new screen, saying
 whether that conversation is archived or deleted. "Open it" continues it. A deleted and
 erased conversation's id can never start a new one: the database keeps a tombstone
@@ -78,6 +81,7 @@ message, with its last activity and its run and message counts.
   match is found however old it is. The search goes out once you pause typing, or at once
   on Enter.
 - **The window** picks "All" or "Last 30 days", by last activity. "All" is the default.
+- **The agent**, when the config holds several, shows one agent's conversations.
 - **Show archived** adds archived conversations to the list, each with an `archived`
   badge. They are hidden by default.
 - **Show more** loads 50 more rows. The list starts at 50 and says how many matched, so
@@ -184,6 +188,7 @@ whorl-dev listening on http://127.0.0.1:4319
 09:14:06  amber-heron-4821  turn completed in 3.8s [2 model calls, 1 tool call, 2,514 in, 190 out, 0.0041 USD]
 ```
 
+- **The start names every agent** and its model, one to a line when there are several.
 - **Each line starts with the time and the conversation.** The figures are the ones the
   screen shows. Money appears when the config has a
   [price sheet](./configuring-an-agent.md#showing-what-it-costs).
@@ -248,7 +253,7 @@ Three rules make it easy for a program to drive:
 - **The exit code is the answer.** 0 means it ran and the answer is clean. 1 means it ran
   and the answer is not, such as a replay that diverged. 2 means it could not run.
 
-`whorl conversations list` takes `--search <text>`, `--since <date>` and `--limit <n>`,
+`whorl conversations list` takes `--search <text>`, `--agent <name>`, `--since <date>` and `--limit <n>`,
 the same filters as the sidebar, and `--archived include` or `--archived only` to list
 archived conversations, or `--deleted include` for ones marked deleted.
 `whorl conversations archive <id>`, `unarchive <id>` and `delete <id>` write as
@@ -307,6 +312,8 @@ sidebar offers a tenant id field, and your first message creates that tenant.
   ordinary host, and the web UI is the development client.
 - [0050](./decisions/0050-archive-is-an-event-and-changes-only-listing.md): archive is an
   event, and it changes only listing.
+- [0077](./decisions/0077-whorl-dev-runs-several-agents.md): one `whorl-dev` runs several
+  agents over one database.
 
 ## Open issues
 

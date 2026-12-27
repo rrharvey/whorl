@@ -7,7 +7,13 @@
 
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { noteConversationChanged, selectedTenant, setSelectedTenant } from '../state.js'
+import {
+  noteConversationChanged,
+  pickedAgent,
+  selectedTenant,
+  setSelectedTenant,
+  setServer,
+} from '../state.js'
 import { Sidebar } from './Sidebar.jsx'
 
 const CONVERSATIONS = {
@@ -56,6 +62,8 @@ describe('Sidebar', () => {
     cleanup()
     vi.unstubAllGlobals()
     setSelectedTenant(undefined)
+    setServer(undefined)
+    globalThis.localStorage.clear()
   })
 
   it('names a conversation by its first message and says when it last changed', async () => {
@@ -290,6 +298,64 @@ describe('Sidebar', () => {
     await settle()
     expect(location.hash).toBe('#/c/conv_new')
     expect(container.querySelector('.id-taken')).toBeNull()
+  })
+
+  it('says nothing about agents when the server runs one', async () => {
+    setServer({ write: true, delete: true, agents: [{ name: 'notes', model: 'm' }] })
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+    expect(container.querySelector('.agent-pick')).toBeNull()
+    expect(container.querySelector('.agent-filter')).toBeNull()
+    expect(container.querySelector('.convo-agent')).toBeNull()
+  })
+
+  it('picks the agent for a new conversation, names each row and filters to one agent', async () => {
+    setServer({
+      write: true,
+      delete: true,
+      agents: [
+        { name: 'notes', model: 'm' },
+        { name: 'weather', model: 'm' },
+      ],
+      defaultAgent: 'weather',
+    })
+    const [named, bare] = CONVERSATIONS.conversations
+    const listing = {
+      matched: 2,
+      conversations: [{ ...named, agent: 'planner' }, bare],
+      agents: ['notes', 'planner'],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(answer(listing))),
+    )
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+
+    const pick = container.querySelector<HTMLSelectElement>('.agent-pick')!
+    expect(pick.value).toBe('weather')
+    fireEvent.change(pick, { target: { value: 'notes' } })
+    expect(pickedAgent()).toBe('notes')
+
+    expect([...container.querySelectorAll('.convo-agent')].map((each) => each.textContent)).toEqual(
+      ['planner'],
+    )
+    // An agent that left the config still has conversations to find.
+    const filter = container.querySelector<HTMLSelectElement>('.agent-filter')!
+    expect([...filter.options].map((option) => option.textContent)).toEqual([
+      'All agents',
+      'notes',
+      'weather',
+      'planner',
+    ])
+    fireEvent.change(filter, { target: { value: 'planner' } })
+    await settle()
+    expect(fetch).toHaveBeenLastCalledWith('/conversations?tenant=t1&agent=planner&limit=50')
+    expect(filter.value).toBe('planner')
   })
 
   it('folds to a strip that opens it again', () => {

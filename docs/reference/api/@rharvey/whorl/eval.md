@@ -3184,6 +3184,15 @@ configuration under test.
 readonly adapter: ModelAdapter;
 ```
 
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent the replay runs as. The new conversation is bound to it, and the
+run records it. Omit it and the replay names no agent.
+
 ##### assembly
 
 ```ts
