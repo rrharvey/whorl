@@ -3,10 +3,9 @@
 <!-- covers: packages/whorl/src/run/testing.ts packages/whorl/src/run/fake-model.ts packages/whorl/src/agent/conversation.ts -->
 
 A test of an agent should not need an API key, a network or a model that answers
-differently each time. `scriptedModel` from `@rharvey/whorl/testing` stands in for a
-real provider. It returns a [renderer](./glossary.md#renderer) and an adapter, the same
-pair a provider package gives you, so you pass it anywhere a provider goes: to
-`agentRunOptions`, `createAgent`, `createHttpHost` or `runTurn`.
+differently each time. `scriptedModel` from `@rharvey/whorl/testing` stands in for a real
+model. You write down what it should answer, and pass it wherever you would pass a provider
+such as `anthropicProvider()`.
 
 The model answers from a script. Each step of the script is one model call. A step can
 give fixed text, ask for tool calls, or be a function that reads the request and decides.

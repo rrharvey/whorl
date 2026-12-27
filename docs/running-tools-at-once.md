@@ -104,7 +104,7 @@ already written, so no call of the batch is left open.
 A crash in the middle of a batch can leave several calls started and unfinished.
 When the host starts again, `recoverRuns` fails each of them, or runs them again if the host
 asks it to carry the run on. Running them again is safe, because they only read
-([Recovering after a crash](./surviving-a-crash.md#recovering-after-a-crash)).
+([Recovering after a crash](./crash-recovery.md#recovering-after-a-crash)).
 
 ## In the dev tools
 

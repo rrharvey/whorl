@@ -13,12 +13,6 @@ Use it for every host except OpenAI itself. OpenAI's own models belong on
 models cannot call tools, and no model there keeps its reasoning between
 [steps](./glossary.md#step). [`openai.md`](./openai.md) covers that provider.
 
-Like every provider, this one has two halves. `chatCompletionsRenderer`, the
-[renderer](./glossary.md#renderer), turns the [blocks](./glossary.md#block) an
-[assembly policy](./glossary.md#assembly-policy) chose into the exact bytes of a request.
-`chatCompletionsAdapter`, the [adapter](./glossary.md#adapter), sends them, streams the
-answer and retries what can be retried.
-
 Four things to know before you start:
 
 - **You name the host.** `providerId`, such as `'ollama'`, goes on every record, and price
@@ -84,6 +78,10 @@ There is no default model, because each host serves its own. Name one the host l
   `chat.completions.create` in its streaming form.
 
 ## How the request is built
+
+Two pieces do the work. The [renderer](./glossary.md#renderer), `chatCompletionsRenderer`,
+builds the bytes of a request. The [adapter](./glossary.md#adapter),
+`chatCompletionsAdapter`, sends it, streams the answer and retries what can be retried.
 
 The renderer writes one message per turn of the conversation, in the order the policy
 chose. No setting changes the bytes, so the dev tools can rebuild any old request from

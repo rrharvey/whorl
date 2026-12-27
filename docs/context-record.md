@@ -2,9 +2,10 @@
 
 <!-- covers: packages/whorl/src/run/events.ts packages/whorl/src/run/statement.ts packages/whorl/src/run/policy.ts -->
 
-Every [step](./glossary.md#step) writes one `context.assembled` [event](./glossary.md#event): the record of everything that decided
-what the model saw. Read this page when you need to know what that record holds, or why
-a rebuild of a past request matched, failed, or could not run.
+When an agent says something odd, the first question is what the model was told. Whorl
+writes that down before every call to the model, in an [event](./glossary.md#event) named
+`context.assembled`. This page says what that record holds, and why rebuilding a past
+request from it can match, fail or be impossible.
 
 The [log](./glossary.md#log) never stores the request bytes. It stores the identity of every input, plus a
 hash of the exact bytes sent. To check a step, the dev tools rebuild the request from the

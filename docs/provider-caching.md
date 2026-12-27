@@ -2,11 +2,17 @@
 
 <!-- covers: packages/whorl/src/run/default.ts packages/anthropic/src/render.ts packages/openai/src/render.ts -->
 
-Providers charge less for the front of a request when it matches the front of the
-previous one. The default [assembly policy](./glossary.md#assembly-policy), `whorl/default`, marks where that stable front
-ends on each [step](./glossary.md#step), and each provider's [renderer](./glossary.md#renderer) turns the marks into that provider's own
-cache markings. The policy places the marks because only the code that laid out the
-request knows which part will stay the same.
+Providers charge less for the front of a request when it matches the front of the one
+before. An agent sends nearly the same request on every [step](./glossary.md#step), with a little more at
+the end, so most of it can be read from the provider's cache at a fraction of the price.
+Whorl sets this up for you. This page explains how, so you can read your cache figures and
+avoid settings that make a request cost more.
+
+Some providers need to be told where the unchanged front ends. The code that lays out the
+request marks the place, because only it knows which part will stay the same. That code is
+called the [assembly policy](./glossary.md#assembly-policy), and Whorl's own is `whorl/default`. Each
+provider's [renderer](./glossary.md#renderer), the code that writes the request in that provider's format,
+turns the marks into the provider's own.
 
 Two things decide where the stable front ends: where the [slot](./glossary.md#slot) block sits, and whether
 the policy dropped any old messages this step to fit the budget. The slot block is the

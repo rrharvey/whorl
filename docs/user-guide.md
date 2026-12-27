@@ -169,7 +169,7 @@ What else to set depends on what the tool does:
   unfinished call and ends the turn. A host can ask it to carry the turn on instead. Then a
   tool with `true` is called again with the same key, and for a tool with `false` your
   host's `unknownOutcome` function decides. `whorl-dev` always uses the default.
-  [Recovering after a crash](./surviving-a-crash.md#recovering-after-a-crash) covers both.
+  [Recovering after a crash](./crash-recovery.md#recovering-after-a-crash) covers both.
 - **A person must say yes first**, like a tool that deletes a note. Set
   `needsApproval: true`, or a function that answers for each call. The run pauses
   before the call starts, shows the person the call's arguments, and runs it only once
@@ -417,7 +417,7 @@ change in a helper the function calls.
 
 | When you want to…                                    | Read                                                                                                              |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| See every event one turn writes                      | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                                                                      |
+| See every event one turn writes                      | [`turn-in-detail.md`](./turn-in-detail.md)                                                                        |
 | Ask the user to confirm from a tool                  | [`client-side-tools.md`](./client-side-tools.md)                                                                  |
 | Have a person approve a tool call before it runs     | [`approving-tool-calls.md`](./approving-tool-calls.md)                                                            |
 | Test the agent without an API key                    | [`testing.md`](./testing.md)                                                                                      |

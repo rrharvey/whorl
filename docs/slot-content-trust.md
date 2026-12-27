@@ -2,11 +2,11 @@
 
 <!-- covers: packages/whorl/src/run/data-marking.ts packages/whorl/src/run/slot-assembly.ts -->
 
-[Slot](./glossary.md#slot) content reaches the model beside the [conversation](./glossary.md#conversation), and much of it comes from places
-the [host](./glossary.md#host) does not control. A slot is a named piece of host state the model sees, such as
-an open file. A file, a web page or a ticket can hold text that tries to give the model
-orders, an attack called prompt injection. The default [assembly policy](./glossary.md#assembly-policy), `whorl/default`,
-defends against it in three ways:
+A [slot](./glossary.md#slot) is a named piece of state the model sees beside the
+[conversation](./glossary.md#conversation), such as the file a user has open. Much of that text comes from
+places you do not control. A file, a web page or a ticket can hold words that try to give
+the model orders, an attack called prompt injection. Whorl defends against it in three ways
+unless you replace the code that builds the request:
 
 - **It wraps every slot member in a tag.** A slot the host cannot vouch for uses
   `<untrusted_data>`, and a slot the host writes itself uses `<context>`. The slot

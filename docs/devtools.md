@@ -137,7 +137,7 @@ You do not write a chat loop. The web UI gives you four actions:
   a box for the reason the model reads on a decline.
 
 Each turn also checks your code. A [step settings function](./step-settings.md) or a
-[resolver](./context-assembly.md#slot-members-and-resolvers) that gives two different answers
+[resolver](./customizing-the-prompt.md#slot-members-and-resolvers) that gives two different answers
 to the same question fails the turn, with a message that names it.
 
 ### What each run line tells you

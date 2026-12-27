@@ -118,8 +118,8 @@ Notes on the types that need them:
   `initiator: system`, listing every unfinished call and what recovery did with it. A
   request still open gets `model.request.abandoned`. Then the run either fails with
   `process-ended` or `request-abandoned`, or carries on with new steps.
-  [`surviving-a-crash.md`](./surviving-a-crash.md#recovering-after-a-crash) covers
-  recovery, and [`metrics.md`](./metrics.md#paused-cancelled-and-abandoned-runs) how an
+  [`crash-recovery.md#recovering-after-a-crash) covers
+recovery, and [`metrics.md`](./metrics.md#paused-cancelled-and-abandoned-runs) how an
   abandoned request is metered.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
@@ -144,7 +144,7 @@ Notes on the types that need them:
   to a tool that declares `honorsIdempotencyKey` is safe to run again, because the outside
   system drops the duplicate. For any other effectful tool nobody can tell from the log
   whether the effect happened. Recovery fails both unless the host carries the run on
-  ([Recovering after a crash](./surviving-a-crash.md#recovering-after-a-crash)). A call that ran
+  ([Recovering after a crash](./crash-recovery.md#recovering-after-a-crash)). A call that ran
   at the same time as others carries `batch`, which lists them
   ([`running-tools-at-once.md`](./running-tools-at-once.md#what-the-log-holds)).
 - **`tool.call.completed` carries what the harness saw of the call**: the tool's name,

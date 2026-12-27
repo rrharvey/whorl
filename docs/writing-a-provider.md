@@ -11,11 +11,10 @@ servers and hosted APIs already work through Chat Completions.
 
 A provider is a pair of objects, and you will write both:
 
-- **The [renderer](./glossary.md#renderer)** turns the [blocks](./glossary.md#block) an
-  [assembly policy](./glossary.md#assembly-policy) chose into the exact bytes of one
-  request. It is a pure function.
-- **The [adapter](./glossary.md#adapter)** sends those bytes, streams the answer back as
-  deltas, normalizes the token counts, and retries what can be retried.
+- **The [renderer](./glossary.md#renderer)** writes the request. Whorl hands it the messages and settings
+  for one model call, and it returns the exact bytes to send. It is a pure function.
+- **The [adapter](./glossary.md#adapter)** sends those bytes, passes the answer on piece by piece as it
+  arrives, puts the token counts in Whorl's terms, and retries what can be retried.
 
 The split exists so Whorl can rebuild any past request from the log alone, with no key
 and no network. The dev tools and evals do that to show you the exact text a model was

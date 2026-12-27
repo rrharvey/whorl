@@ -162,7 +162,7 @@ style.
   `[#43](https://github.com/rrharvey/whorl/issues/43)`. A bare `#43` does not
   link inside a rendered file.
 
-**Voice.** [`docs/writing.md`](docs/writing.md) is the guide: five targets and one
+**Voice.** [`docs/writing.md`](docs/writing.md) is the guide: six targets and one
 example per kind of page. Read it before writing a page. The docs check enforces the
 mechanical rules. It fails on the two banned words, "pseudonymous" and "fence", and
 warns on semicolons in prose, em-dash asides and `rather than`

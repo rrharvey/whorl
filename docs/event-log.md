@@ -40,7 +40,7 @@ last `seq` it handled, and asks for everything after it.
 Only one writer may add to a stream at a time. When a writer opens a stream, the storage
 driver gives it a new [epoch](./glossary.md#epoch) number. The driver rejects any write made under an older
 epoch. If two processes both try to write one stream, the newer one takes over and the
-older one's next write is rejected. [`surviving-a-crash.md`](./surviving-a-crash.md)
+older one's next write is rejected. [`crash-recovery.md`](./crash-recovery.md)
 covers what happens to a run when that occurs.
 
 ## Who reads the log
@@ -151,7 +151,7 @@ retries with the new head.
 The HTTP host gives each command a route except archive and unarchive, which a host's own
 code calls on the `ConversationWriter`. Cancelling a run, sending a client-side tool's
 result and answering an approval have routes of their own. Every route takes the [tenant](./glossary.md#tenant) and principal from
-the host's identity [resolver](./glossary.md#resolver), never from the request body.
+the host's identity resolver, never from the request body.
 [`hosting.md`](./hosting.md#who-is-calling) explains the resolver.
 
 ## Reading the raw log directly
@@ -175,8 +175,8 @@ lets go of a run's stream once the run has ended.
 
 - [`events-reference.md`](./events-reference.md): the fields every event carries.
 - [`storage.md`](./storage.md): the storage driver a host implements.
-- [`surviving-a-crash.md`](./surviving-a-crash.md): what reaches disk, and when.
-- [`how-a-turn-runs.md`](./how-a-turn-runs.md): every event one [turn](./glossary.md#turn) writes, in order.
+- [`crash-recovery.md`](./crash-recovery.md): what reaches disk, and when.
+- [`turn-in-detail.md`](./turn-in-detail.md): every event one [turn](./glossary.md#turn) writes, in order.
 
 ## Decisions behind this page
 

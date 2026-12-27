@@ -2,11 +2,13 @@
 
 <!-- covers: packages/whorl/src/log/projection.ts packages/whorl/src/log/gate.ts packages/whorl/src/log/lag.ts packages/whorl/src/http/projections.ts -->
 
-Read this page if you write a [projection](./glossary.md#projection), run one in production, or need to know why a
-deletion is waiting. Whorl records every [event](./glossary.md#event) in a [log](./glossary.md#log), an ordered list of events kept
-on disk. A projection is a view built from the log, the way a checked-out working tree in
-git is a copy you can delete and rebuild from the commit history. Audit, metrics and eval
-scores are projections. Each one reads the log at its own pace.
+Whorl records every [event](./glossary.md#event) in a [log](./glossary.md#log), an ordered list kept on disk. Your cost
+figures, audit trail and eval scores are each worked out by reading that log. Whorl calls
+each of them a [projection](./glossary.md#projection): a view built from the log, the way a checked-out
+working tree in git is a copy you can delete and rebuild from the commit history.
+
+Each projection reads the log at its own pace, so it needs to remember how far it got. This
+page explains how it does, how to rebuild one, and why a deletion sometimes waits for one.
 
 A [checkpoint](./glossary.md#checkpoint) is a projection's saved bookmark. It says "this reader has handled this
 stream up to this position." The storage driver saves the bookmarks, and two things

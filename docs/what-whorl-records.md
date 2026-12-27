@@ -142,7 +142,7 @@ host's calls against the same [price sheet](./glossary.md#price-sheet), so both 
 A host checks its cap before a turn starts, in its own code in front of the message
 route. Whorl never stops a turn because of what it has spent. The agent's step limit bounds
 how many model calls a turn makes, and `turnTimeoutMs` ends a turn that works too long
-([`how-a-turn-runs.md`](./how-a-turn-runs.md#when-a-turn-runs-out-of-time)). A tool bounds
+([`turn-in-detail.md`](./turn-in-detail.md#when-a-turn-runs-out-of-time)). A tool bounds
 its own outside calls.
 
 An [experiment](./glossary.md#experiment)'s ceiling in `@rharvey/whorl/eval` follows the same split. The runner reads harness

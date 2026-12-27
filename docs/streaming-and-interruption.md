@@ -2,12 +2,16 @@
 
 <!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/run/model.ts packages/whorl/src/http/run-bus.ts -->
 
-Read this page if you build a client that shows a reply as the model writes it. Whorl sends two kinds
-of [events](./glossary.md#event). Durable events go into the [log](./glossary.md#log), the ordered list of events Whorl keeps on
-disk. Transient events go only to clients connected right now. They are [deltas](./glossary.md#delta), the small
-pieces of model output that stream in as the model writes. A transient event may be
-dropped, because a later durable event repeats every fact it carries.
-[`surviving-a-crash.md`](./surviving-a-crash.md) explains that rule.
+A reply appears on the user's screen while the model is still writing it. If the connection
+drops or the user presses stop, they have already read part of an answer that was never
+finished. This page explains how a client puts the pieces of a reply in order, and what
+Whorl records when a reply stops early.
+
+Whorl sends a client two kinds of [events](./glossary.md#event). Durable events are saved in the [log](./glossary.md#log),
+the ordered list Whorl keeps on disk. Transient events go only to clients connected right
+now. They are [deltas](./glossary.md#delta), the small pieces of a reply as the model writes it. A transient
+event may be dropped, because a later durable event repeats every fact it carries.
+[`crash-recovery.md`](./crash-recovery.md#durable-and-transient-events) explains that rule.
 
 This page covers two things that follow from it:
 

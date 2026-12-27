@@ -2,25 +2,27 @@
 
 <!-- covers: packages/whorl/src/metrics/** -->
 
-The metrics [projection](./glossary.md#projection), `@rharvey/whorl/metrics`, reads the [log](./glossary.md#log) and works out the numbers a [host](./glossary.md#host)
-wants to watch: latency per model call and per tool call, steps per [run](./glossary.md#run), token counts,
-cache hits, failure rates and time to first token. A projection is a view built from the
-log, the way a checked-out working tree is a copy you can delete and rebuild from git's
-history. Metrics has no measuring code of its own inside the run loop. Every number comes
-from [events](./glossary.md#event) the log already holds, so a metric can never disagree with the log.
+Metrics tells you how your agent is doing in numbers: how long each model call and tool
+call took, how many tokens they used, what they cost, how often the cache helped, and how
+often something failed. It lives in `@rharvey/whorl/metrics`.
+
+Every number is worked out from the [log](./glossary.md#log), the ordered list of [events](./glossary.md#event) Whorl
+already keeps for each conversation, so nothing extra is measured while the agent runs.
+Whorl calls a view like this a [projection](./glossary.md#projection). It works like a checked-out working
+tree in git, a copy you can delete and rebuild from the commit history.
 
 Cost follows one rule: events record tokens, never dollars. The projection multiplies
-recorded token counts by a [price sheet](./glossary.md#price-sheet) the host supplies, and stamps every cost with the
+recorded token counts by a [price sheet](./glossary.md#price-sheet) you supply, and stamps every cost with the
 sheet's version. Any figure can be worked out again, and a pricing correction is a re-run.
-Without a sheet, a host gets every token count and latency, and every cost reads
+Without a sheet, you get every token count and latency, and every cost reads
 `unpriced` with a named reason. The projection never guesses. A model the sheet does not
 know, or a response with no usage, gets a named reason and no number, because a figure
 that looks whole and is not would be believed.
 
 The projection counts what Whorl observes: its own model calls and the timing of each
 tool call. What a tool spends inside its handler, such as a paid search call, never
-reaches the log, so the [host records](./glossary.md#host-record) it and adds it. Dashboards, alerts, retention, and
-sending numbers to Prometheus or OTLP are also the host's job. Whorl computes rows.
+reaches the log, so your own code [records it](./host-records.md) and adds it. Dashboards,
+alerts, retention, and sending numbers to Prometheus or OTLP are also up to you. Whorl computes rows.
 
 ## Where each number comes from
 
@@ -146,7 +148,7 @@ The dev tools' [run report](./glossary.md#run-report) adds the two kinds of spen
   that turn, its next write is rejected.
   [Record 0041](./decisions/0041-the-host-closes-abandoned-requests.md) explains why no
   timeout does this, and
-  [`surviving-a-crash.md`](./surviving-a-crash.md#recovering-after-a-crash) covers the
+  [`crash-recovery.md#recovering-after-a-crash) covers the
   rest of recovery.
 - **A run that died with no request open**, such as one stopped mid-tool, fails with the
   code `process-ended` when recovery ends it.
