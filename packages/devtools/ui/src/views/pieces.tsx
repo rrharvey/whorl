@@ -7,44 +7,15 @@
  */
 
 import type { HostRecord } from '../../../dist/index.js'
-import type { ContentSummary, ConversationTreeView } from '../../../dist/advanced.js'
-import { createMemo, For, Show } from 'solid-js'
+import type { ContentSummary } from '../../../dist/advanced.js'
+import { For, Show } from 'solid-js'
 import type { JSX } from 'solid-js'
-import { asJson, type ChatToolCall } from '../chat.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts } from '../components/ContentParts.jsx'
 import { CopyButton } from '../components/CopyButton.jsx'
-import { JsonView } from '../components/JsonView.jsx'
 import { formatCost, formatExactBytes } from '../format.js'
 
-type Node = ConversationTreeView['nodes'][number]
-
-/** A tool call's arguments or result: a tree when it is JSON, the parts as recorded otherwise. */
-export function Recorded(props: {
-  readonly parts: Node['parts']
-  readonly label: string
-}): JSX.Element {
-  const json = createMemo(() => {
-    const [only] = props.parts
-    if (props.parts.length !== 1 || only === undefined || only.kind !== 'inline') return undefined
-    return asJson(only.text)
-  })
-  return (
-    <Show
-      when={json() !== undefined}
-      fallback={
-        <>
-          <p class="micro-label">{props.label}</p>
-          <ContentParts parts={props.parts} />
-        </>
-      }
-    >
-      <JsonView value={json()} label={props.label} />
-    </Show>
-  )
-}
-
-/** One line for a host record: what it was, how it came out and what it cost. */
+/** One line for an outside call: what it was, how it came out and what it cost. */
 export function HostRecordLine(props: {
   readonly record: HostRecord
   readonly onOpen: (id: string) => void
@@ -65,17 +36,6 @@ export function HostRecordLine(props: {
       </Show>
     </button>
   )
-}
-
-export function toolWord(call: ChatToolCall): string {
-  if (call.status === 'open') return 'open'
-  if (call.status === 'completed') return call.isError ? 'error result' : 'ok'
-  return call.status
-}
-
-export function toolBadge(call: ChatToolCall): string {
-  if (call.status === 'open') return 'muted'
-  return call.status === 'completed' && !call.isError ? 'ok' : 'error'
 }
 
 /** One headline figure: the value, with the field it came from under it. */

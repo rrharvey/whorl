@@ -1,9 +1,16 @@
 /*
- * Whorl's palette: green #347433, yellow #ffc107, orange and red, on very dark
- * green or near white. The accent is yellow in the dark theme and green in the
- * light one, because yellow text is unreadable on white. Orange means a warning
- * and red an error, so the accent never takes either. The light theme shows
- * success in teal, because green already marks links and selection there.
+ * A near-black ground in the dark theme and a near-white one in the light, so
+ * text is plain grey on grey and easy to read for hours. Green and yellow are
+ * accents only: green on the logo, links and the reader's own messages in the
+ * light theme, yellow on links and the selected row in the dark one, because
+ * yellow text is unreadable on white. Orange means a warning and red an error,
+ * so the accent never takes either.
+ *
+ * Each kind of row in the inspector has one color, on its square and its time
+ * bar: `--kind-model`, `--kind-tool`, `--kind-outside` and `--kind-run`. They
+ * mark shapes and never set text, because the tool color is too light for
+ * text on white.
+ *
  * IBM Plex Sans is for prose and JetBrains Mono for data. The fonts are loaded
  * by the @fontsource imports in main.tsx.
  */
@@ -12,26 +19,31 @@
 
 :root {
   color-scheme: dark;
-  --bg: #10240f;
-  --surface: #172f15;
-  --surface-2: #1e3a1c;
-  --border: #2c4d2a;
-  --border-strong: #3b5f38;
-  --text: #f3f7ee;
-  --text-dim: #aabda2;
+  --bg: #121513;
+  --surface: #1a1e1b;
+  --surface-2: #1f2420;
+  --border: #2b312c;
+  --border-strong: #3d453f;
+  --text: #eceeea;
+  --text-dim: #a0a8a1;
   --accent: #ffc107;
   --accent-dim: rgba(255, 193, 7, 0.13);
-  --accent-row: color-mix(in srgb, var(--accent) 13%, var(--bg));
-  --accent-contrast: #14240f;
-  --success: #7fd88f;
-  --success-dim: rgba(127, 216, 143, 0.12);
+  --accent-row: #2b2710;
+  --accent-contrast: #1a1500;
+  --success: #86cf95;
+  --success-dim: rgba(134, 207, 149, 0.12);
   --danger: #f8737b;
   --danger-dim: rgba(248, 115, 123, 0.14);
   --warning: #ffa060;
   --warning-dim: rgba(255, 160, 96, 0.13);
-  --neutral: #a3b0ab;
-  --neutral-dim: rgba(163, 176, 171, 0.14);
+  --neutral: #a3a9a4;
+  --neutral-dim: rgba(163, 169, 164, 0.14);
   --info: #7db8e8;
+  --bubble: #1f3a22;
+  --kind-model: #7db8e8;
+  --kind-tool: #ffc107;
+  --kind-outside: #c3a6f5;
+  --kind-run: #8b938c;
   --radius: 3px;
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -40,26 +52,31 @@
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --bg: #f1f6ee;
-    --surface: #fbfdf9;
-    --surface-2: #e4ece0;
-    --border: #cfdaca;
-    --border-strong: #b3c3ad;
-    --text: #10240f;
-    --text-dim: #566451;
+    --bg: #f7f8f5;
+    --surface: #ffffff;
+    --surface-2: #eef0eb;
+    --border: #dde1d9;
+    --border-strong: #c3cabf;
+    --text: #161a16;
+    --text-dim: #59625a;
     --accent: #347433;
     --accent-dim: rgba(52, 116, 51, 0.12);
-    --accent-row: color-mix(in srgb, var(--accent) 12%, var(--bg));
+    --accent-row: #e3eee0;
     --accent-contrast: #ffffff;
     --success: #0b6e78;
     --success-dim: rgba(11, 110, 120, 0.1);
     --danger: #b22222;
     --danger-dim: rgba(178, 34, 34, 0.1);
-    --warning: #7d5f00;
-    --warning-dim: rgba(125, 95, 0, 0.12);
-    --neutral: #5c6864;
-    --neutral-dim: rgba(92, 104, 100, 0.12);
-    --info: #3f51b5;
+    --warning: #8a5300;
+    --warning-dim: rgba(138, 83, 0, 0.12);
+    --neutral: #5c6460;
+    --neutral-dim: rgba(92, 100, 96, 0.12);
+    --info: #2f6fb0;
+    --bubble: #e3eee0;
+    --kind-model: #2f6fb0;
+    --kind-tool: #b08300;
+    --kind-outside: #7a52c7;
+    --kind-run: #7c857d;
   }
 }
 
@@ -453,33 +470,6 @@ code,
 .page-agent {
   font-size: 12px;
   color: var(--text-dim);
-}
-
-.page-spend {
-  appearance: none;
-  padding: 0;
-  background: none;
-  border: none;
-  border-bottom: 1px dotted transparent;
-  border-radius: 0;
-  font-size: 12px;
-  color: var(--text-dim);
-  min-width: 0;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* The spend opens the whole conversation in the side panel. */
-.page-spend:hover:enabled,
-.page-spend.on {
-  background: none;
-  color: var(--text);
-  border-bottom-color: currentColor;
-}
-
-.page-spend:disabled {
-  opacity: 1;
-  cursor: default;
 }
 
 .page-meta {
@@ -986,14 +976,6 @@ table {
   vertical-align: middle;
 }
 
-.badge-match,
-.badge-ok,
-.badge-inline {
-  color: var(--success);
-  background: var(--success-dim);
-  border-color: var(--success-dim);
-}
-
 .badge-mismatch,
 .badge-error {
   color: var(--danger);
@@ -1014,6 +996,11 @@ table {
   border-color: var(--accent-dim);
 }
 
+/* A result that went well is plain. A color on every success would hide the
+   one row that failed. */
+.badge-match,
+.badge-ok,
+.badge-inline,
 .badge-unsupported-version,
 .badge-muted,
 .badge-ref {
@@ -1324,7 +1311,7 @@ button:disabled {
   max-width: 85%;
   margin: 0;
   padding: 8px 12px;
-  background: var(--surface-2);
+  background: var(--bubble);
   border-radius: 12px 12px 2px 12px;
 }
 
@@ -1338,10 +1325,6 @@ button:disabled {
    cuts off anything outside it. */
 .chat-msg.selected .chat-body {
   box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.chat-card.selected {
-  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .chat-plain {
@@ -1516,22 +1499,109 @@ button:disabled {
   font-weight: 500;
 }
 
-/* A tool call, in the same column as the messages. One line until opened. */
-.chat-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+/* A tool call, in the same column as the messages: one line, whose detail is
+   in the inspector. */
+.chat-tool {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
   min-width: 0;
+  padding: 6px 10px 6px 8px;
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.chat-card.troubled {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+.chat-tool:hover:enabled {
+  background: var(--surface);
+  border-color: transparent;
+  color: inherit;
 }
 
-.chat-card-head,
+.chat-tool.selected,
+.chat-tool.selected:hover:enabled {
+  background: var(--accent-row);
+  border-left-color: var(--accent);
+}
+
+.chat-tool .mono {
+  flex: none;
+  font-size: 12px;
+}
+
+.chat-tool-says {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+/* The square that says what kind of thing a line is. The word beside it says
+   the same, so the color is never the only sign. */
+.kind-mark,
+.kind::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--kind-run);
+}
+
+.kind::before {
+  content: '';
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.kind[data-kind='model']::before {
+  background: var(--kind-model);
+}
+
+.kind-mark[data-kind='tool'],
+.kind[data-kind='tool']::before {
+  background: var(--kind-tool);
+}
+
+.kind[data-kind='record']::before {
+  background: var(--kind-outside);
+}
+
+.kind[data-kind='cancelled']::before {
+  background: var(--danger);
+}
+
+.tone-bad {
+  color: var(--danger);
+}
+
+.tone-warn {
+  color: var(--warning);
+}
+
+.tone-dim {
+  color: var(--text-dim);
+}
+
 .chat-run-head,
 .chat-fork-head,
-.chat-step,
 .host-line {
   appearance: none;
   display: flex;
@@ -1549,12 +1619,6 @@ button:disabled {
   cursor: pointer;
 }
 
-.chat-card-head {
-  padding: 6px 10px;
-}
-
-.chat-card-head:hover:enabled,
-.chat-step:hover:enabled,
 .host-line:hover:enabled {
   background: var(--surface-2);
   border: none;
@@ -1569,37 +1633,6 @@ button:disabled {
 
 .open > button > .chat-chevron {
   transform: rotate(90deg);
-}
-
-.chat-tool-name {
-  flex: none;
-  color: var(--accent);
-  font-size: 12.5px;
-}
-
-.chat-tool-args {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-dim);
-}
-
-.chat-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px;
-  border-top: 1px solid var(--border);
-  min-width: 0;
-}
-
-.chat-problem {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--danger);
-  overflow-wrap: anywhere;
 }
 
 .chat-links {
@@ -1631,31 +1664,6 @@ button:disabled {
 
 .chat-run.selected .chat-run-head {
   color: var(--accent);
-}
-
-.chat-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 4px 0 0 4px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border-strong);
-}
-
-.chat-step {
-  flex-wrap: wrap;
-  padding: 4px 6px;
-  border-radius: var(--radius);
-  color: var(--text-dim);
-}
-
-.chat-step.selected {
-  background: var(--accent-dim);
-  color: var(--text);
-}
-
-.chat-steps .chat-links {
-  padding: 6px;
 }
 
 .chat-fork {
@@ -1700,7 +1708,7 @@ button:disabled {
   margin-top: 0;
 }
 
-/* One host record, in the card of the call it was made in. */
+/* One outside call, on a line of its own. */
 .host-line {
   flex-wrap: wrap;
   padding: 4px 6px;
@@ -2304,7 +2312,7 @@ button:disabled {
   color: var(--accent);
 }
 
-/* ---------- the inspector: trace, panels and tabs ---------- */
+/* ---------- the inspector: recorded text, figures and blocks ---------- */
 
 /* Text exactly as recorded: every space and line break kept, long lines
    wrapped so nothing hides off the side. */
@@ -2322,251 +2330,17 @@ button:disabled {
   border-radius: var(--radius);
 }
 
-/* One run as a table. The table reads its own width, so the same markup is a
-   full table in the run panel and a short one under a run line in the chat. */
-.trace {
-  container-type: inline-size;
-  margin-top: 4px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-}
-
-.trace-head,
-.trace-row,
-.trace-total {
-  display: grid;
-  grid-template-columns:
-    24px minmax(90px, 2fr) 124px 52px 62px 62px 48px 72px 50px
-    minmax(80px, 2fr);
-  gap: 0 8px;
-  align-items: center;
-  width: 100%;
-  min-width: 0;
-  padding: 4px 8px;
-}
-
-.trace-head {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-dim);
-  border-bottom: 1px solid var(--border);
-}
-
-.trace-row {
-  appearance: none;
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.trace-row:hover:enabled {
-  background: var(--surface-2);
-  border: none;
-  border-bottom: 1px solid var(--border);
-}
-
-.trace-row.selected {
-  background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.trace-total {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--text-dim);
-}
-
-.trace-n {
-  color: var(--text-dim);
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.trace-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* How far in a row sits is set on the row itself, from its depth in the
-   report. A tool call reads in the accent colour, and the work around a
-   request reads quieter than the calls. */
-.trace-row.tool .trace-name {
-  color: var(--accent);
-}
-
-.trace-row.quiet .trace-name {
-  color: var(--text-dim);
-}
-
-/* Calls that ran at the same time share a bracket down the left of their
-   names, and the first row names how many ran together. */
-.trace-row.batched .trace-name {
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.trace-row.batch-first .trace-name {
-  border-top-left-radius: 3px;
-}
-
-.trace-row.batch-last .trace-name {
-  border-bottom-left-radius: 3px;
-}
-
-.trace-batch {
-  margin-left: 6px;
-  padding: 0 4px;
-  border-radius: 2px;
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.trace-outcome {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.trace-word {
-  color: var(--success);
-}
-
-.trace-word.bad {
-  color: var(--danger);
-}
-
-.trace-word.open {
-  color: var(--text-dim);
-}
-
-.trace-retries {
-  padding: 0 4px;
-  border-radius: 2px;
-  background: var(--warning-dim);
-  color: var(--warning);
-}
-
-.trace-num {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-/* The time axis: every row's bar is placed on the same stretch, the run's
-   first event at the left edge and its last at the right. */
-.trace-lane {
-  position: relative;
-  height: 12px;
-  min-width: 0;
-}
-
-.trace-axis,
-.trace-unit {
-  display: flex;
-  justify-content: space-between;
-  height: auto;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.trace-unit {
-  justify-content: flex-end;
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
 .trace-bar {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
+  top: 0;
+  bottom: 0;
   min-width: 2px;
   border-radius: 1px;
-  background: var(--info);
-}
-
-.trace-row.tool .trace-bar {
-  background: var(--accent);
-}
-
-.trace-row[data-kind='record'] .trace-bar {
-  background: var(--warning);
-}
-
-.trace-row[data-kind='run'] .trace-bar,
-.trace-row.quiet .trace-bar {
-  background: var(--neutral);
-}
-
-.trace-row.bad .trace-bar {
-  background: var(--danger);
+  background: var(--kind-run);
 }
 
 .trace-bar.open {
   opacity: 0.45;
-}
-
-/* Each narrower layout starts where the one before it stops fitting: the
-   fixed columns, the least the two flexible ones take, the gaps and the
-   padding, added up. */
-@container (max-width: 751px) {
-  .trace-head,
-  .trace-row,
-  .trace-total {
-    grid-template-columns:
-      22px minmax(80px, 1.4fr) 120px 52px 48px 70px 50px
-      minmax(60px, 1fr);
-  }
-
-  .trace-cache {
-    display: none;
-  }
-}
-
-@container (max-width: 573px) {
-  .trace-head,
-  .trace-row,
-  .trace-total {
-    grid-template-columns: 20px minmax(70px, 1fr) 116px 52px 46px 50px;
-  }
-
-  .trace-lane,
-  .trace-cost {
-    display: none;
-  }
-}
-
-/* The narrowest layout keeps the name, the two token counts and the time. A
-   row that ended badly shows it in the colour of its name. */
-@container (max-width: 409px) {
-  .trace-head,
-  .trace-row,
-  .trace-total {
-    grid-template-columns: 18px minmax(60px, 1fr) 48px 44px 48px;
-  }
-
-  .trace-outcome {
-    display: none;
-  }
-
-  .trace-row.bad .trace-name {
-    color: var(--danger);
-  }
 }
 
 /* The headline figures of the open thing, the same on every tab. */
@@ -2602,64 +2376,6 @@ button:disabled {
   color: var(--text-dim);
 }
 
-/* A panel's tabs. They stay in view while the tab under them scrolls. */
-.ptabs {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  gap: 2px;
-  margin-top: 10px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border-strong);
-}
-
-.ptab {
-  appearance: none;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  background: none;
-  border: none;
-  border-radius: 0;
-  padding: 7px 12px;
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.ptab:hover:enabled {
-  background: none;
-  border: none;
-  color: var(--text);
-}
-
-.ptab.active {
-  color: var(--accent);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-/* The number key that opens the tab. */
-.ptab-key {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-dim);
-  opacity: 0.7;
-}
-
-.tab-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 12px 0 14px;
-}
-
-.tab-body .fact:first-of-type {
-  border-top: 1px solid var(--border);
-}
-
 /* A line the reader must not miss: a rebuild that did not match, a failed call. */
 .callout {
   padding: 8px 10px;
@@ -2689,15 +2405,6 @@ button:disabled {
   margin-top: 4px;
   font-size: 11.5px;
   overflow-wrap: anywhere;
-}
-
-.rebuilt-line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-dim);
 }
 
 /* A two-way or three-way switch, such as parts and body. */
@@ -2751,57 +2458,6 @@ button:disabled {
   color: var(--accent-contrast);
 }
 
-/* The request's blocks as one bar, each as wide as its share of the bytes. */
-.sizebar {
-  display: flex;
-  height: 10px;
-  gap: 1px;
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.sizebar-seg {
-  min-width: 2px;
-  flex-basis: 0;
-}
-
-.sizebar-system {
-  background: var(--neutral);
-}
-
-.sizebar-slots {
-  background: var(--warning);
-}
-
-.sizebar-transcript {
-  background: var(--info);
-}
-
-.sizebar-notes {
-  background: var(--danger);
-}
-
-.sizebar-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 5px 0 0;
-  font-size: 11px;
-  color: var(--text-dim);
-}
-
-.sizebar-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.sizebar-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 1px;
-}
-
 /* One block of a request: a header line that says what it is and what it
    weighs, then its text in full. */
 .blk,
@@ -2826,31 +2482,8 @@ button:disabled {
   color: var(--text-dim);
 }
 
-.blk-region {
-  padding: 0 5px;
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-}
-
-.blk-region-system {
-  background: var(--neutral-dim);
-  color: var(--neutral);
-}
-
-.blk-region-slots {
-  background: var(--warning-dim);
-  color: var(--warning);
-}
-
-.blk-region-transcript {
-  background: color-mix(in srgb, var(--info) 14%, transparent);
-  color: var(--info);
-}
-
-.blk-region-notes {
-  background: var(--danger-dim);
-  color: var(--danger);
+.blk-name {
+  font-weight: 600;
 }
 
 .blk-size {
@@ -2896,8 +2529,8 @@ button:disabled {
 }
 
 .mark-cache {
-  background: var(--success-dim);
-  color: var(--success);
+  background: color-mix(in srgb, var(--info) 14%, transparent);
+  color: var(--info);
 }
 
 .mark-dev {
@@ -3042,11 +2675,11 @@ button:disabled {
 }
 
 .phase-first-token {
-  background: var(--info);
+  background: var(--kind-model);
 }
 
 .phase-streaming {
-  background: var(--success);
+  background: color-mix(in srgb, var(--kind-model) 55%, var(--bg));
 }
 
 .phase-closing {
@@ -3060,7 +2693,7 @@ button:disabled {
 }
 
 .phase-bucket-model {
-  background: var(--info);
+  background: var(--kind-model);
 }
 
 .phase-bucket-guardrail {
@@ -3068,7 +2701,7 @@ button:disabled {
 }
 
 .phase-bucket-tools {
-  background: var(--accent);
+  background: var(--kind-tool);
 }
 
 .phase-bucket-client {
@@ -3190,14 +2823,14 @@ button:disabled {
 }
 
 .outline {
-  --ol-indent: 18px;
-  --ol-row: 26px;
+  --ol-indent: 22px;
+  --ol-row: 30px;
   --ol-top: 58px;
-  --ol-cols: minmax(170px, 1fr) 112px 62px 62px 62px 62px 100px 60px minmax(70px, 150px);
+  --ol-cols: minmax(0, 1fr) 84px 54px 44px 70px 58px 100px;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  font-size: 12.5px;
+  font-size: 13px;
   padding-bottom: 40vh;
 }
 
@@ -3220,7 +2853,7 @@ button:disabled {
 .ol-row {
   display: grid;
   grid-template-columns: var(--ol-cols);
-  column-gap: 8px;
+  column-gap: 10px;
   align-items: center;
 }
 
@@ -3232,6 +2865,10 @@ button:disabled {
   background: var(--bg);
   border-bottom: 1px solid var(--border);
   color: var(--text-dim);
+}
+
+.ol-head .ol-cell {
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
@@ -3241,8 +2878,18 @@ button:disabled {
 
 .ol-row {
   min-height: var(--ol-row);
+  padding-right: 10px;
   cursor: pointer;
   background: var(--bg);
+}
+
+.ol-head {
+  padding-right: 10px;
+}
+
+/* A row with no figures gives its words the whole width. */
+.ol-row.wide {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ol-row:hover {
@@ -3284,13 +2931,20 @@ button:disabled {
 .ol-name {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+}
+
+/* The names after them line up, so the eye can run down them. Outside calls
+   sit a level further in and only beside each other, so they need no more
+   room than their words. */
+.ol-name > .kind:not([data-kind='record']) {
+  width: 54px;
 }
 
 /* The indent sits inside the name cell, so every row's figures line up in
    the same columns however deep the row is. */
 .ol-row > .ol-name {
-  padding-left: calc(var(--lv) * var(--ol-indent));
+  padding-left: calc(var(--lv) * var(--ol-indent) + 6px);
 }
 
 .ol-caret {
@@ -3300,66 +2954,116 @@ button:disabled {
   font-size: 10px;
 }
 
+/* The name keeps its room up to a point, and the words after it take the rest. */
 .ol-label {
-  min-width: 0;
+  flex: none;
+  max-width: calc(100% - 110px);
   overflow: hidden;
   text-overflow: ellipsis;
   /* Room for an italic label's last letter, which leans past its box. */
   padding-right: 3px;
 }
 
-.ol-run .ol-label b {
+.kind + .ol-label:not(.whole) {
+  max-width: calc(100% - 165px);
+}
+
+.kind[data-kind='record'] + .ol-label {
+  max-width: calc(100% - 175px);
+}
+
+/* Nothing follows this one but a warning, so it may take the whole cell. */
+.ol-label.whole {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.ol-label b {
   font-weight: 600;
 }
 
-.ol-run-section .ol-label {
+/* What happened there, in words. */
+.ol-says {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+/* Rows about the row above, and not a step of the run. */
+.ol-about .ol-label,
+.ol-tool-details .ol-label {
   color: var(--text-dim);
   font-style: italic;
+}
+
+.ol-warn {
+  flex: none;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--warning);
+  font-size: 12px;
+}
+
+/* A warning is worth more room than the words in front of it. */
+.ol-name:has(> .ol-warn) > .ol-label:not(:has(b)) {
+  flex: 0 1 auto;
+  min-width: 60px;
+}
+
+/* An action on a row. It shows while the row is open, pointed at or focused,
+   so a list of shut runs stays quiet. */
+.ol-act {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  opacity: 0;
+}
+
+.ol-row.open .ol-act,
+.ol-row.focus .ol-act,
+.ol-row:hover .ol-act,
+.ol-act:focus-visible {
+  opacity: 1;
 }
 
 .ol-num {
   text-align: right;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
-.ol-outcome {
+.ol-status {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   align-items: center;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-}
-
-/* A shut section has no figures. Its summary runs across the columns. */
-.ol-span {
-  grid-column: 2 / -1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--text-dim);
   font-family: var(--font-mono);
   font-size: 11.5px;
 }
 
 .ol-lane {
   position: relative;
-  height: 12px;
+  height: 8px;
+}
+
+.ol-lane .trace-bar[data-kind='model'] {
+  background: var(--kind-model);
 }
 
 .ol-lane .trace-bar[data-kind='tool'] {
-  background: var(--accent);
+  background: var(--kind-tool);
 }
 
 .ol-lane .trace-bar[data-kind='record'] {
-  background: var(--warning);
-}
-
-.ol-lane .trace-bar[data-kind='run'],
-.ol-lane .trace-bar[data-kind='before'],
-.ol-lane .trace-bar[data-kind='guardrail'] {
-  background: var(--neutral);
+  background: var(--kind-outside);
 }
 
 .ol-lane .trace-bar.bad {
@@ -3368,27 +3072,27 @@ button:disabled {
 
 .ol-note {
   margin: 0;
-  padding: 0 0 4px calc(var(--lv) * var(--ol-indent) + 16px);
+  padding: 0 0 6px calc(var(--lv) * var(--ol-indent) + 26px);
   color: var(--danger);
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: pre-wrap;
 }
 
 /* An open row's own content, indented one level under it. */
 .ol-body {
-  padding: 6px 4px 14px calc(var(--lv) * var(--ol-indent) + 16px);
+  padding: 8px 10px 16px calc(var(--lv) * var(--ol-indent) + 26px);
 }
 
 .ol-body .tab-body {
   padding: 0;
 }
 
-/* Narrow: the four token columns go. Each step's Usage still has them, and
-   maximize brings them back. */
-@container (max-width: 720px) {
+/* Narrow: the two token columns go. Each call's Usage and timing still has
+   them, and maximize brings them back. */
+@container (max-width: 760px) {
   .ol-head,
   .ol-row {
-    --ol-cols: minmax(150px, 1fr) 100px 100px 60px minmax(50px, 110px);
+    --ol-cols: minmax(0, 1fr) 92px 76px 58px 70px;
   }
 
   .ol-tok {
@@ -3447,7 +3151,7 @@ button:disabled {
 
 /* Inside the outline, sections carry no boxes or rules. Indentation shows
    the levels, and a tinted ground marks text exactly as it was recorded. */
-.ol-body :is(.blk, .strip, .cli-foot, .fact, .json-view, .req-group, .ctx-msg, .insp-sec) {
+.ol-body :is(.blk, .dblk, .strip, .cli-foot, .fact, .json-view, .req-group, .ctx-msg, .insp-sec) {
   border: none;
   border-radius: 0;
 }
@@ -3487,14 +3191,88 @@ button:disabled {
 }
 
 /* Very narrow: the time lane goes too, so the names keep their room. The
-   took column still gives each row's time. */
-@container (max-width: 480px) {
-  .ol-head,
-  .ol-row {
-    --ol-cols: minmax(110px, 1fr) 84px 76px 44px;
+   took column still gives each row's time. Each kind keeps its
+   square, and its word is cut off, where a screen reader still finds it. */
+@container (max-width: 520px) {
+  .outline,
+  .ol-tree {
+    --ol-indent: 14px;
   }
 
+  .ol-head,
+  .ol-row {
+    --ol-cols: minmax(0, 1fr) 72px 68px 52px;
+  }
+
+  .ol-name > .kind,
+  .ol-name > .kind[data-kind] {
+    width: 8px;
+    overflow: hidden;
+    gap: 14px;
+  }
+
+  .kind + .ol-label:not(.whole),
+  .kind[data-kind] + .ol-label:not(.whole) {
+    max-width: calc(100% - 90px);
+  }
+
+  .ol-warn {
+    max-width: 40%;
+  }
+
+  .ol-lane-head,
   .ol-lane {
     display: none;
   }
+}
+
+/* One recorded text: what it is, its size, a copy button, and the text once. */
+.payload {
+  min-width: 0;
+}
+
+.payload + .payload {
+  margin-top: 14px;
+}
+
+.payload-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.payload-label {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.payload-size {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+/* What Whorl left out of a request or changed in it, at the spot it happened. */
+.left-out {
+  margin: 6px 0;
+  font-size: 12.5px;
+}
+
+.left-out p {
+  margin: 0;
+}
+
+.left-out-words {
+  color: var(--warning);
+}
+
+.left-out.quiet .left-out-words {
+  color: var(--text-dim);
+}
+
+.outside-call {
+  max-width: 720px;
 }

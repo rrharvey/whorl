@@ -64,6 +64,37 @@ export function findToolCall(
   return undefined
 }
 
+/** How a host record was costed, found by the record's id at any depth. */
+export function recordCost(
+  reports: readonly RunReport[] | undefined,
+  recordId: string,
+): Extract<ReportNode, { readonly kind: 'host-record' }>['cost'] | undefined {
+  for (const node of eachNode(reports ?? [])) {
+    if (node.kind === 'host-record' && node.record.id === recordId) return node.cost
+  }
+  return undefined
+}
+
+/**
+ * The tokens of every run no other run started, added up. A report's counts
+ * already hold its runs beneath and the model calls the host recorded, so the
+ * sum over the conversation matches its runs' own rows.
+ */
+export function conversationTokens(
+  reports: readonly RunReport[] | undefined,
+): RunReport['tokens']['modelCalls'] | undefined {
+  if (reports === undefined) return undefined
+  const sums = reports.flatMap((report) => [report.tokens.modelCalls, report.tokens.hostRecords])
+  const total = (pick: (sum: (typeof sums)[number]) => number): number =>
+    sums.reduce((so, sum) => so + pick(sum), 0)
+  return {
+    inputTokens: total((sum) => sum.inputTokens),
+    outputTokens: total((sum) => sum.outputTokens),
+    cacheReadTokens: total((sum) => sum.cacheReadTokens),
+    cacheWriteTokens: total((sum) => sum.cacheWriteTokens),
+  }
+}
+
 /** Every host record in the reports, oldest first. */
 export function recordsOf(reports: readonly RunReport[] | undefined): readonly HostRecord[] {
   const found: HostRecord[] = []
@@ -89,10 +120,10 @@ export function costGaps(cost: CostRollup): readonly string[] {
     )
   }
   if (cost.hostRecords.unpriced > 0) {
-    gaps.push(`${plural(cost.hostRecords.unpriced, 'host record', 'host records')} with no price`)
+    gaps.push(`${plural(cost.hostRecords.unpriced, 'outside call', 'outside calls')} with no price`)
   }
   for (const apart of cost.apart) {
-    gaps.push(`${apart.amount.toFixed(6)} ${apart.currency} the host stated, not added`)
+    gaps.push(`${apart.amount.toFixed(6)} ${apart.currency} your code gave for outside calls`)
   }
   return gaps
 }

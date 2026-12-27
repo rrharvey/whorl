@@ -21,13 +21,11 @@ import type {
   HealthReport,
   RunSlots,
   RunVerification,
-  scoreRun,
   StepRequest,
   StalledRunView,
   SuspendedCallView,
 } from '../../dist/advanced.js'
 
-export type ScoreRecord = Awaited<ReturnType<typeof scoreRun>>[number]
 export type ReaderLagEntry = HealthReport['readerLag'][number]
 export type SuspensionWait = HealthReport['expiredSuspensions'][number]
 export type FaultRecord = NonNullable<HealthReport['faults']>[number]
@@ -496,16 +494,6 @@ export function fetchStepRequest(
 /** What each step showed the model beside the messages: every slot's members and their text. */
 export function fetchRunSlots(scope: Scope, runId: string): Promise<RunSlots> {
   return getJson(`/runs/${encodeURIComponent(runId)}/slots`, {
-    conversation: scope.conversationId,
-    tenant: scope.tenant,
-  })
-}
-
-export function fetchRunScore(
-  scope: Scope,
-  runId: string,
-): Promise<{ readonly scores: readonly ScoreRecord[] }> {
-  return getJson(`/runs/${encodeURIComponent(runId)}/score`, {
     conversation: scope.conversationId,
     tenant: scope.tenant,
   })

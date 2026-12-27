@@ -2,17 +2,21 @@
  * The inspector: the whole conversation as one outline, always on screen.
  *
  * Runs sit at the top, under a row with the conversation's totals. A run opens
- * to its steps and tool calls in the order they happened, then to the rows
- * about the run as a whole. A step opens to its model call's sections, and a
- * tool call to its own. Everything starts shut, and every shut row still
- * carries its figures or a one-line summary, so the outline tells the story of
- * a run before anything is opened.
+ * to its model calls and tool calls in the order they happened, then to one
+ * row about the run as a whole. A shut row says what happened in words, so a
+ * reader follows a run without opening anything: what the user asked, what
+ * the model answered, which tool ran with which arguments.
  *
- * Runs, steps and tool calls share one set of columns, so a run's totals sit
- * above its steps' figures, and every time bar is drawn on its top run's axis.
- * Levels are told apart by indentation, a caret and type weight, never by a
- * box. An open row pins to the top while the reader scrolls through what is
- * under it, three levels at most.
+ * Each row starts with a colored square and the name of its kind. Its status
+ * is blank when all went well, so a word there is always worth reading. Its
+ * figures are rounded for a glance, and the exact ones are in the hover and in
+ * the row's body.
+ *
+ * All rows share one set of columns, so a run's totals sit above its calls'
+ * figures, and every time bar is drawn on its top run's axis. Levels are told
+ * apart by indentation, a caret and type weight, never by a box. An open row
+ * pins to the top while the reader scrolls through what is under it, three
+ * levels at most.
  *
  * The arrow keys move through the rows on screen the way a file tree's do:
  * up and down move, right opens, left shuts or moves to the parent, Enter
@@ -30,12 +34,28 @@ import type {
 } from '../../../dist/advanced.js'
 import { createEffect, createMemo, For, Match, Show, Switch } from 'solid-js'
 import { callDetail } from '../call.js'
-import { previousCall, type ChatItem, type ChatToolCall, type Thing } from '../chat.js'
-import { formatExactMs, formatInt, recordedText } from '../format.js'
-import { findReport, findToolCall } from '../run-report.js'
+import {
+  argumentsLine,
+  previousCall,
+  type ChatItem,
+  type ChatToolCall,
+  type Thing,
+} from '../chat.js'
+import { formatExactMs, formatInt, formatTook, recordedText } from '../format.js'
+import { conversationTokens, findReport, findToolCall, recordCost } from '../run-report.js'
+import {
+  answerLine,
+  chatWords,
+  deviationWords,
+  isNotable,
+  statusOf,
+  wholeAnswerLine,
+  type ChatWords,
+} from '../row-words.js'
 import type { StreamItem } from '../stream.js'
 import { spanOn, type TraceRow } from '../trace.js'
 import {
+  callRowId,
   visibleRows,
   type Axis,
   type Outline as OutlineTree,
@@ -46,9 +66,25 @@ import { ConversationPanel } from './ConversationPanel.jsx'
 import type { StepRef } from './DiffTab.jsx'
 import { HostRecordDetail } from './HostRecordDetail.jsx'
 import type { AnswerSource } from './run-answers.js'
-import { Fact, runFacts, RunSectionBody, runSectionSummary, type OnResume } from './RunSections.jsx'
-import { ToolSectionBody, toolSectionSummary } from './ToolPanel.jsx'
-import { barHint, batchHint, costCell, costHint, hasTokens, tokens } from './trace-cells.js'
+import {
+  deviationsByRun,
+  Fact,
+  runFacts,
+  RunSectionBody,
+  runSectionSummary,
+  type OnResume,
+  type StepDeviation,
+} from './RunSections.jsx'
+import { ToolBody, ToolDetails } from './ToolPanel.jsx'
+import {
+  costCell,
+  costHint,
+  timeHint,
+  tokensIn,
+  tokensInHint,
+  tokensOut,
+  tookCell,
+} from './trace-cells.js'
 
 /** Everything a section body may read, handed down the outline unchanged. */
 export interface OutlineEnv {
@@ -69,6 +105,11 @@ export interface OutlineEnv {
   readonly onOpenRecord: (id: string) => void
 }
 
+/** What the shut rows say, read off the chat and the events once for the whole outline. */
+interface RowWords extends ChatWords {
+  readonly deviations: ReadonlyMap<string, readonly StepDeviation[]>
+}
+
 /** How many levels of open rows pin to the top. */
 const PINNED_LEVELS = 3
 
@@ -85,95 +126,97 @@ function toolOf(env: OutlineEnv, toolCallId: string): ChatToolCall<TimelineEvent
   return undefined
 }
 
-/** The step the Diff of a call compares with, labelled as the outline names it. */
+/** The model call a call's request is compared with, named for a reader of the outline. */
 function previousOf(env: OutlineEnv, runId: string, stepIndex: number): StepRef | undefined {
   const found = previousCall(env.chat, runId, stepIndex)
   return found === undefined
     ? undefined
-    : { ...found, label: `${runLabel(env, found.runId)} · step ${found.stepIndex}` }
+    : {
+        ...found,
+        label:
+          found.runId === runId
+            ? 'the model call before it'
+            : `the last model call of ${runLabel(env, found.runId)}`,
+      }
+}
+
+interface StepFailure {
+  readonly code: string
+  readonly message: string
+  readonly retriable?: string
+}
+
+function failureOf(payload: Readonly<Record<string, unknown>>): StepFailure {
+  return {
+    code: recordedText(payload['code'], '?'),
+    message: recordedText(payload['message'], ''),
+    ...(payload['retriable'] === undefined
+      ? {}
+      : { retriable: recordedText(payload['retriable'], '?') }),
+  }
 }
 
 /** The `step.failed` a step recorded, if it did. */
-function stepFailure(
-  env: OutlineEnv,
-  runId: string,
-  stepIndex: number,
-): { readonly code: string; readonly message: string; readonly retriable: string } | undefined {
+function stepFailure(env: OutlineEnv, runId: string, stepIndex: number): StepFailure | undefined {
   for (const event of env.events) {
     if (String(event.runId) !== runId || event.type !== 'step.failed') continue
     const payload = event.payload
     if (typeof payload !== 'object' || payload === null) continue
     const found = Object.fromEntries(Object.entries(payload))
-    if (found['stepIndex'] !== stepIndex) continue
-    return {
-      code: recordedText(found['code'], '?'),
-      message: recordedText(found['message'], ''),
-      retriable: recordedText(found['retriable'], '?'),
-    }
+    if (found['stepIndex'] === stepIndex) return failureOf(found)
   }
   return undefined
 }
 
-/** The figures of a row: outcome, the four token counts, cost, time taken, and its bar. */
-function Figures(props: {
-  readonly row: TraceRow
-  readonly axis: Axis
-  readonly currency: string | undefined
-}) {
+/** The status word of a row, blank when all went well, and a word for each request sent again. */
+function StatusCell(props: { readonly row: TraceRow }) {
+  const status = () => statusOf(props.row)
+  return (
+    <span class="ol-cell ol-status">
+      <Show when={status()} keyed>
+        {(found) => (
+          <span class={`tone-${found.tone}`} title={found.hint}>
+            {found.word}
+          </span>
+        )}
+      </Show>
+      <Show when={props.row.retries > 0}>
+        <span
+          class="tone-warn"
+          title="The request failed and was sent again. Usage and timing lists each attempt."
+        >
+          retried{props.row.retries === 1 ? '' : ` ×${props.row.retries}`}
+        </span>
+      </Show>
+      <Show when={props.row.overlapsSubRun === true}>
+        <span
+          class="tone-warn"
+          title="This outside call has a cost, and a run ran inside it. Whorl already counts that run, so the same work may be counted twice."
+        >
+          counted twice?
+        </span>
+      </Show>
+    </span>
+  )
+}
+
+/** The figures of a row: its status, tokens in and out, cost, time taken, and its bar. */
+function Figures(props: { readonly row: TraceRow; readonly axis: Axis }) {
   const span = () => spanOn(props.axis, props.row.startTs, props.row.endTs ?? props.axis.endTs)
-  const notReported = (count: number | undefined): string | undefined =>
-    props.row.kind === 'model' && count === undefined && props.row.inputTokens !== undefined
-      ? 'The provider did not report this field. It is not a zero.'
-      : undefined
   return (
     <>
-      <span class="ol-cell ol-outcome">
-        <span
-          class="trace-word"
-          classList={{ bad: props.row.bad, open: props.row.outcome === 'open' }}
-        >
-          {props.row.outcome}
-        </span>
-        <Show when={props.row.retries > 0}>
-          <span class="trace-retries" title="model.request.retried events in this call">
-            ↻{props.row.retries}
-          </span>
-        </Show>
-        <Show when={props.row.batch} keyed>
-          {(batch) => (
-            <span class="trace-batch" title={batchHint(batch)}>
-              {batch.index + 1}/{batch.size}
-            </span>
-          )}
-        </Show>
-        <Show when={props.row.overlapsSubRun === true}>
-          <span
-            class="trace-retries"
-            title="This record carries a cost, and a run beneath ran inside it. Whorl already counts that run, so the same work may be counted twice."
-          >
-            overlaps a run
-          </span>
-        </Show>
+      <StatusCell row={props.row} />
+      <span class="ol-cell ol-num ol-tok" title={tokensInHint(props.row)}>
+        {tokensIn(props.row)}
       </span>
-      <span class="ol-cell ol-num ol-tok">
-        {hasTokens(props.row) ? tokens(props.row.inputTokens) : ''}
-      </span>
-      <span class="ol-cell ol-num ol-tok" title={notReported(props.row.cacheReadTokens)}>
-        {hasTokens(props.row) ? tokens(props.row.cacheReadTokens) : ''}
-      </span>
-      <span class="ol-cell ol-num ol-tok" title={notReported(props.row.cacheWriteTokens)}>
-        {hasTokens(props.row) ? tokens(props.row.cacheWriteTokens) : ''}
-      </span>
-      <span class="ol-cell ol-num ol-tok">
-        {hasTokens(props.row) ? tokens(props.row.outputTokens) : ''}
-      </span>
+      <span class="ol-cell ol-num ol-tok">{tokensOut(props.row)}</span>
       <span class="ol-cell ol-num" title={costHint(props.row.cost)}>
-        {costCell(props.row.cost, props.currency)}
+        {costCell(props.row.cost)}
       </span>
-      <span class="ol-cell ol-num">
-        {props.row.tookMs === undefined ? '—' : formatInt(props.row.tookMs)}
+      <span class="ol-cell ol-num" title={timeHint(props.row, props.axis)}>
+        {tookCell(props.row)}
       </span>
-      <span class="ol-cell ol-lane" title={barHint(props.row, props.axis)}>
+      <span class="ol-cell ol-lane" title={timeHint(props.row, props.axis)}>
         <span
           class="trace-bar"
           classList={{ open: props.row.endTs === undefined, bad: props.row.bad }}
@@ -203,7 +246,12 @@ export function Outline(props: {
   const rootIds = createMemo(() => props.outline.roots.map((node) => node.id), undefined, {
     equals: (a, b) => a.length === b.length && a.every((id, at) => id === b[at]),
   })
-  const currency = () => props.env.timeline.report?.cost.total?.currency
+  const words = createMemo(
+    (): RowWords => ({
+      ...chatWords(props.env.chat),
+      deviations: deviationsByRun(props.env.events),
+    }),
+  )
   let list: HTMLDivElement | undefined
 
   // The focused row is kept in sight: moving with the keys, or a link that
@@ -280,6 +328,9 @@ export function Outline(props: {
     const isOpen = () => props.open.has(node.id)
     const expandable = node.children.length > 0 || hasBody(node)
     const pinned = () => isOpen() && node.depth < PINNED_LEVELS
+    // A run's requests are checked against their recorded hashes once it has
+    // been opened. What the check found stays on the row after it is shut.
+    const wasOpen = createMemo((was: boolean) => was || isOpen(), false)
     const childIds = createMemo(() => current().children.map((child) => child.id), undefined, {
       equals: (a, b) => a.length === b.length && a.every((id, at) => id === b[at]),
     })
@@ -298,6 +349,7 @@ export function Outline(props: {
             flash: props.flash === node.id,
             pinned: pinned(),
             section: isSection(node),
+            wide: figuresOf(current()) === undefined && node.kind !== 'conversation',
             bad: rowOf(current())?.bad === true,
           }}
           data-row={node.id}
@@ -311,18 +363,18 @@ export function Outline(props: {
             <span class="ol-caret" aria-hidden="true">
               {expandable ? (isOpen() ? '▾' : '▸') : ''}
             </span>
-            <RowName node={node} env={props.env} />
+            <RowName node={current()} env={props.env} words={words()} checked={wasOpen()} />
           </span>
-          <Switch fallback={<span class="ol-span">{summaryOf(node, props.env)}</span>}>
+          <Switch>
             <Match when={figuresOf(current())} keyed>
-              {(found) => <Figures row={found.row} axis={found.axis} currency={currency()} />}
+              {(found) => <Figures row={found.row} axis={found.axis} />}
             </Match>
             <Match when={node.kind === 'conversation'}>
               <ConversationFigures env={props.env} />
             </Match>
           </Switch>
         </div>
-        <RowNote node={node} env={props.env} />
+        <RowNote node={current()} env={props.env} open={isOpen()} />
         <Show when={isOpen()}>
           <Show when={hasBody(node)}>
             <div class="ol-body" style={{ '--lv': String(node.depth + 1) }}>
@@ -359,29 +411,29 @@ export function Outline(props: {
       </div>
       <div class="ol-head" aria-hidden="true">
         <span class="ol-cell ol-name" />
-        <span class="ol-cell ol-outcome">outcome</span>
-        <span class="ol-cell ol-num ol-tok" title="usage.normalized.inputTokens">
+        <span class="ol-cell ol-status">status</span>
+        <span
+          class="ol-cell ol-num ol-tok"
+          title="Tokens sent to the model, the ones the provider's cache covered included."
+        >
           in
         </span>
-        <span class="ol-cell ol-num ol-tok" title="usage.normalized.cacheReadTokens">
-          cache rd
-        </span>
-        <span class="ol-cell ol-num ol-tok" title="usage.normalized.cacheWriteTokens">
-          cache wr
-        </span>
-        <span class="ol-cell ol-num ol-tok" title="usage.normalized.outputTokens">
+        <span class="ol-cell ol-num ol-tok" title="Tokens the model wrote.">
           out
         </span>
         <span
           class="ol-cell ol-num"
-          title="A tool call or a run shows everything under it, added up. A plus means the figure is a floor."
+          title="A tool call or a run shows everything under it, added up. A plus means something under it has no price."
         >
-          {currency() === undefined ? 'cost' : `cost ${currency()}`}
+          cost
         </span>
-        <span class="ol-cell ol-num" title="Milliseconds.">
-          took
+        <span class="ol-cell ol-num">took</span>
+        <span
+          class="ol-cell ol-lane-head"
+          title="When each row ran, on the time axis of the run at the top."
+        >
+          when
         </span>
-        <span class="ol-cell ol-lane">time</span>
       </div>
       <div
         class="ol-tree"
@@ -403,7 +455,7 @@ export function Outline(props: {
 }
 
 function isSection(node: OutlineNode): boolean {
-  return node.kind === 'call-section' || node.kind === 'tool-section' || node.kind === 'run-section'
+  return node.kind === 'call-section' || node.kind === 'run-section'
 }
 
 /** Whether opening the row shows a body of its own above its children. */
@@ -411,9 +463,10 @@ function hasBody(node: OutlineNode): boolean {
   return (
     isSection(node) ||
     node.kind === 'conversation' ||
+    node.kind === 'tool' ||
+    node.kind === 'tool-details' ||
     node.kind === 'record' ||
     node.kind === 'guardrail' ||
-    node.kind === 'before' ||
     node.kind === 'cancelled'
   )
 }
@@ -428,100 +481,277 @@ function figuresOf(node: OutlineNode): { readonly row: TraceRow; readonly axis: 
 }
 
 function ConversationFigures(props: { readonly env: OutlineEnv }) {
-  const totals = () => props.env.timeline.metrics
   const report = () => props.env.timeline.report
+  // Added up from the runs' own reports, so this row always matches the rows
+  // under it. A server that sends no reports still sends the plain totals.
+  const totals = () => conversationTokens(props.env.timeline.reports) ?? props.env.timeline.metrics
   return (
     <>
-      <span class="ol-cell ol-outcome">
-        {report()?.runs.length ?? props.env.timeline.runs.length} runs
+      <span class="ol-cell ol-status" />
+      <span class="ol-cell ol-num ol-tok" title={tokensInHint(totals())}>
+        {formatInt(totals().inputTokens + totals().cacheReadTokens + totals().cacheWriteTokens)}
       </span>
-      <span class="ol-cell ol-num ol-tok">{formatInt(totals().inputTokens)}</span>
-      <span class="ol-cell ol-num ol-tok">{formatInt(totals().cacheReadTokens)}</span>
-      <span class="ol-cell ol-num ol-tok">{formatInt(totals().cacheWriteTokens)}</span>
       <span class="ol-cell ol-num ol-tok">{formatInt(totals().outputTokens)}</span>
-      <span class="ol-cell ol-num">
-        {(() => {
-          const found = report()
-          return found === undefined
-            ? ''
-            : costCell({ kind: 'rollup', cost: found.cost }, undefined)
-        })()}
-      </span>
-      <span class="ol-cell ol-num">{formatInt(report()?.runMs ?? 0)}</span>
-      <span class="ol-cell ol-lane" />
+      <Show when={report()} keyed>
+        {(found) => (
+          <>
+            <span class="ol-cell ol-num" title={costHint({ kind: 'rollup', cost: found.cost })}>
+              {costCell({ kind: 'rollup', cost: found.cost })}
+            </span>
+            <span
+              class="ol-cell ol-num"
+              title={`${formatExactMs(found.runMs)}: every run's first event to its last, added up`}
+            >
+              {formatTook(found.runMs)}
+            </span>
+          </>
+        )}
+      </Show>
     </>
   )
 }
 
-/** What a row is called. */
-function RowName(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
+/** The colored square and the word that say what kind of thing a row is. */
+function Kind(props: { readonly kind: TraceRow['kind']; readonly children: string }) {
+  return (
+    <span class="kind" data-kind={props.kind}>
+      {props.children}
+    </span>
+  )
+}
+
+/** Something about a row's request the reader should know, with an orange mark. */
+function Warning(props: { readonly words: string; readonly hint?: string }) {
+  return (
+    <span class="ol-warn" title={props.hint ?? props.words}>
+      ▲ {props.words}
+    </span>
+  )
+}
+
+/** The words for what Whorl left out of a request or changed in it, each said once. */
+function notableWords(found: readonly StepDeviation[] | undefined): readonly string[] {
+  return [
+    ...new Set(
+      (found ?? [])
+        .filter((each) => isNotable(each.deviation))
+        .map((each) => deviationWords(each.deviation)),
+    ),
+  ]
+}
+
+const MISMATCH = 'the request may differ from what was sent'
+const MISMATCH_HINT =
+  'Built again from the record, this request does not have the hash that was recorded when it was sent. Open its Request to see both hashes.'
+
+/** What a row is called, and what happened there in a few words. */
+function RowName(props: {
+  readonly node: OutlineNode
+  readonly env: OutlineEnv
+  readonly words: RowWords
+  /** Whether to ask how the run's requests compare with their recorded hashes. */
+  readonly checked: boolean
+}) {
+  // The row is built once for its id, so its kind never changes. What changes
+  // as events arrive is read through `props`.
   const node = props.node
+  const row = () => rowOf(props.node)
+  const { env } = props
   switch (node.kind) {
-    case 'conversation':
-      return <span class="ol-label">conversation</span>
-    case 'run': {
-      const beneath = node.depth > 0
+    case 'conversation': {
+      const runs = () => env.timeline.report?.runs.length ?? env.timeline.runs.length
       return (
-        <span class="ol-label">
-          <b>{runLabel(props.env, node.runId)}</b>
-          <Show when={beneath && node.row !== undefined}>
-            <span class="dim"> · {node.row?.name}</span>
-          </Show>
-        </span>
+        <>
+          <span class="ol-label">whole conversation</span>
+          <span class="ol-says">
+            {runs()} {runs() === 1 ? 'run' : 'runs'}
+          </span>
+        </>
       )
     }
-    case 'model':
+    case 'run': {
+      const left = () => notableWords(props.words.deviations.get(node.runId))
+      const differing = () =>
+        props.checked
+          ? (env.answers
+              .answers(node.runId)
+              .verification?.steps.filter((step) => step.status === 'mismatch').length ?? 0)
+          : 0
+      const warnings = () => [
+        ...left(),
+        ...(differing() === 0
+          ? []
+          : [
+              `${differing()} ${differing() === 1 ? 'request' : 'requests'} may differ from what was sent`,
+            ]),
+      ]
       return (
-        <span class="ol-label">
-          step {node.stepIndex}
-          <Show when={node.row?.name}>
-            <span class="dim mono"> · {node.row?.name}</span>
+        <>
+          <span class="ol-label">
+            <b>{runLabel(env, node.runId)}</b>
+          </span>
+          <span class="ol-says">
+            {node.depth > 0 ? row()?.name : props.words.openers.get(node.runId)}
+          </span>
+          <Show when={warnings().length > 0}>
+            <Warning words={String(warnings().length)} hint={warnings().join('\n')} />
           </Show>
-        </span>
+          <button
+            type="button"
+            class="ol-act"
+            title="Run it again in a new conversation, with a changed prompt if you like"
+            onClick={(click) => {
+              click.stopPropagation()
+              env.onTry(node.runId)
+            }}
+          >
+            replay
+          </button>
+        </>
       )
-    case 'tool':
+    }
+    case 'model': {
+      const says = () => answerLine(props.words.answers.get(node.id))
+      const model = () => row()?.name ?? 'model call'
+      const left = () =>
+        notableWords(
+          props.words.deviations
+            .get(node.runId)
+            ?.filter((each) => each.stepIndex === node.stepIndex),
+        )
+      const differs = () =>
+        env.answers
+          .answers(node.runId)
+          .verification?.steps.some(
+            (step) => step.stepIndex === node.stepIndex && step.status === 'mismatch',
+          ) === true
       return (
-        <span class="ol-label mono">
-          {node.row?.name ?? toolOf(props.env, node.toolCallId)?.name ?? node.toolCallId}
-        </span>
+        <>
+          <Kind kind="model">model</Kind>
+          <Show when={says() !== ''} fallback={<span class="ol-label">{model()}</span>}>
+            <span
+              class="ol-label"
+              classList={{ whole: row()?.sameModel === true }}
+              title={`Step ${node.stepIndex} of the run, answered by ${model()}`}
+            >
+              {says()}
+            </span>
+            <Show when={row()?.sameModel !== true}>
+              <span class="ol-says">{model()}</span>
+            </Show>
+          </Show>
+          <Show when={left().length > 0}>
+            <Warning
+              words={
+                left().length === 1
+                  ? (left()[0] ?? '')
+                  : `${left()[0]} and ${left().length - 1} more`
+              }
+              hint={left().join('\n')}
+            />
+          </Show>
+          <Show when={differs()}>
+            <Warning words={MISMATCH} hint={MISMATCH_HINT} />
+          </Show>
+        </>
+      )
+    }
+    case 'tool': {
+      const call = () => toolOf(env, node.toolCallId)
+      return (
+        <>
+          <Kind kind="tool">tool</Kind>
+          <span class="ol-label">{row()?.name ?? call()?.name ?? node.toolCallId}</span>
+          <span class="ol-says">{argumentsLine(call()?.arguments)}</span>
+        </>
+      )
+    }
+    case 'record':
+      return (
+        <>
+          <Kind kind="record">outside call</Kind>
+          <span class="ol-label">{row()?.name}</span>
+          <span class="ol-says">{row()?.recordKind}</span>
+        </>
       )
     case 'guardrail':
-    case 'before':
-    case 'record':
+      return (
+        <>
+          <Kind kind="guardrail">check</Kind>
+          <span class="ol-label">{row()?.name}</span>
+          <span class="ol-says">
+            {row()?.ofEnding === true ? 'read the tool’s ending' : 'read the reply'}
+          </span>
+        </>
+      )
     case 'cancelled':
-      return <span class="ol-label dim">{node.row.name}</span>
+      return (
+        <>
+          <Kind kind="cancelled">model</Kind>
+          <span class="ol-label">{row()?.name}</span>
+          <span class="ol-says">what it cost before the run was stopped</span>
+        </>
+      )
     case 'call-section':
-    case 'tool-section':
     case 'run-section':
-      return <span class="ol-label">{node.label}</span>
+      return (
+        <>
+          <span class="ol-label">{node.label}</span>
+          <span class="ol-says">{summaryOf(node, env, props.words)}</span>
+        </>
+      )
+    case 'about':
+      return (
+        <>
+          <span class="ol-label">about this run</span>
+          <span class="ol-says">who started it · where the time and money went</span>
+        </>
+      )
+    case 'tool-details':
+      return (
+        <>
+          <span class="ol-label">call details</span>
+          <span class="ol-says">ids, events and how the tool ran</span>
+        </>
+      )
     default:
       return null
   }
 }
 
 /** A line under a row whose step or run failed, saying why. */
-function RowNote(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
-  const note = (): string | undefined => {
+function RowNote(props: {
+  readonly node: OutlineNode
+  readonly env: OutlineEnv
+  readonly open: boolean
+}) {
+  const failure = (): StepFailure | undefined => {
     const node = props.node
-    if (node.kind === 'run') {
-      const failure = runFacts(props.env.events, node.runId).failure
-      return failure === undefined
-        ? undefined
-        : `run.failed · code ${recordedText(failure['code'], '?')} · retriable ${recordedText(failure['retriable'], '?')} · ${recordedText(failure['message'], '')}`
-    }
-    if (node.kind === 'model') {
-      const failure = stepFailure(props.env, node.runId, node.stepIndex)
-      return failure === undefined
-        ? undefined
-        : `step.failed · code ${failure.code} · retriable ${failure.retriable} · ${failure.message}`
-    }
-    return undefined
+    if (node.kind === 'model') return stepFailure(props.env, node.runId, node.stepIndex)
+    if (node.kind !== 'run') return undefined
+    const found = runFacts(props.env.events, node.runId).failure
+    if (found === undefined) return undefined
+    const own = failureOf(found)
+    // An open run shows the step that failed. The same words twice would read as two failures.
+    const said =
+      props.open &&
+      node.children.some(
+        (child) =>
+          child.kind === 'model' &&
+          stepFailure(props.env, child.runId, child.stepIndex)?.message === own.message,
+      )
+    return said ? undefined : own
   }
   return (
-    <Show when={note()} keyed>
-      {(words) => (
-        <p class="ol-note mono" style={{ '--lv': String(props.node.depth + 1) }}>
-          {words}
+    <Show when={failure()} keyed>
+      {(found) => (
+        <p class="ol-note" style={{ '--lv': String(props.node.depth + 1) }}>
+          {found.message}
+          <span class="mono dim">
+            {' '}
+            code {found.code}
+            {found.retriable === undefined ? '' : ` · retriable ${found.retriable}`}
+          </span>
         </p>
       )}
     </Show>
@@ -529,30 +759,31 @@ function RowNote(props: { readonly node: OutlineNode; readonly env: OutlineEnv }
 }
 
 /** The one-line summary a section row shows while it is shut. */
-function summaryOf(node: OutlineNode, env: OutlineEnv): string {
+function summaryOf(
+  node: Extract<OutlineNode, { kind: 'call-section' | 'run-section' }>,
+  env: OutlineEnv,
+  words: RowWords,
+): string {
   if (node.kind === 'call-section') {
     const call = callDetail(env.events, node.runId, node.stepIndex, env.timeline.calls)
     if (call === undefined) return 'not on this path'
-    return callSectionSummary(
-      call,
-      node.section,
-      node.section === 'diff' ? previousOf(env, node.runId, node.stepIndex) : undefined,
-      undefined,
-    )
+    return callSectionSummary(call, node.section, {
+      answer: wholeAnswerLine(words.answers.get(callRowId(node.runId, node.stepIndex))),
+      previous: node.section === 'diff' ? previousOf(env, node.runId, node.stepIndex) : undefined,
+      check:
+        node.section === 'request'
+          ? env.answers
+              .answers(node.runId)
+              .verification?.steps.find((step) => step.stepIndex === node.stepIndex)?.status
+          : undefined,
+    })
   }
-  if (node.kind === 'tool-section') {
-    const call = toolOf(env, node.toolCallId)
-    return call === undefined ? 'not on this path' : toolSectionSummary(call, node.section)
-  }
-  if (node.kind === 'run-section') {
-    return runSectionSummary(
-      node.section,
-      findReport(env.timeline.reports, node.runId),
-      env.events,
-      node.runId,
-    )
-  }
-  return ''
+  return runSectionSummary(
+    node.section,
+    findReport(env.timeline.reports, node.runId),
+    env.events,
+    node.runId,
+  )
 }
 
 /** The events about the conversation itself, each field as recorded. */
@@ -569,7 +800,7 @@ const STATE_FIELDS = ['op', 'slot', 'scope', 'initiator', 'key', 'anchor', 'memb
 
 /**
  * The conversation's own events, and the slot writes no tool call made. A
- * write a tool made shows under that call's Output instead.
+ * write a tool made shows in that call's details instead.
  */
 function ConversationEvents(props: { readonly events: readonly TimelineEvent[] }) {
   const completions = createMemo(
@@ -627,13 +858,7 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
             keyed
             fallback={<p class="rail-hint">The server sent no totals for this conversation.</p>}
           >
-            {(report) => (
-              <ConversationPanel
-                conversationId={env.conversationId}
-                report={report}
-                onInspect={env.onInspect}
-              />
-            )}
+            {(report) => <ConversationPanel conversationId={env.conversationId} report={report} />}
           </Show>
           <ConversationEvents events={env.timeline.events} />
         </>
@@ -670,7 +895,17 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
         </Show>
       )
     }
-    case 'tool-section':
+    case 'tool':
+      return (
+        <Show
+          when={toolOf(env, node.toolCallId)}
+          keyed
+          fallback={<p class="rail-hint">This tool call is not on the path on screen.</p>}
+        >
+          {(call) => <ToolBody call={call} events={env.events} />}
+        </Show>
+      )
+    case 'tool-details':
       return (
         <Show
           when={toolOf(env, node.toolCallId)}
@@ -678,15 +913,13 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
           fallback={<p class="rail-hint">This tool call is not on the path on screen.</p>}
         >
           {(call) => (
-            <ToolSectionBody
-              section={node.section}
+            <ToolDetails
               conversationId={env.conversationId}
               call={call}
               events={env.events}
-              hostRecords={env.hostRecords}
               node={findToolCall(env.timeline.reports, node.toolCallId)}
               onInspect={env.onInspect}
-              onOpenRecord={env.onOpenRecord}
+              onShowEvents={env.onShowEvents}
             />
           )}
         </Show>
@@ -704,7 +937,6 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
           priceSheet={env.timeline.priceSheet}
           answers={env.answers.answers(node.runId)}
           onResume={env.onResume}
-          onTry={env.onTry}
           onInspect={env.onInspect}
         />
       )
@@ -713,11 +945,12 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
         <Show
           when={env.hostRecords.find((record) => record.id === node.row.recordId)}
           keyed
-          fallback={<p class="rail-hint">The host's record is not in the timeline.</p>}
+          fallback={<p class="rail-hint">The record of this call is not in the timeline.</p>}
         >
           {(record) => (
             <HostRecordDetail
               record={record}
+              cost={recordCost(env.timeline.reports, record.id)}
               runs={env.timeline.runs}
               events={env.timeline.events}
             />
@@ -725,7 +958,6 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
         </Show>
       )
     case 'guardrail':
-    case 'before':
     case 'cancelled':
       return (
         <div class="tab-body">
@@ -747,19 +979,13 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
                   kind: 'call',
                   runId: node.row.runId,
                   stepIndex: node.row.stepIndex ?? 0,
-                  ...(node.kind === 'guardrail'
-                    ? { section: 'response' as const }
-                    : node.kind === 'before'
-                      ? { section: 'request' as const }
-                      : {}),
+                  ...(node.kind === 'guardrail' ? { section: 'response' as const } : {}),
                 })
               }
             >
               {node.kind === 'guardrail'
-                ? "the check in full, in the step's Response"
-                : node.kind === 'before'
-                  ? "the work before the request, in the step's Request"
-                  : 'the step'}
+                ? "the whole check, in the model call's Response"
+                : 'the model call'}
             </button>
           </Show>
         </div>

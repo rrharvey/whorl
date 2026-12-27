@@ -17,7 +17,8 @@ import { positionUpTo } from '../folds.js'
 import { formatExactBytes } from '../format.js'
 import type { StreamItem } from '../stream.js'
 import { JsonView } from '../components/JsonView.jsx'
-import { ExactParts, Recorded } from './pieces.jsx'
+import { Payload } from '../components/Payload.jsx'
+import { ExactParts } from './pieces.jsx'
 import { Fact, Section } from './RunSections.jsx'
 
 type MessageItem = Extract<ChatItem<TimelineEvent>, { kind: 'message' }>
@@ -209,7 +210,7 @@ export function MessageDetail(props: {
                   {asked.toolCallId}
                 </button>
               </p>
-              <Recorded parts={[asked.arguments]} label="arguments" />
+              <Payload parts={[asked.arguments]} label="arguments" />
             </div>
           )}
         </For>

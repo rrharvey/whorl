@@ -16,6 +16,7 @@ function contrast(a: string, b: string): number {
 }
 
 const INKS = ['text', 'text-dim', 'accent', 'success', 'danger', 'warning', 'neutral', 'info']
+const KINDS = ['kind-model', 'kind-tool', 'kind-outside', 'kind-run']
 const GROUNDS = ['bg', 'surface', 'surface-2']
 
 describe.each(['dark', 'light'] as const)('the %s theme', (theme) => {
@@ -36,6 +37,23 @@ describe.each(['dark', 'light'] as const)('the %s theme', (theme) => {
 
   it('keeps the label on an accent button readable', () => {
     expect(contrast(color('accent-contrast'), color('accent'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  // 7:1 is the stricter WCAG AAA level. Body text is what a reader looks at all day.
+  it.each(['bg', 'surface', 'bubble', 'accent-row'])('keeps text easy to read on %s', (ground) => {
+    expect(contrast(color('text'), color(ground))).toBeGreaterThanOrEqual(7)
+  })
+
+  // 3:1 is the WCAG minimum for a shape that carries meaning, such as a bar.
+  it.each(KINDS.flatMap((kind) => GROUNDS.map((ground) => [kind, ground] as const)))(
+    'keeps a %s square visible on %s',
+    (kind, ground) => {
+      expect(contrast(color(kind), color(ground))).toBeGreaterThanOrEqual(3)
+    },
+  )
+
+  it('gives each kind of row its own colour', () => {
+    expect(new Set(KINDS.map(color)).size).toBe(KINDS.length)
   })
 
   it('gives each meaning its own colour', () => {

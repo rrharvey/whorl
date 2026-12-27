@@ -1,10 +1,10 @@
 /**
  * The sections of one model call in the inspector's outline.
  *
- * Request is what was sent. Response is what came back. Usage is the tokens
- * and what they cost. Timing is where the time went. Diff is what changed since
- * the request before. Each opens under the call's row, and each has a one-line
- * summary the row shows while it is shut.
+ * Request is what was sent. Response is what came back. Usage and timing is the
+ * tokens, what they cost and where the time went. The last is what changed
+ * since the request before. Each opens under the call's row, and each has a
+ * one-line summary the row shows while it is shut.
  *
  * Every label is the name of the field the value was read from, and every
  * value is the recorded one. A figure worked out from two timestamps names
@@ -16,6 +16,7 @@
 import type {
   ConversationTimeline,
   ConversationTreeView,
+  StepVerification,
   TimelineEvent,
 } from '../../../dist/advanced.js'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
@@ -38,12 +39,15 @@ import {
   formatExactBytes,
   formatExactMs,
   formatInt,
+  formatMoney,
   formatRate,
   formatShare,
+  formatTook,
 } from '../format.js'
 import type { CallSection } from '../outline.js'
 import { DiffTab, type StepRef } from './DiffTab.jsx'
-import { Callout, CliFoot, Exact, ExactParts, Recorded } from './pieces.jsx'
+import { Payload } from '../components/Payload.jsx'
+import { Callout, CliFoot, Exact, ExactParts } from './pieces.jsx'
 import { RequestTab } from './RequestTab.jsx'
 import { Fact, type RunAnswers } from './RunSections.jsx'
 
@@ -191,7 +195,7 @@ function ResponseTab(props: {
                       {asked.toolCallId}
                     </button>
                   </p>
-                  <Recorded parts={[asked.arguments]} label="arguments" />
+                  <Payload parts={[asked.arguments]} label="arguments" />
                 </div>
               )}
             </For>
@@ -385,14 +389,8 @@ function ResponseTab(props: {
   )
 }
 
-/** Tokens by usage field, each with its rate and cost, and the run's bill call by call. */
-function UsageTab(props: {
-  readonly call: Call
-  readonly events: readonly TimelineEvent[]
-  readonly timeline: ConversationTimeline
-  readonly conversationId: string
-  readonly onInspect: (thing: Thing) => void
-}) {
+/** Tokens by usage field, each with its rate and cost. */
+function Usage(props: { readonly call: Call; readonly timeline: ConversationTimeline }) {
   const lines = () => usageLines(props.call)
   const cost = () => props.call.priced?.cost
   const currency = () => {
@@ -401,7 +399,8 @@ function UsageTab(props: {
   }
   const sent = () => inputTotal(props.call.usage)
   return (
-    <div class="tab-body">
+    <div class="req-group">
+      <p class="mono req-group-title">tokens and cost</p>
       <Show
         when={props.call.usage}
         fallback={<p class="rail-hint">The provider reported no usage for this call.</p>}
@@ -508,15 +507,6 @@ function UsageTab(props: {
           {formatExactBytes(props.call.renderedBytes ?? 0)}
         </Fact>
       </Show>
-      <Show when={props.call.deltaCount !== undefined}>
-        <Fact label="deltaCount" hint="How many pieces the answer arrived in.">
-          {formatInt(props.call.deltaCount ?? 0)}
-        </Fact>
-      </Show>
-
-      <CliFoot
-        command={`whorl runs cost ${props.call.runId} --conversation ${props.conversationId}`}
-      />
     </div>
   )
 }
@@ -539,7 +529,7 @@ function PhaseBar(props: { readonly phases: readonly Phase[] }) {
 }
 
 /** Where the time went: the stretches of the call, its retries, and its events in order. */
-function TimingTab(props: { readonly call: Call; readonly conversationId: string }) {
+function Timing(props: { readonly call: Call }) {
   const whole = () => props.call.phases.reduce((sum, phase) => sum + phase.ms, 0)
   const streaming = () => props.call.phases.find((phase) => phase.kind === 'streaming')
   const rate = (): { readonly value: string; readonly hint: string } | undefined => {
@@ -559,7 +549,8 @@ function TimingTab(props: { readonly call: Call; readonly conversationId: string
     }
   }
   return (
-    <div class="tab-body">
+    <>
+      <p class="mono req-group-title">where the time went</p>
       <Show
         when={props.call.phases.length > 0}
         fallback={
@@ -684,11 +675,7 @@ function TimingTab(props: { readonly call: Call; readonly conversationId: string
           </tbody>
         </table>
       </div>
-
-      <CliFoot
-        command={`whorl runs trace ${props.call.runId} --step ${props.call.stepIndex} --conversation ${props.conversationId}`}
-      />
-    </div>
+    </>
   )
 }
 
@@ -707,74 +694,80 @@ function contextBefore(
   return contextUpTo(events, index, nodes)
 }
 
-/** One line on what a section holds, for its row while it is shut. */
+/**
+ * One line on what a section holds, for its row while it is shut. It says what
+ * the row above does not: the call's tokens, cost and time are already there.
+ */
 export function callSectionSummary(
   call: Call,
   section: CallSection,
-  previous: StepRef | undefined,
-  rebuild: string | undefined,
+  given: {
+    /** The model's answer in words, for the Response row. */
+    readonly answer: string
+    readonly previous: StepRef | undefined
+    /** Whether the step's request, built again, has the hash the record gives. Undefined until checked. */
+    readonly check: StepVerification['status'] | undefined
+  },
 ): string {
   if (section === 'request') {
-    const parts: string[] = []
-    if (call.renderedBytes !== undefined) {
-      parts.push(`renderedBytes ${formatExactBytes(call.renderedBytes)}`)
-    }
-    if (call.model !== undefined) parts.push(call.model)
-    if (rebuild !== undefined) parts.push(`rebuild ${rebuild}`)
+    if (call.request === undefined) return 'not sent'
+    const parts = ['what the model received']
+    if (call.renderedBytes !== undefined) parts.push(formatExactBytes(call.renderedBytes))
+    if (given.check === 'mismatch') parts.push('▲ may differ from what was sent')
     return parts.join(' · ')
   }
   if (section === 'response') {
-    if (call.response === undefined) return 'no response recorded yet'
+    if (call.response === undefined) return 'nothing came back yet'
     if (call.failure !== undefined) {
-      const word = call.abandoned === true ? 'model.request.abandoned' : 'model.response.failed'
       return [
-        word,
-        call.failure.code === undefined ? '' : `code ${call.failure.code}`,
-        call.failure.status === undefined ? '' : `status ${call.failure.status}`,
-        call.partial === undefined ? '' : `${call.partial.length} partial parts`,
+        call.abandoned === true ? 'the process died before an answer was recorded' : 'failed',
+        call.failure.code ?? '',
+        call.failure.message ?? '',
       ]
         .filter((part) => part !== '')
         .join(' · ')
     }
-    const parts = [`stopReason ${call.stopReason ?? '—'}`]
-    if (call.toolCallIds.length > 0) {
-      parts.push(
-        `${call.toolCallIds.length} ${call.toolCallIds.length === 1 ? 'tool call' : 'tool calls'}`,
-      )
-    }
+    const parts = [
+      given.answer === '' ? `stopped at ${call.stopReason ?? 'the end'}` : given.answer,
+    ]
     if (call.guardrails.length > 0) {
-      parts.push(`${call.guardrails.length} ${call.guardrails.length === 1 ? 'check' : 'checks'}`)
+      parts.push(
+        call.guardrails.length === 1
+          ? 'one check read it'
+          : `${call.guardrails.length} checks read it`,
+      )
     }
     return parts.join(' · ')
   }
   if (section === 'usage') {
+    const parts: string[] = []
     const usage = call.usage
-    if (usage === undefined) return 'not recorded · the provider reported none'
+    if (usage === undefined) {
+      if (call.response !== undefined) parts.push('the provider reported no tokens')
+    } else if (usage.cacheReadTokens !== undefined && usage.cacheReadTokens > 0) {
+      parts.push(
+        `${formatShare(usage.cacheReadTokens, inputTotal(usage))} of the input came from the cache`,
+      )
+    }
+    const rates = call.priced?.rates
     const cost = call.priced?.cost
-    const parts: string[] = []
-    if (cost?.state === 'priced') parts.push(`cost ${formatCallCost(cost.amount, cost.currency)}`)
-    else if (cost !== undefined) parts.push('unpriced')
-    const sent = inputTotal(usage)
-    parts.push(
-      usage.cacheReadTokens === undefined
-        ? 'cacheReadTokens not reported'
-        : `cacheReadTokens ${formatInt(usage.cacheReadTokens)} of ${formatInt(sent)} sent (${formatShare(usage.cacheReadTokens, sent)})`,
-    )
-    return parts.join(' · ')
-  }
-  if (section === 'timing') {
-    const parts: string[] = []
-    if (call.latencyMs !== undefined) parts.push(`took ${formatExactMs(call.latencyMs)}`)
+    if (rates !== undefined && cost?.state === 'priced') {
+      parts.push(
+        `${formatMoney(rates.inputPerMillion, cost.currency)} in and ${formatMoney(rates.outputPerMillion, cost.currency)} out per million tokens`,
+      )
+    } else if (cost?.state === 'unpriced') parts.push(`no price: ${cost.reason}`)
     const first = call.phases.find((phase) => phase.kind === 'first-token')
-    if (first !== undefined) parts.push(`first token ${formatExactMs(first.ms)}`)
-    parts.push(
-      `retries ${call.retries.length}${call.retries.length === 0 ? '' : ` (${call.retries.map((retry) => retry.code ?? '?').join(', ')})`}`,
-    )
+    if (first !== undefined) parts.push(`first token after ${formatTook(first.ms)}`)
+    if (call.retries.length > 0) {
+      parts.push(
+        `sent again ${call.retries.length === 1 ? 'once' : `${call.retries.length} times`} (${call.retries.map((retry) => retry.code ?? '?').join(', ')})`,
+      )
+    }
     return parts.join(' · ')
   }
-  return previous === undefined
-    ? 'the first call of the conversation · nothing to compare'
-    : `vs ${previous.label}`
+  return given.previous === undefined
+    ? 'the first request here, nothing to compare'
+    : `compared with ${given.previous.label}`
 }
 
 /** The body of one section of a model call. */
@@ -789,7 +782,7 @@ export function CallSectionBody(props: {
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
   readonly answers: RunAnswers
-  /** The step the Diff compares with. */
+  /** The step the last section compares with. */
   readonly previous: StepRef | undefined
   readonly onInspect: (thing: Thing) => void
 }) {
@@ -811,6 +804,7 @@ export function CallSectionBody(props: {
           context={contextBefore(props.events, props.call, props.tree.nodes)}
           slots={props.answers.slots?.steps.find((step) => step.stepIndex === props.call.stepIndex)}
           renderedBytes={props.call.renderedBytes}
+          nodes={props.tree.nodes}
           onInspect={props.onInspect}
         />
       </Match>
@@ -823,16 +817,16 @@ export function CallSectionBody(props: {
         />
       </Match>
       <Match when={props.section === 'usage'}>
-        <UsageTab
-          call={props.call}
-          events={props.events}
-          timeline={props.timeline}
-          conversationId={props.conversationId}
-          onInspect={props.onInspect}
-        />
-      </Match>
-      <Match when={props.section === 'timing'}>
-        <TimingTab call={props.call} conversationId={props.conversationId} />
+        <div class="tab-body">
+          <Usage call={props.call} timeline={props.timeline} />
+          <Timing call={props.call} />
+          <CliFoot
+            command={`whorl runs cost ${props.call.runId} --conversation ${props.conversationId}`}
+          />
+          <CliFoot
+            command={`whorl runs trace ${props.call.runId} --step ${props.call.stepIndex} --conversation ${props.conversationId}`}
+          />
+        </div>
       </Match>
       <Match when={props.section === 'diff'}>
         <DiffTab

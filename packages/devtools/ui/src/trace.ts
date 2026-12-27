@@ -3,11 +3,13 @@
  * run did, in the order it started, with what each sent, got back, cost and
  * took.
  *
- * Each step gives a row for the work before its request, its model call, its
- * reply check and each tool call. A tool call's host records sit under it,
- * one row each, and a run the run started sits under the tool call or step it
- * ran in, with its own rows under it. `depth` says how far in a row sits. The
- * loop runs one tool call at a time, so the tool rows of a step never overlap.
+ * Each step gives a row for its model call, its reply check and each tool
+ * call. The time before a request is no row, because nothing in it can be
+ * opened: the call's own timing shows it. What ran in that time, such as a
+ * compaction, is a row in front of the call. The outside calls a tool's code
+ * recorded sit under the tool call, one row each. A run the run started sits
+ * under the tool call or step it ran in, with its own rows under it. `depth`
+ * says how far in a row sits.
  *
  * Every row also carries when it started and ended, so the table can draw the
  * rows as bars on one shared time axis. A reader sees at a glance which call
@@ -24,7 +26,7 @@ import type { Thing } from './chat.js'
 /** A model call's price with a figure per usage field, or the reason it has none. */
 export type CostFigure = Extract<ReportNode, { readonly kind: 'model-call' }>['cost']
 
-/** How a host record was costed: priced by the sheet, stated by the host, unpriced, or not at all. */
+/** How an outside call was costed: priced by the sheet, stated by the tool's code, unpriced, or not at all. */
 export type HostCost = Extract<ReportNode, { readonly kind: 'host-record' }>['cost']
 
 /** The four token counts, summed. */
@@ -38,14 +40,7 @@ export type RowCost =
   /** A tool call or a run beneath: everything under it, added up. */
   | { readonly kind: 'rollup'; readonly cost: CostRollup }
 
-export type TraceRowKind =
-  | 'before'
-  | 'model'
-  | 'guardrail'
-  | 'tool'
-  | 'record'
-  | 'run'
-  | 'cancelled'
+export type TraceRowKind = 'model' | 'guardrail' | 'tool' | 'record' | 'run' | 'cancelled'
 
 export interface TraceRow {
   readonly kind: TraceRowKind
@@ -53,16 +48,23 @@ export interface TraceRow {
   readonly depth: number
   /** The run whose report holds the row. */
   readonly runId: string
-  /** What opening this row puts in the side panel. Absent on a host record, which opens by its id. */
+  /** What this row stands for. Absent on an outside call, which is found by its record's id. */
   readonly thing?: Thing
-  /** A host record's own id. */
+  /** The id of an outside call's record. */
   readonly recordId?: string
-  /** The model, the tool's name, the reply check's id, the record's label, or what the row is. */
+  /** The model, the tool's name, the reply check's id, the outside call's label, or the kind of a run beneath. */
   readonly name: string
+  /** On a model call: the run's model call before it used the same model, so its name says nothing new. */
+  readonly sameModel?: true
+  /** The word the tool's code recorded for the kind of outside call it was. */
+  readonly recordKind?: string
+  /** Set on a check that judged the text a tool offered to end the turn with. */
+  readonly ofEnding?: true
   readonly stepIndex?: number
   /**
    * How the row came out, in the record's own word. A model call shows its
-   * `stopReason`, or `failed`. `open` means nothing has ended it yet.
+   * `stopReason`, or `failed`. `open` means nothing has ended it yet, and
+   * `waiting` means the run stopped until someone answers.
    */
   readonly outcome: string
   /** The row ended badly: a failed call, an error result, a denial or an expiry. */
@@ -80,11 +82,11 @@ export interface TraceRow {
   /** Absent while the row is still open. */
   readonly endTs?: number
   readonly tookMs?: number
-  /** On a tool call: the time its host records cover, overlaps counted once. */
+  /** On a tool call: the time its outside calls cover, overlaps counted once. */
   readonly outsideMs?: number
-  /** On a tool call: the handler's own time, less its records and any run beneath. */
+  /** On a tool call: the handler's own time, less its outside calls and any run beneath. */
   readonly ownMs?: number
-  /** On a host record: it carries a cost and a run beneath ran inside it, so it may count that run twice. */
+  /** On an outside call: it carries a cost and a run beneath ran inside it, so it may count that run twice. */
   readonly overlapsSubRun?: boolean
   /** On a tool call that ran at the same time as others of its step: where it sits in that batch. */
   readonly batch?: TraceBatch
@@ -105,9 +107,9 @@ export interface RunTrace {
   /** The ends of the time axis: the run's first event, and its last or the last row's end. */
   readonly startTs: number
   readonly endTs: number
-  /** Every token the run's model calls and the host's recorded model calls used, runs beneath included. */
+  /** Every token the run's model calls and its outside calls used, runs beneath included. */
   readonly tokens: TokenSums
-  /** The run's complete cost, runs beneath and host records included. */
+  /** The run's complete cost, runs beneath and outside calls included. */
   readonly cost: CostRollup
 }
 
@@ -183,10 +185,46 @@ export function buildTrace(report: RunReport): RunTrace {
 }
 
 function addRun(rows: TraceRow[], report: RunReport, depth: number): void {
+  let model: string | undefined
   for (const step of report.steps) {
-    for (const node of step.children) addNode(rows, node, report, step.stepIndex, depth)
+    const { stepIndex } = step
+    const sent = step.children.some((node) => node.kind === 'model-call')
+    for (const node of step.children) {
+      if (node.kind === 'before-request') {
+        for (const child of node.children) addNode(rows, child, report, stepIndex, depth)
+        // A step that never sent its request still gets a row, because that
+        // row is where the reader finds what the step got ready and why it stopped.
+        if (!sent)
+          rows.push(unsentCall(node.span, step.outcome, String(report.runId), stepIndex, depth))
+      } else {
+        addNode(rows, node, report, stepIndex, depth, model)
+        if (node.kind === 'model-call') model = node.model ?? model
+      }
+    }
   }
   for (const node of report.loose) addNode(rows, node, report, undefined, depth)
+}
+
+/** The model call of a step that is still getting its request ready, or ended before it sent one. */
+function unsentCall(
+  span: Extract<ReportNode, { readonly kind: 'before-request' }>['span'],
+  outcome: RunReport['steps'][number]['outcome'],
+  runId: string,
+  stepIndex: number,
+  depth: number,
+): TraceRow {
+  return {
+    kind: 'model',
+    depth,
+    runId,
+    thing: { kind: 'call', runId, stepIndex },
+    name: 'model call',
+    stepIndex,
+    outcome: outcome === 'open' ? 'open' : 'not sent',
+    bad: outcome === 'failed',
+    retries: 0,
+    ...spanCells(span),
+  }
 }
 
 function addNode(
@@ -195,11 +233,13 @@ function addNode(
   run: RunReport,
   stepIndex: number | undefined,
   depth: number,
+  /** The model the run's last model call used. */
+  lastModel?: string,
 ): void {
   const runId = String(run.runId)
   const step = stepIndex === undefined ? {} : { stepIndex }
-  // The work before a request, the request and its reply check all open the
-  // step's model call, which is where the panel shows them.
+  // The request and its reply check both open the step's model call, which is
+  // where the panel shows them.
   const stepCall: Partial<Pick<TraceRow, 'thing'>> =
     stepIndex === undefined ? {} : { thing: { kind: 'call', runId, stepIndex } }
   const under = (children: readonly ReportNode[]): void => {
@@ -207,25 +247,9 @@ function addNode(
   }
 
   switch (node.kind) {
-    case 'before-request': {
-      rows.push({
-        kind: 'before',
-        depth,
-        runId,
-        ...stepCall,
-        name: 'before request',
-        ...step,
-        outcome:
-          node.deviations === 0
-            ? ''
-            : `${node.deviations} ${node.deviations === 1 ? 'deviation' : 'deviations'}`,
-        bad: false,
-        retries: 0,
-        ...spanCells(node.span),
-      })
-      under(node.children)
+    case 'before-request':
+      // Drawn by the step that holds it, never on its own.
       return
-    }
     case 'model-call': {
       const failed = node.outcome === 'failed' || node.outcome === 'abandoned'
       rows.push({
@@ -234,6 +258,9 @@ function addNode(
         runId,
         ...stepCall,
         name: node.model ?? 'model call',
+        ...(node.model !== undefined && node.model === lastModel
+          ? { sameModel: true as const }
+          : {}),
         ...step,
         outcome: failed
           ? node.outcome
@@ -255,7 +282,8 @@ function addNode(
         depth,
         runId,
         ...stepCall,
-        name: `${node.fromToolCall === undefined ? 'reply' : 'ending'} check · ${node.guardrailId}`,
+        name: node.guardrailId,
+        ...(node.fromToolCall === undefined ? {} : { ofEnding: true as const }),
         ...step,
         outcome: retryOutcome(node.verdict, node.retry),
         bad: node.verdict === 'error',
@@ -271,7 +299,9 @@ function addNode(
           ? 'not run'
           : node.outcome === 'completed' && node.isError === true
             ? 'error result'
-            : TOOL_WORDS[node.outcome]
+            : node.outcome === 'open' && run.waitingOnToolCallId === node.toolCallId
+              ? 'waiting'
+              : TOOL_WORDS[node.outcome]
       rows.push({
         kind: 'tool',
         depth,
@@ -303,6 +333,7 @@ function addNode(
         runId,
         recordId: record.id,
         name: record.label,
+        recordKind: record.kind,
         ...(record.stepIndex === undefined ? step : { stepIndex: record.stepIndex }),
         outcome: record.outcome ?? 'recorded',
         bad: record.outcome === 'failed',
@@ -316,13 +347,7 @@ function addNode(
     }
     case 'sub-run': {
       const { report } = node
-      rows.push(
-        runRow(
-          report,
-          depth,
-          report.runKind === undefined ? 'run beneath' : `run beneath · ${report.runKind}`,
-        ),
-      )
+      rows.push(runRow(report, depth, report.runKind ?? 'started by this run'))
       addRun(rows, report, depth + 1)
       return
     }
@@ -358,7 +383,7 @@ export function runRow(report: RunReport, depth: number, name: string): TraceRow
     runId: String(report.runId),
     thing: { kind: 'run', runId: String(report.runId) },
     name,
-    outcome: report.outcome,
+    outcome: report.waitingOnToolCallId === undefined ? report.outcome : 'waiting',
     bad: report.outcome === 'failed' || report.outcome === 'cancelled',
     retries: 0,
     ...tokenCells(addTokens(report.tokens.modelCalls, report.tokens.hostRecords)),

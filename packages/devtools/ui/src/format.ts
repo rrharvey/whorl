@@ -59,6 +59,31 @@ export function formatCallCost(amount: number, currency: string): string {
   return `${amount.toFixed(6)} ${currency}`
 }
 
+/**
+ * Money at a glance, for a row: `$0.0062`, `$12.35`, or `0.0062 EUR` in any
+ * other currency. An amount too small for four places reads `<$0.0001`, so a
+ * call that cost something never reads as free. The hover beside it has the
+ * exact amount.
+ */
+export function formatMoney(amount: number, currency: string): string {
+  const smallest = 0.0001
+  const small = amount > 0 && amount < smallest
+  const digits = amount === 0 ? '0' : (small ? smallest : amount).toFixed(amount >= 1 ? 2 : 4)
+  const money = currency === 'USD' ? `$${digits}` : `${digits} ${currency}`
+  return small ? `<${money}` : money
+}
+
+/**
+ * A duration at a glance, for a row: `172 ms`, `2.1 s` or `1 m 4 s`. The hover
+ * beside it has the exact figure.
+ */
+export function formatTook(ms: number): string {
+  if (ms < 1000) return `${formatInt(ms)} ms`
+  if (ms < 59_950) return `${(ms / 1000).toFixed(1)} s`
+  const seconds = Math.round(ms / 1000)
+  return `${formatInt(Math.floor(seconds / 60))} m ${seconds % 60} s`
+}
+
 /** A rate per million tokens, as the price sheet states it. */
 export function formatRate(perMillion: number | undefined, currency: string): string {
   return perMillion === undefined ? '—' : `${perMillion} ${currency} / 1M`
@@ -67,27 +92,6 @@ export function formatRate(perMillion: number | undefined, currency: string): st
 /** A share of a whole as a percentage with one decimal place, or a dash when the whole is zero. */
 export function formatShare(part: number, whole: number): string {
   return whole <= 0 ? '—' : `${((part / whole) * 100).toFixed(1)}%`
-}
-
-/** What `formatSpend` reads: the money a price sheet covered and the calls it did not. */
-export interface SpendFigures {
-  readonly cost?: { readonly currency: string; readonly amount: number } | undefined
-  /** Calls that spent tokens no price covered. */
-  readonly unpriced: number
-  /** Requests whose process died before any usage was reported. Each may have been billed. */
-  readonly unmetered: number
-}
-
-/**
- * What a run or a conversation cost, in a few words, or `undefined` when
- * nothing was spent. A figure with calls left out says so, because a total
- * that quietly dropped them would read as the whole bill.
- */
-export function formatSpend(figures: SpendFigures): string | undefined {
-  if (figures.cost === undefined) return figures.unpriced > 0 ? 'unpriced' : undefined
-  const money = formatCost(figures.cost)
-  const floor = figures.unmetered > 0 ? `at least ${money}` : money
-  return figures.unpriced > 0 ? `${floor} + ${figures.unpriced} unpriced` : floor
 }
 
 /**

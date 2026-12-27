@@ -1,8 +1,6 @@
 /**
- * The rows about a run as a whole, at the end of its rows in the outline: how
- * it started and ended, where its time went, what it cost, what assembly did
- * beyond the tree, whether its context checks out, how it scored, and what it
- * is waiting on.
+ * The rows about a run as a whole: who started it and when, where its time
+ * went, where its money went, and the answer it is waiting for.
  *
  * Everything here is log content and reaches the DOM as text nodes only.
  */
@@ -15,30 +13,41 @@ import type {
   RunSlots,
   RunVerification,
   StepRequest,
-  StepVerification,
   SuspendedCallView,
 } from '../../../dist/advanced.js'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { JSX } from 'solid-js'
-import type { ResumeAnswer, ScoreRecord } from '../api.js'
-import { isNotConfigured } from '../api.js'
-import { Badge } from '../components/Badge.jsx'
+import type { ResumeAnswer } from '../api.js'
 import { partPreview } from '../components/ContentParts.jsx'
-import { errorMessage } from '../components/Notice.jsx'
 import type { Thing } from '../chat.js'
 import { JsonView } from '../components/JsonView.jsx'
-import { formatExactMs, formatRollup, formatShare, recordedText } from '../format.js'
+import { clockTime } from '../event-detail.js'
+import {
+  formatExactMs,
+  formatMoney,
+  formatRollup,
+  formatShare,
+  formatTook,
+  recordedText,
+} from '../format.js'
 import type { RunSection } from '../outline.js'
+import type { Deviation } from '../row-words.js'
 import { Callout, CliFoot, ExactParts } from './pieces.jsx'
 import { recordedPart } from '../components/ContentParts.jsx'
 import type { ContentSummary } from '../../../dist/advanced.js'
 import { costGaps } from '../run-report.js'
 
 /** One titled block of the side panel. */
-export function Section(props: { readonly title: string; readonly children: JSX.Element }) {
+export function Section(props: {
+  /** Left out where the row above already says what this is. */
+  readonly title?: string | undefined
+  readonly children: JSX.Element
+}) {
   return (
     <div class="insp-sec">
-      <h3 class="micro-label insp-sec-title">{props.title}</h3>
+      <Show when={props.title} keyed>
+        {(title) => <h3 class="micro-label insp-sec-title">{title}</h3>}
+      </Show>
       {props.children}
     </div>
   )
@@ -64,10 +73,8 @@ export function Fact(props: {
 
 /** Everything the workspace fetched about the run in the side panel. */
 export interface RunAnswers {
-  /** The context check. Undefined until it has been asked for. */
+  /** Whether each request, built again, has its recorded hash. Undefined until checked, or when it could not be. */
   readonly verification: RunVerification | undefined
-  readonly verifyLoading: boolean
-  readonly verifyError: unknown
   /** Each step's slots and their text. Undefined until it has been asked for, or when the ask failed. */
   readonly slots: RunSlots | undefined
   readonly slotsLoading: boolean
@@ -76,13 +83,12 @@ export interface RunAnswers {
   readonly requestLoading: boolean
   readonly requestError: unknown
   /**
-   * The request of the model call before the open one, for the Diff tab.
-   * Undefined until that tab asks for it.
+   * The request of the model call before the open one, to compare with.
+   * Undefined until the section that compares them asks for it.
    */
   readonly previous: StepRequest | undefined
   readonly previousLoading: boolean
   readonly previousError: unknown
-  readonly scores: readonly ScoreRecord[] | undefined
   /** What the run is waiting on, if it is suspended. */
   readonly suspended: SuspendedCallView | undefined
   readonly suspendedLoading: boolean
@@ -109,16 +115,16 @@ export function runSectionSummary(
 ): string {
   if (section === 'facts') {
     const facts = runFacts(events, runId)
+    const { started } = facts
     return [
-      facts.runKind === undefined ? '' : `runKind ${facts.runKind}`,
-      facts.agent === undefined ? '' : `agent ${facts.agent}`,
-      facts.eval === undefined ? '' : 'eval run',
-      facts.failure === undefined
+      started === undefined
         ? ''
-        : `run.failed · ${recordedText(facts.failure['code'], '?')} · ${recordedText(facts.failure['message'], '')}`,
-      facts.endedBy === undefined ? '' : `endedBy ${facts.endedBy}`,
-      facts.cancelled === undefined ? '' : 'run.cancelled',
-      facts.pauses.length === 0 ? '' : `${facts.pauses.length} run.paused`,
+        : `started by ${started.envelope.principal} at ${clockTime(started.ts).slice(0, 8)} UTC`,
+      facts.eval === undefined ? '' : 'an eval run',
+      facts.endedBy === undefined ? '' : 'a tool ended it',
+      facts.pauses.length === 0
+        ? ''
+        : `paused ${facts.pauses.length === 1 ? 'once' : `${facts.pauses.length} times`}`,
     ]
       .filter((part) => part !== '')
       .join(' · ')
@@ -127,27 +133,35 @@ export function runSectionSummary(
     return report === undefined
       ? ''
       : timeLines(report.time)
-          .map((line) => `${line.label} ${formatExactMs(line.ms)}`)
+          .toSorted((a, b) => b.ms - a.ms)
+          .map((line) => `${line.label} ${formatTook(line.ms)}`)
           .join(' · ')
   }
   if (section === 'cost') {
     if (report === undefined) return ''
-    const spent = formatRollup(report.cost)
+    const currency = report.cost.total?.currency
     const gaps = costGaps(report.cost)
-    return [spent ?? 'nothing priced', gaps.length === 0 ? '' : `left out: ${gaps.join(', ')}`]
+    return [
+      currency === undefined
+        ? 'nothing here has a price'
+        : [
+            { label: 'model calls', amount: report.cost.parts.modelCalls },
+            {
+              label: 'outside calls',
+              amount: report.cost.parts.hostRecords + report.cost.parts.hostStated,
+            },
+            { label: 'runs beneath', amount: report.cost.parts.subRuns },
+          ]
+            .filter((part) => part.amount > 0)
+            .toSorted((a, b) => b.amount - a.amount)
+            .map((part) => `${part.label} ${formatMoney(part.amount, currency)}`)
+            .join(' · '),
+      gaps.length === 0 ? '' : `left out: ${gaps.join(', ')}`,
+    ]
       .filter((part) => part !== '')
       .join(' · ')
   }
-  if (section === 'deviations') {
-    const found = deviationsOf(events, runId)
-    if (found.length === 0) return 'none'
-    const kinds = [...new Set(found.map((each) => each.kind))]
-    return `${found.length} · ${kinds.join(', ')}`
-  }
-  if (section === 'waiting') return 'answer the tool the run is waiting on'
-  if (section === 'check') return 'rebuilds each request and checks its hash'
-  if (section === 'scores') return 'what scorers said about the run'
-  return 'replay the run under a changed prompt'
+  return 'answer the tool call the run stopped for'
 }
 
 /** Recorded content parts, read off a payload. Undefined when there are none. */
@@ -216,8 +230,6 @@ export function RunSectionBody(props: {
   readonly priceSheet: { readonly version: string; readonly currency: string } | undefined
   readonly answers: RunAnswers
   readonly onResume: OnResume
-  /** Open the panel that replays this run under a changed prompt. */
-  readonly onTry: (runId: string) => void
   readonly onInspect: (thing: Thing) => void
 }) {
   const split = () => (props.report === undefined ? [] : timeLines(props.report.time))
@@ -437,117 +449,8 @@ export function RunSectionBody(props: {
             command={`whorl runs cost ${props.runId} --conversation ${props.conversationId}`}
           />
         </Match>
-        <Match when={props.section === 'deviations'}>
-          <Show
-            when={deviationsOf(props.events, props.runId).length > 0}
-            fallback={
-              <p class="rail-hint">
-                None. Assembly did nothing in this run that the conversation tree does not imply.
-              </p>
-            }
-          >
-            <For each={deviationsOf(props.events, props.runId)}>
-              {(deviation) => (
-                <p class="req-deviation mono">
-                  <Show when={deviation.stepIndex !== undefined}>
-                    <button
-                      type="button"
-                      class="link-button mono"
-                      onClick={() =>
-                        props.onInspect({
-                          kind: 'call',
-                          runId: props.runId,
-                          stepIndex: deviation.stepIndex ?? 0,
-                        })
-                      }
-                    >
-                      step {deviation.stepIndex}
-                    </button>{' '}
-                  </Show>
-                  <span class="mark mark-dev">{deviation.kind}</span> {deviation.rest}
-                </p>
-              )}
-            </For>
-          </Show>
-        </Match>
-        <Match when={props.section === 'check'}>
-          <ContextCheck answers={props.answers} />
-          <CliFoot
-            command={`whorl runs verify ${props.runId} --conversation ${props.conversationId}`}
-          />
-        </Match>
-        <Match when={props.section === 'scores'}>
-          <Show when={props.answers.scores} keyed fallback={<p class="rail-hint">Loading…</p>}>
-            {(rows) => (
-              <Show
-                when={rows.length > 0}
-                fallback={<p class="rail-hint">Nothing has scored this run.</p>}
-              >
-                <For each={rows}>
-                  {(score) => (
-                    <div class="fact">
-                      <span class="fact-label mono">{score.scorerId}</span>
-                      <span class="fact-value">
-                        {score.outcome.state === 'scored'
-                          ? score.outcome.value
-                          : `${score.outcome.state} — ${score.outcome.message}`}
-                      </span>
-                    </div>
-                  )}
-                </For>
-              </Show>
-            )}
-          </Show>
-        </Match>
-        <Match when={props.section === 'try'}>
-          <button type="button" class="try-open" onClick={() => props.onTry(props.runId)}>
-            try this run again
-          </button>
-        </Match>
       </Switch>
     </div>
-  )
-}
-
-/** Whether every step's rebuilt request has its recorded hash. */
-function ContextCheck(props: { readonly answers: RunAnswers }) {
-  return (
-    <Show
-      when={props.answers.verifyError === undefined}
-      fallback={
-        <p class="rail-hint">
-          {isNotConfigured(props.answers.verifyError)
-            ? 'No renderer on this server, so the context cannot be rebuilt to check.'
-            : `The check could not run: ${errorMessage(props.answers.verifyError)}`}
-        </p>
-      }
-    >
-      <Show
-        when={props.answers.verification}
-        keyed
-        fallback={<p class="rail-hint">{props.answers.verifyLoading ? 'Checking…' : ''}</p>}
-      >
-        {(report) => (
-          <>
-            <Fact
-              label="status"
-              hint="clean: every step's rebuilt request has its recorded hash. diverged: one does not. incomplete: a step could not be rebuilt."
-            >
-              <Badge kind={report.status === 'clean' ? 'ok' : 'error'}>{report.status}</Badge>
-            </Fact>
-            <For each={report.steps}>
-              {(step) => (
-                <Fact label={`step ${step.stepIndex}`}>
-                  <span title={stepDetail(step)}>
-                    <Badge kind={step.status}>{step.status}</Badge>
-                  </span>
-                </Fact>
-              )}
-            </For>
-          </>
-        )}
-      </Show>
-    </Show>
   )
 }
 
@@ -558,29 +461,28 @@ function fields(value: unknown): Record<string, unknown> {
   return found
 }
 
-/** One thing assembly did in one step that the conversation tree does not imply. */
-interface StepDeviation {
+/** One thing Whorl did to a step's request, with the step it did it in. */
+export interface StepDeviation {
   readonly stepIndex: number | undefined
-  readonly kind: string
-  readonly rest: string
+  readonly deviation: Deviation
 }
 
-/** Every deviation the run's `context.assembled` events recorded, step by step. */
-export function deviationsOf(
+/** Every deviation the path's `context.assembled` events recorded, by run, step by step. */
+export function deviationsByRun(
   events: readonly TimelineEvent[],
-  runId: string,
-): readonly StepDeviation[] {
-  const found: StepDeviation[] = []
+): ReadonlyMap<string, readonly StepDeviation[]> {
+  const found = new Map<string, StepDeviation[]>()
   for (const event of events) {
-    if (event.runId !== runId || event.type !== 'context.assembled') continue
+    if (event.runId === undefined || event.type !== 'context.assembled') continue
     const recorded = fields(event.payload)['deviations']
     if (!Array.isArray(recorded)) continue
-    for (const deviation of recorded) {
-      const { kind, ...rest } = fields(deviation)
-      found.push({
+    for (const each of recorded) {
+      const { kind, ...rest } = fields(each)
+      const listed = found.get(String(event.runId)) ?? []
+      found.set(String(event.runId), listed)
+      listed.push({
         stepIndex: event.stepIndex,
-        kind: typeof kind === 'string' ? kind : 'unknown',
-        rest: Object.keys(rest).length === 0 ? '' : JSON.stringify(rest),
+        deviation: { ...rest, kind: typeof kind === 'string' ? kind : 'unknown' },
       })
     }
   }
@@ -595,11 +497,9 @@ interface TimeLine {
   readonly ms: number
 }
 
-/** The part of a bucket the host's outside calls covered, as a sentence, or nothing. */
+/** The part of a bucket that outside calls covered, as a sentence, or nothing. */
 function outside(ms: number | undefined): string {
-  return ms === undefined || ms === 0
-    ? ''
-    : ` ${formatExactMs(ms)} of it in the host's outside calls.`
+  return ms === undefined || ms === 0 ? '' : ` ${formatExactMs(ms)} of it in outside calls.`
 }
 
 /**
@@ -612,8 +512,8 @@ function timeLines(time: RunReport['time']): readonly TimeLine[] {
   const lines: TimeLine[] = [
     {
       key: 'before',
-      label: 'before request',
-      hint: 'Hooks, slot resolvers, step settings and assembly, before each request went out.',
+      label: 'getting requests ready',
+      hint: 'Your hooks and slot resolvers, and Whorl putting each request together.',
       ms: buckets.beforeRequest.ms,
     },
     {
@@ -629,13 +529,13 @@ function timeLines(time: RunReport['time']): readonly TimeLine[] {
     {
       key: 'guardrail',
       label: 'reply checks',
-      hint: 'The host checking each step’s final text.',
+      hint: 'Your guardrails reading each step’s final text.',
       ms: buckets.guardrail.ms,
     },
     {
       key: 'tools',
       label: 'tool calls',
-      hint: `Handlers the host ran, less any run beneath them.${outside(buckets.tools.hostRecordMs)}`,
+      hint: `Your tools running, less any run beneath them.${outside(buckets.tools.hostRecordMs)}`,
       ms: buckets.tools.ms,
     },
     {
@@ -653,67 +553,74 @@ function timeLines(time: RunReport['time']): readonly TimeLine[] {
     {
       key: 'other',
       label: 'everything else',
-      hint: 'Writing events, and any stretch no call covered.',
+      hint: 'Whorl writing events, and any stretch no call covered.',
       ms: buckets.other.ms,
     },
   ]
   return lines.filter((line) => line.ms > 0)
 }
 
+/** One part of a cost: what it was spent on, and the amount. */
+interface CostPart {
+  readonly label: string
+  readonly hint: string
+  readonly amount: number
+}
+
+/** The parts a cost adds up from, without the empty ones. */
+function costParts(cost: RunReport['cost'], of: 'run' | 'conversation'): readonly CostPart[] {
+  const parts: CostPart[] = [
+    {
+      label: 'model calls',
+      hint:
+        of === 'run'
+          ? "This run's own model calls, priced by the server's price sheet."
+          : "Each run's own model calls, priced by the server's price sheet.",
+      amount: cost.parts.modelCalls,
+    },
+    {
+      label: 'outside calls',
+      hint: 'Outside calls your code recorded and the price sheet priced, from their tokens or meters.',
+      amount: cost.parts.hostRecords,
+    },
+    {
+      label: 'outside calls, your amounts',
+      hint: 'Outside calls your code gave an amount for, in US dollars.',
+      amount: cost.parts.hostStated,
+    },
+    {
+      label: 'runs beneath',
+      hint:
+        of === 'run'
+          ? 'Every run this run started, their outside calls included.'
+          : 'Every run another run started, such as a compaction, their outside calls included.',
+      amount: cost.parts.subRuns,
+    },
+  ]
+  return parts.filter((part) => part.amount > 0)
+}
+
 /**
- * What the run cost in full, and the parts that add up to it.
+ * A cost added up: the total, the parts it is made of, the outside calls by
+ * how each was costed, and what the total leaves out. A run's row shows one
+ * run's. The conversation row shows the whole conversation's, where each part
+ * adds up that part of every run.
  *
- * The total holds the run's own model calls, the host's records of outside
- * calls, and every run beneath it. The parts add up to the total. Whatever the
- * total leaves out is listed under it, because a total with gaps is a floor
- * and not the bill. A failed read of the host's records is said out loud, so
- * a missing figure never reads as a zero.
- */
-/**
- * A cost added up: the total, the parts it is made of, the host's records by
- * how each was costed, and what the total leaves out. The run panel shows one
- * run's. The conversation panel shows the whole conversation's, where each
- * part adds up that part of every run.
+ * What the total leaves out is listed under it, because a total with gaps is
+ * a floor and not the bill. A failed read of the outside calls is said out
+ * loud, so a missing figure never reads as a zero.
  */
 export function CostSection(props: {
   readonly cost: RunReport['cost']
   readonly hostRecordsState: HostRecordsState | undefined
   readonly priceSheet: { readonly version: string; readonly currency: string } | undefined
-  /** What the cost is of. It changes only the hover text. */
+  /** What the cost is of. A run's row already says "Where the money went", so it has no heading. */
   readonly of?: 'run' | 'conversation'
 }) {
   const whole = () => props.of ?? 'run'
   const money = (amount: number): string =>
     `${amount.toFixed(6)} ${props.cost.total?.currency ?? ''}`.trim()
-  const parts = () =>
-    [
-      {
-        label: 'model calls',
-        hint:
-          whole() === 'run'
-            ? "This run's own model calls, priced by the server's price sheet."
-            : "Each run's own model calls, priced by the server's price sheet.",
-        amount: props.cost.parts.modelCalls,
-      },
-      {
-        label: 'host records',
-        hint: 'Outside calls the host recorded and the price sheet priced, from their tokens or meters.',
-        amount: props.cost.parts.hostRecords,
-      },
-      {
-        label: 'host stated',
-        hint: 'Amounts the host stated for its outside calls, in US dollars.',
-        amount: props.cost.parts.hostStated,
-      },
-      {
-        label: 'runs beneath',
-        hint:
-          whole() === 'run'
-            ? 'Every run this run started, their host records included.'
-            : 'Every run another run started, such as a compaction, their host records included.',
-        amount: props.cost.parts.subRuns,
-      },
-    ].filter((part) => part.amount > 0)
+  const parts = () => costParts(props.cost, whole())
   const records = () => props.cost.hostRecords
   const recordCount = () =>
     records().priced + records().stated + records().unpriced + records().uncosted
@@ -722,13 +629,13 @@ export function CostSection(props: {
   const spent = () => formatRollup(props.cost)
   return (
     <Show when={spent() !== undefined || recordCount() > 0 || failed() !== undefined}>
-      <Section title="cost">
+      <Section title={whole() === 'conversation' ? 'cost' : undefined}>
         <Fact
           label="total"
           hint={
             whole() === 'run'
-              ? "The whole run: its model calls, the host's records and every run beneath."
-              : "The whole conversation: every run's model calls, the host's records and every run beneath."
+              ? 'The whole run: its model calls, its outside calls and every run beneath.'
+              : "The whole conversation: every run's model calls, outside calls and runs beneath."
           }
         >
           <span class="mono" classList={{ 'cost-floor': !props.cost.complete }}>
@@ -744,15 +651,15 @@ export function CostSection(props: {
         </For>
         <Show when={recordCount() > 0}>
           <Fact
-            label="records"
-            hint={`The host's records under this ${whole()} and the runs beneath, by how each was costed.`}
+            label="outside calls made"
+            hint={`The outside calls under this ${whole()} and the runs beneath, by how each was costed.`}
           >
             <span class="mono">
               {[
                 `${records().priced} priced`,
-                `${records().stated} stated`,
-                records().unpriced > 0 ? `${records().unpriced} unpriced` : '',
-                records().uncosted > 0 ? `${records().uncosted} with no cost` : '',
+                `${records().stated} with your amount`,
+                records().unpriced > 0 ? `${records().unpriced} with no price` : '',
+                records().uncosted > 0 ? `${records().uncosted} with nothing to price` : '',
               ]
                 .filter((word) => word !== '')
                 .join(' · ')}
@@ -769,8 +676,8 @@ export function CostSection(props: {
         <Show when={failed()} keyed>
           {(message) => (
             <Fact
-              label="host records"
-              hint="The server asked the host for its records and the host's reader failed. The total leaves them out."
+              label="outside calls"
+              hint="The server asked your code for its records of outside calls and got an error. The total leaves them out."
             >
               <span class="cost-floor">could not be read: {message}</span>
             </Fact>
@@ -908,19 +815,4 @@ function ResumePanel(props: {
       </Show>
     </>
   )
-}
-
-/** How long the run took end to end, where both ends were recorded. */
-export function runElapsed(run: TimelineRun): number | undefined {
-  if (run.startedAt === undefined || run.endedAt === undefined) return undefined
-  return run.endedAt - run.startedAt
-}
-
-/** What one step's check has to say, kept to the hover so the column stays short. */
-function stepDetail(step: StepVerification): string {
-  if (step.status === 'match') return `${step.bytes} bytes, ${step.how}`
-  if (step.status === 'mismatch')
-    return `recorded ${step.recordedHash} vs rebuilt ${step.rebuiltHash}`
-  if (step.status === 'unavailable') return step.reason
-  return `recorded v${step.recorded} vs this build's v${step.rebuilds}`
 }

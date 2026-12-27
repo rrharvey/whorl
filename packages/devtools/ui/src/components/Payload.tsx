@@ -1,0 +1,113 @@
+/**
+ * One recorded text, such as a tool call's arguments or its result: a heading
+ * that says what it is, its size, a copy button, and the text once.
+ *
+ * JSON opens laid out to read. A switch shows it exactly as recorded, and the
+ * copy button always copies the exact text. Laying out changes only the space
+ * between the parts of the JSON, so the two hold the same characters.
+ *
+ * Everything here is model and tool output. It enters the DOM as text nodes
+ * only, never through `innerHTML`.
+ */
+
+import type { ContentSummary } from '../../../dist/advanced.js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
+import { formatExactBytes } from '../format.js'
+import { layOutJson } from '../json-layout.js'
+import { ContentParts } from './ContentParts.jsx'
+import { CopyButton } from './CopyButton.jsx'
+
+/** Above this many characters, coloring would make too many elements for the page to stay quick. */
+const COLOR_LIMIT = 300_000
+
+/** The text of a part the record holds inline. */
+function inlineOf(part: ContentSummary): string | undefined {
+  return part.kind === 'inline' ? part.text : undefined
+}
+
+function Part(props: {
+  readonly part: ContentSummary
+  readonly label: string
+  readonly hint?: string | undefined
+}) {
+  const [exact, setExact] = createSignal(false)
+  const text = () => inlineOf(props.part)
+  const pieces = createMemo(() => {
+    const found = text()
+    const laid = found === undefined ? undefined : layOutJson(found)
+    if (laid === undefined || (found?.length ?? 0) <= COLOR_LIMIT) return laid
+    return [{ kind: 'space' as const, text: laid.map((piece) => piece.text).join('') }]
+  })
+  return (
+    <div class="payload">
+      <div class="payload-head">
+        <span class="payload-label">{props.label}</span>
+        <Show when={props.hint} keyed>
+          {(hint) => <span class="payload-hint">{hint}</span>}
+        </Show>
+        <Show when={pieces() !== undefined}>
+          <span class="seg" role="group" aria-label={`How the ${props.label} is shown`}>
+            <button type="button" classList={{ on: !exact() }} onClick={() => setExact(false)}>
+              formatted
+            </button>
+            <button
+              type="button"
+              classList={{ on: exact() }}
+              title="Every space and line break as recorded"
+              onClick={() => setExact(true)}
+            >
+              exact
+            </button>
+          </span>
+        </Show>
+        <span class="payload-size mono">{formatExactBytes(props.part.bytes)}</span>
+        <Show when={text()} keyed>
+          {(words) => (
+            <CopyButton text={words} label={`Copy the ${props.label}, exactly as recorded`} />
+          )}
+        </Show>
+      </div>
+      <Show when={text() !== undefined} fallback={<ContentParts parts={[props.part]} />}>
+        <pre class="exact mono">
+          <Show when={exact() ? undefined : pieces()} keyed fallback={text()}>
+            {(found) => (
+              <For each={found}>
+                {(piece) =>
+                  piece.kind === 'space' ? (
+                    <>{piece.text}</>
+                  ) : (
+                    <span class={`json-${piece.kind}`}>{piece.text}</span>
+                  )
+                }
+              </For>
+            )}
+          </Show>
+        </pre>
+      </Show>
+    </div>
+  )
+}
+
+export function Payload(props: {
+  readonly parts: readonly ContentSummary[]
+  readonly label: string
+  /** A few words on who read or wrote the text. */
+  readonly hint?: string
+}) {
+  // Parts are never joined, because the separator a join would add was never recorded.
+  return (
+    <For each={props.parts}>
+      {(part, at) => (
+        <Part
+          part={part}
+          label={
+            props.parts.length === 1
+              ? props.label
+              : `${props.label} · part ${at() + 1} of ${props.parts.length}`
+          }
+          hint={at() === 0 ? props.hint : undefined}
+        />
+      )}
+    </For>
+  )
+}

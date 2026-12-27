@@ -1,5 +1,5 @@
 /**
- * The Diff tab of a model call: what changed since the request before it.
+ * What changed between a model call's request and the one before it.
  *
  * The request before is the previous step of the same run. A run's first step
  * is compared with the last step of the run before it on the path, because
@@ -18,13 +18,14 @@ import { errorMessage } from '../components/Notice.jsx'
 import { formatExactBytes, formatInt, formatShare } from '../format.js'
 import { blockText, diffRequests, type BlockChange, type RebuiltRequest } from '../request-diff.js'
 import { Callout, CliFoot, Exact } from './pieces.jsx'
+import { blockName } from './RequestTab.jsx'
 import { Fact } from './RunSections.jsx'
 
 /** Which step a request belongs to, for the labels and the commands. */
 export interface StepRef {
   readonly runId: string
   readonly stepIndex: number
-  /** "run 2 · step 3", in the conversation's own numbering. */
+  /** What to call it in a sentence, such as "the model call before it". */
   readonly label: string
 }
 
@@ -58,8 +59,9 @@ function Change(props: { readonly change: BlockChange; readonly index: number })
         <Show when={block()} keyed>
           {(found) => (
             <>
-              <span class={`blk-region blk-region-${found.region}`}>{found.region}</span>
-              <span class="blk-role mono">{found.role}</span>
+              <span class="blk-name" title={`region ${found.region}, role ${found.role}`}>
+                {blockName(found)}
+              </span>
               <Show when={found.nodeId}>
                 <span class="mono dim">{found.nodeId}</span>
               </Show>
@@ -141,7 +143,7 @@ export function DiffTab(props: {
         </Match>
         <Match when={now() === undefined}>
           <Callout kind="warn">
-            This step's request could not be rebuilt, so there is nothing to compare:{' '}
+            This request could not be rebuilt, so there is nothing to compare:{' '}
             {whyNot(props.request, props.requestError)}.
           </Callout>
         </Match>
@@ -154,10 +156,7 @@ export function DiffTab(props: {
         <Match when={diff()} keyed>
           {(found) => (
             <>
-              <p class="rail-hint">
-                Compared with <span class="mono">{props.previous?.label}</span>, the request before
-                this one.
-              </p>
+              <p class="rail-hint">Compared with {props.previous?.label}.</p>
               <Show
                 when={
                   props.request?.status === 'mismatch' ||
