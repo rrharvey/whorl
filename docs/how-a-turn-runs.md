@@ -20,8 +20,8 @@ Three details carry most of the design:
 - **Streamed text never reaches the log.** Each piece of text goes straight to the
   screen. The log has no gaps, because nothing that could be dropped ever got a number.
 - **`runTurn` records the context before it sends the request.** Even a step that fails
-  leaves a record of what it tried to send, and `/verify` can rebuild the request from
-  that record.
+  leaves a record of what it tried to send, and Whorl can rebuild the request from that
+  record.
 - **A tool call adds a step.** The model asks, the tool runs, the result joins the
   conversation, and the loop builds the context again.
 
@@ -179,12 +179,22 @@ TypeScript narrows the result to the fields that case carries.
 
 ## Reading it back
 
-`/log` prints the run stream. `/verify` rebuilds each request from the log and checks it.
-The log never stores the request bytes. It stores enough to make them again.
+You can look at what a turn wrote, and check that the log describes the request the model
+really got. The chat example has a command for each. Start it with `pnpm chat` from a
+clone of the Whorl repository ([its README](../examples/chat/README.md) lists the keys it
+needs), send a message, then type one of these at its `you>` prompt:
 
-For each `context.assembled` event, `/verify` reads the recorded choices, applies them to
-the same messages, and renders the request again. Then it compares the hash of the new
-bytes with the hash in the record. A match means the record covers exactly what the model
+- **`/log`** prints the events on the last turn's run stream.
+- **`/verify`** rebuilds each request the last turn sent, and checks it against the log.
+
+Both commands belong to the example's own code, so an agent you build does not have them.
+For your own agent, the [dev tools](./devtools.md) show the same events and run the same
+check, in the browser or with `whorl runs verify`.
+
+The check is needed because the log never stores the request bytes. It stores a hash of
+them, and enough detail to make them again. For each `context.assembled` event, `/verify`
+reads the recorded choices, applies them to the same messages, and renders the request
+again. Then it compares the hash of the new bytes with the hash in the record. A match means the record covers exactly what the model
 saw. A mismatch means the record and the code have drifted apart, which would otherwise
 go unnoticed. [The context record](./context-record.md) describes what it holds.
 
