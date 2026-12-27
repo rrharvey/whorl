@@ -275,9 +275,11 @@ describe('the conversation screen', () => {
     )
     if (row === undefined) throw new Error('no run.completed row')
     fireEvent.click(row)
-    expect(container.querySelector('.rail')?.textContent).toContain('as of this event')
+    expect(container.querySelector('.rail')?.textContent).toContain(
+      'The run finished with an answer.',
+    )
 
-    fireEvent.click(button(container, 'run 1'))
+    fireEvent.click(button(container, 'open run 1'))
     expect(container.querySelector('.rail')?.textContent).toContain('started by')
   })
 

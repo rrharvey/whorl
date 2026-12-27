@@ -35,6 +35,14 @@ describe.each(['dark', 'light'] as const)('the %s theme', (theme) => {
     },
   )
 
+  it.each([...GROUNDS, 'border', 'border-strong', 'text', 'text-dim', 'neutral', 'kind-run'])(
+    'keeps %s a plain gray, with no tint',
+    (name) => {
+      const [r, g, b] = [1, 3, 5].map((at) => color(name).slice(at, at + 2))
+      expect([g, b]).toEqual([r, r])
+    },
+  )
+
   it('keeps the label on an accent button readable', () => {
     expect(contrast(color('accent-contrast'), color('accent'))).toBeGreaterThanOrEqual(4.5)
   })

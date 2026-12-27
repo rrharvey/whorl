@@ -3,15 +3,14 @@
  *
  * Every recorded event is a stop, and so is each way forward at a split: a
  * reader walking down with the keyboard has to be able to reach the choices
- * rather than step over them. A stop is named by what it points at — an
+ * rather than step over them. A stop is named by what it points at:
  * the event itself, or a fork's node and the branch's first message — never by
  * a position in the list, which moves whenever a choice rebuilds the path or a
  * new event lands above it.
  *
- * A lens dims the rows it is not looking for — for a tool call, every row but
- * the one where it ended. Dimmed rows keep their stop, so a click still
- * reaches them and the cursor can still be sitting on one, but the arrow keys
- * pass over them.
+ * A filter hides the rows of other kinds, and a shut run hides its own. A
+ * hidden row keeps its stop, because the cursor can still be sitting on one
+ * when it goes, but the arrow keys pass over it.
  */
 
 import type { StreamEvent, StreamItem } from './stream.js'
@@ -40,31 +39,30 @@ export function indexOfCursor(events: readonly StreamEvent[], at: Cursor | undef
 /** A place the cursor can stand, and whether the arrow keys will stop there. */
 export interface Stop {
   readonly at: Cursor
-  readonly lit: boolean
+  readonly shown: boolean
 }
 
 /**
  * Every place the cursor can stand, in the order they appear on screen.
  *
- * A way forward at a split is always lit. It is a way of moving, not a record
- * of something that happened, so no lens has an opinion about it — and a
- * reader who could not reach the choices with the keyboard could not change
- * which path they are reading.
+ * A way forward at a split always shows. It is a way of moving and not a record
+ * of something that happened, so no filter hides it. A reader who could not
+ * reach the choices with the keyboard could not change which path they read.
  */
 export function cursorStops<E extends StreamEvent>(
   items: readonly StreamItem<E>[],
-  lit: (event: E) => boolean = () => true,
+  shows: (event: E) => boolean = () => true,
 ): Stop[] {
   const stops: Stop[] = []
   for (const item of items) {
     if (item.kind === 'event') {
-      stops.push({ at: eventCursor(item.event), lit: lit(item.event) })
+      stops.push({ at: eventCursor(item.event), shown: shows(item.event) })
       continue
     }
     for (const option of item.options) {
       stops.push({
         at: { kind: 'option', atNodeId: item.atNodeId, nodeId: option.nodeId },
-        lit: true,
+        shown: true,
       })
     }
   }
@@ -81,14 +79,13 @@ export function sameCursor(a: Cursor | undefined, b: Cursor | undefined): boolea
 }
 
 /**
- * One step up or down, onto the next lit row. With nothing selected the first
- * key opens the list at whichever end it was pressed from. With nothing lit
- * ahead — the end of the list, or a lens that matches nothing further on —
- * the cursor stays where it is.
+ * One step up or down, onto the next row on show. With nothing selected the first
+ * key opens the list at whichever end it was pressed from. With nothing
+ * on show ahead, the cursor stays where it is.
  *
- * Starting from a dimmed row works the same way, which is what a lens turned
- * on under the cursor leaves behind: the next key moves to the nearest lit row
- * in the direction of travel rather than jumping to an end of the list.
+ * Starting from a hidden row works the same way, which is what a filter turned
+ * on under the cursor leaves behind: the next key moves to the nearest row on
+ * show in the direction of travel.
  */
 export function stepCursor(
   stops: readonly Stop[],
@@ -98,11 +95,11 @@ export function stepCursor(
   if (stops.length === 0) return undefined
   const found = stops.findIndex((stop) => sameCursor(stop.at, current))
   // Off the list altogether counts as standing just outside the end the key
-  // came from, so the first step lands on the first lit row.
+  // came from, so the first step lands on the first row on show.
   const from = found >= 0 ? found : by > 0 ? -1 : stops.length
   for (let index = from + by; index >= 0 && index < stops.length; index += by) {
     const stop = stops[index]
-    if (stop?.lit === true) return stop.at
+    if (stop?.shown === true) return stop.at
   }
   return current
 }

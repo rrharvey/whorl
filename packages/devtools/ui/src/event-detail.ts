@@ -1,17 +1,12 @@
 /**
- * One line of plain detail for a recorded event, read straight off its
- * payload. Every reader is defensive: a payload comes from the log, which may
- * have been written by an older build than this one.
+ * What a recorded event says, in words: a line for its row, a sentence for its
+ * panel, and the meaning of each field in its record. All of it is read
+ * straight off the payload. Every reader is defensive: a payload comes from the
+ * log, which may have been written by an older build than this one.
  */
 
-import {
-  formatBytes,
-  formatExactBytes,
-  formatExactMs,
-  formatInt,
-  formatMs,
-  formatTokens,
-} from './format.js'
+import { argumentsText } from './chat.js'
+import { formatExactBytes, formatInt, formatTook } from './format.js'
 
 /** A payload read as a bag of fields, whatever it turns out to hold. */
 function read(payload: unknown): Record<string, unknown> {
@@ -29,17 +24,43 @@ function count(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined
 }
 
-/** Empty when the event's type says everything there is to say. */
-export function describeEvent(type: string, payload: unknown): string {
+/**
+ * Turns a node id into something a reader knows, like `user: Plan two days in
+ * Kyoto`. Returns nothing when the node is not on the loaded tree.
+ */
+export type NodeLabel = (nodeId: string) => string | undefined
+
+/** What the screen knows about an event that its own payload leaves out. */
+export interface EventContext {
+  /** The name of the tool its call is for. Only the request records it. */
+  readonly tool?: string | undefined
+  readonly nodeLabel?: NodeLabel
+}
+
+const plural = (many: number, thing: string): string =>
+  `${formatInt(many)} ${many === 1 ? thing : `${thing}s`}`
+
+/** The parts that hold something, joined with a dot. */
+const joined = (...parts: readonly (string | undefined)[]): string =>
+  parts.filter((part) => part !== undefined && part !== '').join(' · ')
+
+/** The event's words for its row. Empty when the type says everything there is to say. */
+export function describeEvent(type: string, payload: unknown, known: EventContext = {}): string {
   const fields = read(payload)
+  const tool = text(fields['name']) ?? known.tool
+  const node = (id: unknown): string => {
+    const nodeId = text(id) ?? ''
+    return known.nodeLabel?.(nodeId) ?? nodeId
+  }
   switch (type) {
     case 'run.started': {
-      const kind = text(fields['runKind']) ?? ''
-      const agent = text(fields['agent'])
-      return agent === undefined ? kind : `${kind} · ${agent}`
+      return joined(text(fields['runKind']), text(fields['agent']))
     }
     case 'conversation.agent.bound': {
       return text(fields['agent']) ?? ''
+    }
+    case 'conversation.deletion.marked': {
+      return text(fields['reason']) ?? ''
     }
     case 'guardrail.evaluated': {
       const verdict = text(fields['verdict']) ?? ''
@@ -55,79 +76,116 @@ export function describeEvent(type: string, payload: unknown): string {
       }
       if (reasons.length > 0) parts.push(reasons.join(', '))
       const took = count(fields['durationMs'])
-      if (took !== undefined) parts.push(`${took}ms`)
-      return parts.join(' · ')
+      if (took !== undefined) parts.push(formatTook(took))
+      return joined(...parts)
     }
     case 'run.completed': {
       const steps = count(fields['stepCount'])
-      return steps === undefined ? '' : `${steps} steps`
+      return steps === undefined ? '' : plural(steps, 'step')
+    }
+    case 'run.failed':
+    case 'step.failed':
+    case 'model.request.abandoned': {
+      return text(fields['message']) ?? text(fields['code']) ?? ''
+    }
+    case 'run.paused': {
+      if (fields['waitingFor'] === 'approval') return `waiting for approval of ${tool ?? 'a call'}`
+      return `waiting for the answer of ${tool ?? 'a tool'}`
     }
     case 'run.status.changed': {
       return text(fields['status']) ?? ''
     }
     case 'run.recovered': {
-      const action = text(fields['action']) ?? ''
       const calls = Array.isArray(fields['calls']) ? fields['calls'].length : 0
-      if (calls === 0) return action
-      return `${action} · ${calls} unfinished ${calls === 1 ? 'call' : 'calls'}`
-    }
-    case 'step.started':
-    case 'step.completed': {
-      const step = count(fields['stepIndex'])
-      return step === undefined ? '' : `step ${step}`
+      return joined(
+        text(fields['action']),
+        calls === 0 ? undefined : plural(calls, 'unfinished call'),
+      )
     }
     case 'context.assembled': {
-      const model = text(fields['model']) ?? ''
-      const from = text(fields['headNodeId'])
-      const said = from === undefined ? model : `${model} · from ${from}`
+      const model = text(fields['model'])
       const notes = Array.isArray(fields['guardrailNotes']) ? fields['guardrailNotes'].length : 0
-      if (notes === 0) return said
-      return `${said} · ${notes} guardrail ${notes === 1 ? 'note' : 'notes'}`
+      return joined(
+        model === undefined ? 'built the request' : `built the request for ${model}`,
+        notes === 0 ? undefined : plural(notes, 'guardrail note'),
+      )
+    }
+    case 'context.compacted': {
+      const made = Array.isArray(fields['substitutions']) ? fields['substitutions'].length : 0
+      return made === 0
+        ? ''
+        : `${made === 1 ? '1 summary' : `${formatInt(made)} summaries`} written`
+    }
+    case 'context.state.appended':
+    case 'context.state.denied': {
+      const op = text(fields['op'])
+      const slot = text(fields['slot'])
+      return joined(
+        op === undefined || slot === undefined ? (slot ?? op) : `${op} ${slot}`,
+        text(fields['key']),
+        text(fields['reason']),
+      )
     }
     case 'model.request.started': {
-      const model = text(fields['model']) ?? ''
+      const model = text(fields['model']) ?? 'the model'
       const bytes = count(fields['renderedBytes'])
-      return bytes === undefined ? model : `${model} · ${formatBytes(bytes)} sent`
+      return bytes === undefined
+        ? `sent to ${model}`
+        : `sent ${formatExactBytes(bytes)} to ${model}`
     }
     case 'model.request.retried': {
-      const code = text(fields['code']) ?? ''
       const attempt = count(fields['attempt'])
       const wait = count(fields['delayMs'])
-      const tried = attempt === undefined ? code : `${code} · attempt ${attempt}`
-      return wait === undefined ? tried : `${tried} · waiting ${formatMs(wait)}`
+      return joined(
+        text(fields['code']),
+        attempt === undefined ? undefined : `attempt ${attempt}`,
+        wait === undefined ? undefined : `waited ${formatTook(wait)} to send it again`,
+      )
     }
-    case 'model.response.completed': {
-      const stop = text(fields['stopReason']) ?? ''
+    case 'model.response.completed':
+    case 'model.response.failed': {
+      const stop = text(fields['stopReason'])
       const usage = read(read(fields['usage'])['normalized'])
       const input = count(usage['inputTokens'])
       const output = count(usage['outputTokens'])
-      if (input === undefined || output === undefined) return stop
-      return `${stop} · ${formatTokens(input)} in, ${formatTokens(output)} out`
+      return joined(
+        text(fields['message']) ?? text(fields['code']),
+        stop === undefined ? undefined : stopPhrase(stop).replace(/^it /, ''),
+        input === undefined || output === undefined
+          ? undefined
+          : `${plural(input, 'token')} in, ${formatInt(output)} out`,
+      )
     }
     case 'tool.call.requested': {
-      return text(fields['name']) ?? ''
+      const asked = read(fields['arguments'])
+      const said = asked['kind'] === 'inline' ? text(asked['data']) : undefined
+      return joined(tool, said === undefined ? undefined : argumentsText(said))
+    }
+    case 'tool.call.authorized': {
+      return fields['decidedBy'] === 'human'
+        ? `a person approved ${tool ?? 'the call'}`
+        : `${tool ?? 'the call'} needed no approval`
+    }
+    case 'tool.call.denied':
+    case 'tool.call.failed': {
+      return joined(tool, text(fields['message']))
     }
     case 'tool.call.started': {
-      const name = text(fields['name']) ?? ''
       const ids = read(fields['batch'])['toolCallIds']
-      return Array.isArray(ids) ? `${name} · with ${ids.length - 1} more` : name
+      return joined(tool, Array.isArray(ids) ? `with ${ids.length - 1} more` : undefined)
     }
     case 'tool.call.completed': {
-      const name = text(fields['name']) ?? ''
-      return fields['isError'] === true ? `${name} · error` : name
+      return joined(tool, fields['isError'] === true ? 'answered with an error' : undefined)
     }
-    case 'tool.call.failed': {
-      const name = text(fields['name']) ?? ''
-      const message = text(fields['message'])
-      return message === undefined ? name : `${name} · ${message}`
+    case 'tool.call.expired': {
+      const waited = count(fields['waitedMs'])
+      return joined(tool, waited === undefined ? undefined : `waited ${formatTook(waited)}`)
     }
     case 'branch.created': {
-      const from = text(fields['fromNodeId']) ?? ''
-      const reason = text(fields['reason'])
-      return reason === undefined ? `from ${from}` : `${reason} · from ${from}`
+      return joined(text(fields['reason']), `after ${node(fields['fromNodeId'])}`)
     }
     case 'path.moved': {
-      return `to ${text(fields['toNodeId']) ?? ''}`
+      return `to ${node(fields['toNodeId'])}`
     }
     default: {
       return ''
@@ -135,50 +193,153 @@ export function describeEvent(type: string, payload: unknown): string {
   }
 }
 
-/**
- * One thing an event recorded. The label is the field's own name in the
- * payload, so a developer can find it in the record and in the code. The value
- * is the recorded value. `hint` says in a plain sentence what the field means,
- * for the hover.
- */
-export interface EventFact {
-  readonly label: string
-  readonly value: string
-  readonly hint?: string
+/** What each type of event means, in one sentence that needs no other page. */
+const SENTENCES: Readonly<Record<string, string>> = {
+  'run.started': 'A run began.',
+  'run.completed': 'The run finished with an answer.',
+  'run.failed': 'The run ended without an answer.',
+  'run.cancelled': 'The run was cancelled.',
+  'run.paused': 'The run stopped to wait for a person or for your own code.',
+  'run.recovered': 'A crash left the run open, and another process ended it or carried it on.',
+  'run.status.changed': 'The conversation noted that one of its runs changed state.',
+  'step.started': 'A step began. A step is one model call and the tool calls it asks for.',
+  'step.completed': 'The step finished.',
+  'step.failed': 'The step ended without finishing.',
+  'context.assembled': 'The request for the model was built, and recorded so it can be rebuilt.',
+  'context.compacted': 'Older messages were replaced by a summary to save room.',
+  'context.state.appended': 'A slot changed. A slot holds text that goes into the request.',
+  'context.state.denied': 'A change to a slot was refused by the slot’s own rules.',
+  'model.request.started': 'The request is about to go to the model.',
+  'model.request.retried': 'The request failed, and it is going out again.',
+  'model.request.abandoned': 'The process died during this request, and recovery closed it.',
+  'model.response.completed': 'The model finished answering.',
+  'model.response.failed': 'The request to the model ended in an error.',
+  'model.output.delta': 'A piece of the answer arrived.',
+  'model.reasoning.delta': 'A piece of the model’s reasoning arrived.',
+  'message.appended': 'A message joined the conversation.',
+  'branch.created': 'The conversation split, and a new line starts here.',
+  'path.moved': 'The conversation now continues from another message.',
+  'conversation.agent.bound': 'The conversation was given to one agent, which it keeps.',
+  'conversation.archived': 'The conversation was archived, so lists leave it out.',
+  'conversation.unarchived': 'The conversation was taken out of the archive.',
+  'conversation.deletion.marked': 'The conversation was marked for deletion.',
+  'tool.call.requested': 'The model asked for this tool call.',
+  'tool.call.authorized': 'The tool call was allowed to run.',
+  'tool.call.denied': 'The tool call was refused before it ran.',
+  'tool.call.started': 'The tool call is about to run.',
+  'tool.call.completed': 'The tool answered.',
+  'tool.call.failed': 'The tool threw an error or ran out of time.',
+  'tool.call.expired': 'Nobody answered the tool call in time.',
+  'tool.arguments.delta': 'A piece of the tool call’s arguments arrived.',
+  'guardrail.evaluated': 'A guardrail checked the model’s answer.',
+}
+
+/** What happened, in a sentence or two. Empty for a type this build does not know. */
+export function eventSentence(type: string, payload: unknown): string {
+  const said = SENTENCES[type] ?? ''
+  const stop = text(read(payload)['stopReason'])
+  if (type !== 'model.response.completed' || stop === undefined || stop === 'end') return said
+  return `${said} ${STOPPED[stop] ?? `It stopped with ${stop}.`}`
+}
+
+/** Why the model stopped, as the sentence after "The model finished answering." */
+const STOPPED: Readonly<Record<string, string>> = {
+  'tool-use': 'It stopped to call a tool.',
+  'max-tokens': 'It stopped because it ran out of room.',
+  'stop-sequence': 'It stopped at a stop sequence.',
+  refusal: 'It refused.',
 }
 
 /**
- * Turns a node id into something a reader knows, like `user · Plan two days in
- * Kyoto…`. Returns nothing when the node is not on the loaded tree.
+ * What a recorded field means, for the hover on its name. A field is named by
+ * its path in the payload, such as `usage.normalized.inputTokens`. A path that
+ * starts with a type applies to that type alone.
  */
-export type NodeLabel = (nodeId: string) => string | undefined
+const FIELD_HINTS: Readonly<Record<string, string>> = {
+  runKind: 'What kind of work the run is.',
+  'eval.sourceRunId': 'The run this one copies.',
+  'eval.sourceCaseRef': 'The case this run came from.',
+  stepCount: 'How many steps the run took.',
+  stepIndex: 'Which step of the run, counted from 0.',
+  retriable: 'Whether trying again could work.',
+  message: 'What went wrong.',
+  deltaCount: 'How many pieces the answer arrived in.',
+  'run.paused head': 'The message the run carries on from.',
+  waitingFor: 'Whether the run waits for a result or for an approval.',
+  'run.recovered action': 'Whether recovery ended the run or carried it on.',
+  'run.recovered stepIndex': 'The last step the run had started.',
+  'run.recovered calls': 'Each call the crash left unfinished, and what recovery did with it.',
+  'context.assembled headNodeId': 'The message the request was built from.',
+  'modelSettings.maxOutputTokens': 'The most tokens the model may write in its answer.',
+  toolSchemaVersions: 'The tools the request offered.',
+  deviations: 'What the request holds or leaves out that the conversation alone does not explain.',
+  contextIntegrity: 'Whether the request can be rebuilt from the record.',
+  renderedHash: 'The hash of the bytes that were sent.',
+  renderedBytes: 'The size of the request body, in bytes.',
+  attempt: 'The attempt that failed.',
+  status: "The provider's HTTP status.",
+  'run.status.changed status': 'The state the run is in now.',
+  retryAfterMs: 'How long the provider asked to wait, in milliseconds.',
+  delayMs: 'How long the run waited before the next attempt, in milliseconds.',
+  stopReason: 'Why the model stopped.',
+  firstTokenAt: 'When the first piece of the answer arrived, in milliseconds since 1970.',
+  lastTokenAt: 'When the last piece of the answer arrived, in milliseconds since 1970.',
+  assembledAt: 'When the request was built, in milliseconds since 1970.',
+  retries: 'Attempts that failed and were sent again first.',
+  'usage.normalized': 'The token counts, under the same names for every provider.',
+  'usage.provider': 'The token counts as the provider sent them.',
+  'usage.normalized.inputTokens': 'Tokens the request sent.',
+  'usage.normalized.outputTokens': 'Tokens the model wrote.',
+  'usage.normalized.cacheReadTokens':
+    'Tokens the provider read from its cache and did not process again.',
+  'usage.normalized.cacheWriteTokens':
+    'Tokens the provider wrote to its cache for a later request to read.',
+  effectful: 'Whether the tool changes something.',
+  idempotencyKey: 'A key the tool can use to notice that a call is a repeat.',
+  honorsIdempotencyKey: 'Whether the tool is safe to run twice with the same key.',
+  batch: 'The calls that ran at the same time as this one, in the order the model asked.',
+  'batch.concurrency': 'How many of the batch could run at once.',
+  isError: 'Whether the tool marked its answer as a failure.',
+  durationMs: 'How long it ran by its own measure, in milliseconds.',
+  fulfilledBy: 'What produced the answer.',
+  decidedBy: 'Whether a person or the tool’s own rule allowed the call.',
+  waitedMs: 'How long the call waited for an answer, in milliseconds.',
+  timeoutMs: 'How long the call was allowed to wait, in milliseconds.',
+  parentNodeId: 'The message this one follows.',
+  interrupted: 'Whether the message was cut off part-way.',
+  toolCalls: 'The tools the message asks for.',
+  fromNodeId: 'The message before the split or the move.',
+  'branch.created fromNodeId': 'The message the branch splits after.',
+  toNodeId: 'The message the conversation continues from.',
+}
+
+/**
+ * The hover for one field: what it means, and the message it names when it
+ * holds a message's id. Undefined when the field's own name says enough.
+ */
+export function fieldHint(
+  type: string,
+  path: string,
+  value: unknown,
+  nodeLabel: NodeLabel,
+): string | undefined {
+  const said = FIELD_HINTS[`${type} ${path}`] ?? FIELD_HINTS[path]
+  const node = typeof value === 'string' ? nodeLabel(value) : undefined
+  if (node === undefined) return said
+  return said === undefined ? node : `${said} It is “${node}”.`
+}
 
 /**
  * Whether a step number belongs on this event. The trace stamps every event
  * with the step that was running at the time, which is useful inside a step
- * but misleading on `run.started` or `run.completed` — those bracket the whole
- * run, not one step of it.
+ * but misleading on `run.started` or `run.completed`, because those are about
+ * the whole run.
  */
 export function stepApplies(type: string): boolean {
   return !type.startsWith('run.')
 }
 
-/** What a run is called and how many model calls it made. */
-export interface RunNumber {
-  readonly sequence: number
-  readonly modelCalls: number
-  /** The run that set this one going, when another did. */
-  readonly parentRunId?: string | undefined
-}
-
-/**
- * Who this event belongs to: `run 1 s0`, or `conversation` for something a
- * person did with no run behind it. A message a run wrote counts as that run's,
- * even though it lives on the conversation's own record.
- *
- * The step is only worth saying when the run made more than one model call —
- * on a single-call run there is nothing to tell apart.
- */
+/** Who an event belongs to: `run 1, step 0`, or `conversation` for something no run did. */
 export function eventOwner(
   event: {
     readonly type: string
@@ -186,17 +347,14 @@ export function eventOwner(
     readonly causedByRunId?: string | undefined
     readonly stepIndex?: number | undefined
   },
-  runs: ReadonlyMap<string, RunNumber>,
+  runs: ReadonlyMap<string, { readonly sequence: number }>,
 ): string {
   const runId = event.runId ?? event.causedByRunId
   if (runId === undefined) return 'conversation'
-  const run = runs.get(runId)
-  if (run === undefined) return runId
-  const step =
-    event.stepIndex !== undefined && stepApplies(event.type) && run.modelCalls > 1
-      ? ` s${event.stepIndex}`
-      : ''
-  return `run ${run.sequence}${step}`
+  const run = `run ${runs.get(runId)?.sequence ?? runId}`
+  return event.stepIndex !== undefined && stepApplies(event.type)
+    ? `${run}, step ${event.stepIndex}`
+    : run
 }
 
 /** Plain words for the reason a model stopped talking. */
@@ -221,298 +379,6 @@ export function stopPhrase(reason: string): string {
       return reason
     }
   }
-}
-
-/** The text of a content part, or a short note when the text is not in hand. */
-function partText(value: unknown): string | undefined {
-  const part = read(value)
-  const kind = text(part['kind'])
-  if (kind === 'inline') return text(part['data'])
-  if (kind === 'ref') {
-    const preview = text(part['preview'])
-    return preview ?? `kept outside the log · ${formatBytes(count(part['bytes']) ?? 0)}`
-  }
-  if (kind === 'dropped') return 'thrown away before it was written'
-  return undefined
-}
-
-/**
- * A field a step may state in full or point back at. Steps after the first
- * usually point, so "not recorded" would be wrong — say where it lives instead.
- */
-function restatedText(value: unknown): string | undefined {
-  const field = read(value)
-  const stated = text(field['value'])
-  if (stated !== undefined) return stated
-  if (text(field['uri']) !== undefined) return 'kept outside the log, beside this event'
-  if (count(field['seq']) !== undefined) return 'unchanged since an earlier step of this run'
-  return undefined
-}
-
-/**
- * Everything the selected event says, one line per recorded field, with node
- * ids resolved to the message they name. A field the event did not record
- * gets no line. An empty row would read as "recorded, and empty", which is a
- * different fact.
- */
-export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel): EventFact[] {
-  const fields = read(payload)
-  const facts: EventFact[] = []
-  const add = (label: string, value: string | undefined, hint?: string): void => {
-    if (value === undefined || value === '') return
-    facts.push({ label, value, ...(hint === undefined ? {} : { hint }) })
-  }
-  const addNode = (label: string, id: unknown, hint?: string): void => {
-    const nodeId = text(id)
-    if (nodeId !== undefined) add(label, nodeLabel(nodeId) ?? nodeId, hint)
-  }
-  const addCount = (label: string, value: unknown, hint?: string): void => {
-    const found = count(value)
-    add(label, found === undefined ? undefined : formatInt(found), hint)
-  }
-  const addMs = (label: string, value: unknown, hint?: string): void => {
-    const found = count(value)
-    add(label, found === undefined ? undefined : formatExactMs(found), hint)
-  }
-  const addFlag = (label: string, value: unknown, hint?: string): void => {
-    if (typeof value === 'boolean') add(label, String(value), hint)
-  }
-  const addUsage = (): void => {
-    const usage = read(read(fields['usage'])['normalized'])
-    addCount('usage.normalized.inputTokens', usage['inputTokens'], 'Tokens the request sent.')
-    addCount('usage.normalized.outputTokens', usage['outputTokens'], 'Tokens the model wrote.')
-    addCount(
-      'usage.normalized.cacheReadTokens',
-      usage['cacheReadTokens'],
-      'Tokens the provider read from its cache and did not process again.',
-    )
-    addCount(
-      'usage.normalized.cacheWriteTokens',
-      usage['cacheWriteTokens'],
-      'Tokens the provider wrote to its cache for a later request to read.',
-    )
-  }
-
-  switch (type) {
-    case 'run.started': {
-      add('runKind', text(fields['runKind']), 'What kind of work the run is.')
-      add('agent', text(fields['agent']))
-      const provenance = read(fields['eval'])
-      add('eval.sourceRunId', text(provenance['sourceRunId']), 'The run this one copies.')
-      add('eval.sourceCaseRef', text(provenance['sourceCaseRef']), 'The case this run came from.')
-      break
-    }
-    case 'conversation.agent.bound': {
-      add('agent', text(fields['agent']))
-      break
-    }
-    case 'run.completed': {
-      addCount('stepCount', fields['stepCount'], 'How many steps the run took.')
-      break
-    }
-    case 'run.failed':
-    case 'step.failed':
-    case 'tool.call.failed':
-    case 'tool.call.denied': {
-      add('name', text(fields['name']), 'The tool.')
-      addCount('stepIndex', fields['stepIndex'])
-      add('code', text(fields['code']))
-      add('message', text(fields['message']), 'What went wrong.')
-      addFlag('retriable', fields['retriable'], 'Whether trying again could work.')
-      break
-    }
-    case 'run.status.changed': {
-      add('status', text(fields['status']))
-      break
-    }
-    case 'step.started':
-    case 'step.completed': {
-      addCount('stepIndex', fields['stepIndex'])
-      break
-    }
-    case 'run.cancelled': {
-      addCount(
-        'deltaCount',
-        fields['deltaCount'],
-        'How many pieces of the answer had arrived when the run was cancelled.',
-      )
-      addUsage()
-      break
-    }
-    case 'run.paused': {
-      addCount('stepIndex', fields['stepIndex'], 'The step the run is waiting at.')
-      addNode('head', fields['head'], 'The message the run carries on from.')
-      add('waitingFor', text(fields['waitingFor']))
-      break
-    }
-    case 'run.recovered': {
-      add('action', text(fields['action']), 'Whether recovery ended the run or carried it on.')
-      addCount('stepIndex', fields['stepIndex'], 'The last step the run had started.')
-      const calls = fields['calls']
-      if (Array.isArray(calls) && calls.length > 0) {
-        add(
-          'calls',
-          calls
-            .map((call: unknown) => {
-              const entry = read(call)
-              return `${text(entry['name']) ?? '?'}: ${text(entry['reconciliation']) ?? '?'}, ${text(entry['action']) ?? '?'}`
-            })
-            .join(' · '),
-          'Each call the crash left unfinished, and what recovery did with it.',
-        )
-      }
-      break
-    }
-    case 'context.assembled': {
-      addNode('headNodeId', fields['headNodeId'], 'The message the request was built from.')
-      add('model', text(fields['model']))
-      add('providerId', text(fields['providerId']))
-      const modelSettings = read(fields['modelSettings'])
-      const temperature = count(modelSettings['temperature'])
-      add('modelSettings.temperature', temperature === undefined ? undefined : String(temperature))
-      addCount(
-        'modelSettings.maxOutputTokens',
-        modelSettings['maxOutputTokens'],
-        'The most tokens the model may write in its answer.',
-      )
-      add('systemPrompt', restatedText(fields['systemPrompt']))
-      const tools = fields['toolSchemaVersions']
-      if (Array.isArray(tools) && tools.length > 0) {
-        add('toolSchemaVersions', tools.join(', '), 'The tools the request offered.')
-      }
-      const deviations = fields['deviations']
-      if (Array.isArray(deviations) && deviations.length > 0) {
-        add(
-          'deviations',
-          deviations.map(deviationLine).join(' · '),
-          'What assembly did that the conversation tree does not imply.',
-        )
-      }
-      add(
-        'contextIntegrity',
-        text(fields['contextIntegrity']),
-        'Whether the request can be rebuilt from the record.',
-      )
-      add('renderedHash', text(fields['renderedHash']), 'The hash of the bytes that were sent.')
-      break
-    }
-    case 'model.request.started': {
-      add('model', text(fields['model']))
-      add('providerId', text(fields['providerId']))
-      const bytes = count(fields['renderedBytes'])
-      add(
-        'renderedBytes',
-        bytes === undefined ? undefined : formatExactBytes(bytes),
-        'The size of the request body.',
-      )
-      break
-    }
-    case 'model.request.retried': {
-      addCount('attempt', fields['attempt'], 'The attempt that failed.')
-      add('code', text(fields['code']))
-      add('message', text(fields['message']), 'What went wrong.')
-      addCount('status', fields['status'], "The provider's HTTP status.")
-      addMs('retryAfterMs', fields['retryAfterMs'], 'How long the provider asked to wait.')
-      addMs('delayMs', fields['delayMs'], 'How long the run waited before the next attempt.')
-      break
-    }
-    case 'model.response.completed':
-    case 'model.response.failed': {
-      const stop = text(fields['stopReason'])
-      add(
-        'stopReason',
-        stop,
-        stop === undefined ? undefined : `The model stopped because ${stopPhrase(stop)}.`,
-      )
-      add('code', text(fields['code']))
-      add('message', text(fields['message']), 'What went wrong.')
-      addUsage()
-      addCount('deltaCount', fields['deltaCount'], 'How many pieces the answer arrived in.')
-      addCount('retries', fields['retries'], 'Attempts that failed and were sent again first.')
-      break
-    }
-    case 'tool.call.requested': {
-      add('name', text(fields['name']), 'The tool.')
-      add('arguments', partText(fields['arguments']))
-      break
-    }
-    case 'tool.call.started': {
-      add('name', text(fields['name']), 'The tool.')
-      addFlag('effectful', fields['effectful'], 'Whether the tool changes something.')
-      addFlag(
-        'honorsIdempotencyKey',
-        fields['honorsIdempotencyKey'],
-        'Whether the tool is safe to run twice with the same key.',
-      )
-      const batch = read(fields['batch'])
-      const ids = batch['toolCallIds']
-      if (Array.isArray(ids)) {
-        add(
-          'batch',
-          ids.filter((id) => typeof id === 'string').join(', '),
-          'The calls that ran at the same time as this one, in the order the model asked.',
-        )
-        add(
-          'concurrency',
-          count(batch['concurrency'])?.toString(),
-          'How many of the batch could run at once.',
-        )
-      }
-      break
-    }
-    case 'tool.call.completed': {
-      add('name', text(fields['name']), 'The tool.')
-      addFlag('isError', fields['isError'], 'Whether the tool marked its answer as a failure.')
-      add('result', partText(fields['result']))
-      addMs('durationMs', fields['durationMs'], 'How long the tool ran, by its own measure.')
-      add('fulfilledBy', text(read(fields['fulfilledBy'])['kind']), 'What produced the answer.')
-      break
-    }
-    case 'tool.call.expired': {
-      add('name', text(fields['name']), 'The tool.')
-      addMs('waitedMs', fields['waitedMs'], 'How long the call waited for an answer.')
-      addMs('timeoutMs', fields['timeoutMs'], 'How long the call was allowed to wait.')
-      break
-    }
-    case 'message.appended': {
-      add('role', text(fields['role']))
-      addNode('parentNodeId', fields['parentNodeId'], 'The message this one follows.')
-      addFlag('interrupted', fields['interrupted'], 'Whether the message was cut off part-way.')
-      const calls = fields['toolCalls']
-      if (Array.isArray(calls) && calls.length > 0) {
-        add(
-          'toolCalls',
-          calls.map((call) => text(read(call)['name']) ?? 'a tool').join(', '),
-          'The tools the message asks for.',
-        )
-      }
-      break
-    }
-    case 'branch.created': {
-      add('reason', text(fields['reason']))
-      addNode('fromNodeId', fields['fromNodeId'], 'The message the branch splits after.')
-      break
-    }
-    case 'path.moved': {
-      addNode('fromNodeId', fields['fromNodeId'])
-      addNode('toNodeId', fields['toNodeId'])
-      break
-    }
-    case 'conversation.deletion.marked': {
-      add('reason', text(fields['reason']))
-      break
-    }
-    default: {
-      break
-    }
-  }
-  return facts
-}
-
-/** One line for something assembly had to do that the tree alone does not explain. */
-function deviationLine(deviation: unknown): string {
-  const fields = read(deviation)
-  return text(fields['kind']) ?? 'something'
 }
 
 /** How long after something else, in the shortest words that stay honest. */

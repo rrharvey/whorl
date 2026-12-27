@@ -36,8 +36,21 @@ wasn't recorded shows a dash or `not reported`, and a call with no known price s
 plus sign after a cost means something is missing from it.
 
 Hover over a label inside a row for an explanation. It ends with the name Whorl records the value
-under, such as `stopReason`, so you can search the code or the log for it. The Events view shows the
+under, such as `stopReason`, so you can search the code or the log for it. The [Events view](#the-events-view) shows the
 records themselves.
+
+## The Events view
+
+Press **Events** above the chat when you want to know exactly what was recorded, and in what order.
+Each event is one row, under a heading for its run and its step. A row has the event's recorded
+name, what happened in a few words, and the milliseconds since the run started. An orange line
+marks where a run waited, such as `3.8 s until someone answered`.
+
+- **The buttons at the top** hide every other kind of event. You can press more than one.
+  "problems" shows what failed, was refused, was cancelled or was sent again.
+- **A run's heading** hides that run's events, and shows them again.
+- **A row**, when clicked, opens its record beside the list. Hover over a field's name to see what
+  it means.
 
 ## Finding your way around
 

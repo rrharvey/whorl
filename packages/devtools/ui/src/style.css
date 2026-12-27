@@ -19,13 +19,13 @@
 
 :root {
   color-scheme: dark;
-  --bg: #121513;
-  --surface: #1a1e1b;
-  --surface-2: #1f2420;
-  --border: #2b312c;
-  --border-strong: #3d453f;
-  --text: #eceeea;
-  --text-dim: #a0a8a1;
+  --bg: #141414;
+  --surface: #1c1c1c;
+  --surface-2: #222222;
+  --border: #2f2f2f;
+  --border-strong: #424242;
+  --text: #ededed;
+  --text-dim: #a6a6a6;
   --accent: #ffc107;
   --accent-dim: rgba(255, 193, 7, 0.13);
   --accent-row: #2b2710;
@@ -36,14 +36,14 @@
   --danger-dim: rgba(248, 115, 123, 0.14);
   --warning: #ffa060;
   --warning-dim: rgba(255, 160, 96, 0.13);
-  --neutral: #a3a9a4;
-  --neutral-dim: rgba(163, 169, 164, 0.14);
+  --neutral: #aaaaaa;
+  --neutral-dim: rgba(170, 170, 170, 0.14);
   --info: #7db8e8;
   --bubble: #1f3a22;
   --kind-model: #7db8e8;
   --kind-tool: #ffc107;
   --kind-outside: #c3a6f5;
-  --kind-run: #8b938c;
+  --kind-run: #909090;
   --radius: 3px;
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -52,13 +52,13 @@
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --bg: #f7f8f5;
+    --bg: #f7f7f7;
     --surface: #ffffff;
-    --surface-2: #eef0eb;
-    --border: #dde1d9;
-    --border-strong: #c3cabf;
-    --text: #161a16;
-    --text-dim: #59625a;
+    --surface-2: #f0f0f0;
+    --border: #dfdfdf;
+    --border-strong: #c6c6c6;
+    --text: #181818;
+    --text-dim: #5e5e5e;
     --accent: #347433;
     --accent-dim: rgba(52, 116, 51, 0.12);
     --accent-row: #e3eee0;
@@ -69,14 +69,14 @@
     --danger-dim: rgba(178, 34, 34, 0.1);
     --warning: #8a5300;
     --warning-dim: rgba(138, 83, 0, 0.12);
-    --neutral: #5c6460;
-    --neutral-dim: rgba(92, 100, 96, 0.12);
+    --neutral: #626262;
+    --neutral-dim: rgba(98, 98, 98, 0.12);
     --info: #2f6fb0;
     --bubble: #e3eee0;
     --kind-model: #2f6fb0;
     --kind-tool: #b08300;
     --kind-outside: #7a52c7;
-    --kind-run: #7c857d;
+    --kind-run: #808080;
   }
 }
 
@@ -478,83 +478,50 @@ code,
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- lenses over the event stream ---------- */
+/* ---------- filters over the event stream ---------- */
 
 .lenses {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  min-height: 1.2em;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.lens-lead {
+  font-size: 12px;
+  color: var(--text-dim);
 }
 
 .lens {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
   appearance: none;
   background: none;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 3px;
-  padding: 2px 8px;
+  padding: 2px 9px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  font-size: 11.5px;
+  color: var(--text);
   cursor: pointer;
 }
 
 .lens:hover:enabled {
-  color: var(--text);
+  background: var(--surface-2);
   border-color: var(--border-strong);
+  color: var(--text);
 }
 
-.lens.on {
+.lens.on,
+.lens.on:hover:enabled {
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-dim);
 }
 
-.lens:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* How many rows the lens would light, lit or not. */
+/* How many events the filter would show, on or off. */
 .lens-count {
-  font-size: 10px;
+  margin-left: 2px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-dim);
-}
-
-.lens.on .lens-count {
-  color: var(--accent);
-}
-
-/* `wide` picks nothing out on its own — it changes how much the lenses
-   already lit take in. So it is not drawn as another one of them: no box
-   around it, its own words rather than a label in capitals, and a rule
-   between it and the row it acts on. Lit, it underlines rather than fills,
-   which is what a setting looks like next to a set of choices. */
-.lens-wide {
-  border: none;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
-  margin-left: 4px;
-  padding: 2px 4px 2px 12px;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  font-style: italic;
-}
-
-.lens-wide:hover:enabled {
-  border-color: var(--border);
-}
-
-.lens-wide.on {
-  background: none;
-  border-color: var(--border);
-  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 /* ---------- tabs ---------- */
@@ -707,7 +674,52 @@ code,
   color: var(--text-dim);
 }
 
-/* What the selected event recorded: a label and a value per line, flat. */
+/* One event: its recorded name, what happened, where it belongs, its record. */
+.event-name {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.event-says {
+  margin: 0 0 3px;
+  font-size: 14px;
+}
+
+.event-where {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.event-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 14px;
+}
+
+.event-links .link-button {
+  color: var(--text);
+}
+
+.event-text {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-panel .json-view {
+  border-top: none;
+}
+
+.event-panel .ctx-fold {
+  margin-top: 14px;
+}
+
+/* The heading over one way forward or one outside call. */
 .detail-type {
   margin: 0 0 2px;
   font-size: 13px;
@@ -785,39 +797,7 @@ code,
   margin-top: 0;
 }
 
-.block-note {
-  font-weight: 400;
-}
-
-.block-note.bad {
-  color: var(--danger);
-}
-
 /* Two columns of totals, so a number is never ambiguous about what it covers. */
-.spend {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.spend th {
-  text-align: right;
-  padding: 0 0 6px;
-  font-weight: 600;
-}
-
-.spend th:first-child {
-  width: 40%;
-}
-
-.spend td {
-  padding: 3px 0;
-  border-top: 1px solid var(--border);
-}
-
-.spend td:not(:first-child) {
-  text-align: right;
-}
-
 .facts {
   margin: 12px 0 16px;
   padding: 0;
@@ -1059,6 +1039,10 @@ table {
 
 .json-key {
   color: var(--accent);
+}
+
+.json-hinted {
+  cursor: help;
 }
 
 .json-str {
@@ -1571,8 +1555,17 @@ button:disabled {
   color: var(--text-dim);
 }
 
+.kind-mark[data-kind='model'],
 .kind[data-kind='model']::before {
   background: var(--kind-model);
+}
+
+.kind-mark[data-kind='message'] {
+  background: var(--success);
+}
+
+.kind-mark[data-kind='step'] {
+  background: var(--border-strong);
 }
 
 .kind-mark[data-kind='tool'],
@@ -1580,6 +1573,7 @@ button:disabled {
   background: var(--kind-tool);
 }
 
+.kind-mark[data-kind='record'],
 .kind[data-kind='record']::before {
   background: var(--kind-outside);
 }
@@ -1722,22 +1716,6 @@ button:disabled {
 
 /* ---------- the side panel for one thing ---------- */
 
-.insp-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.insp-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.insp-title p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 /* Sections stack down the panel, each under its own small heading. */
 .insp-sec {
   display: flex;
@@ -1748,23 +1726,8 @@ button:disabled {
   border-top: 1px solid var(--border);
 }
 
-.insp-head + .insp-sec {
-  margin-top: 12px;
-}
-
 .insp-sec-title {
   margin: 0 0 6px;
-}
-
-.insp-deeper {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-}
-
-.insp-deeper .reply-here {
-  margin-bottom: 0;
 }
 
 .insp-quote {
@@ -1894,11 +1857,6 @@ button:disabled {
   color: var(--text);
 }
 
-.reply-here {
-  align-self: flex-start;
-  margin-bottom: 6px;
-}
-
 .try-things {
   display: flex;
   flex-direction: column;
@@ -1972,255 +1930,140 @@ button:disabled {
 .stream {
   display: flex;
   flex-direction: column;
-  --ev-cols: 32px var(--ev-spine, 12px) 180px minmax(0, 1fr) 44px;
 }
 
-/* Pinned to the top of the column so the row labels never scroll away. */
+/* Fixed columns, so the eye can run down any of them without reading the rest. */
+.ev-cols {
+  display: grid;
+  grid-template-columns: 52px 8px 178px minmax(0, 1fr) 62px;
+  column-gap: 10px;
+  align-items: center;
+  padding: 0 6px 0 0;
+}
+
+/* Pinned to the top of the column so the labels never scroll away. */
 .stream-head {
   position: sticky;
   top: 0;
   z-index: 2;
   background: var(--bg);
-  border-bottom: 1px solid var(--border-strong);
-  line-height: 1.5;
-  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  padding-bottom: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
 }
 
-.ev-cols {
-  display: grid;
-  grid-template-columns: var(--ev-cols);
-  gap: 8px;
-  padding: 0 6px 0 8px;
-}
-
-.ev-cols > span {
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* One row per recorded event. Fixed columns so the eye can run down any of
-   them without reading the rest. */
 .ev {
-  display: grid;
-  grid-template-columns: var(--ev-cols);
-  align-items: baseline;
-  gap: 8px;
   width: 100%;
-  padding: 3px 6px 3px 8px;
+  min-height: 24px;
   appearance: none;
   background: none;
   border: none;
-  border-left: 2px solid transparent;
-  border-radius: 0;
+  border-radius: 3px;
   text-align: left;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text);
   cursor: pointer;
 }
 
 .ev:hover:enabled {
   background: var(--surface);
-  border-left-color: var(--border-strong);
 }
 
-.ev.selected {
-  background: var(--accent-dim);
-  border-left-color: var(--accent);
+.ev.selected,
+.ev.selected:hover:enabled {
+  background: var(--accent-row);
 }
 
-/* A row no lit lens is looking for. It keeps its place, so the eye can see
-   what it is skipping over. A click still opens it; the arrow keys are what
-   pass it by.
-
-   Only the text fades. The line down the left is drawn by the row's own
-   spine cell, and fading that with the rest would break the line into bright
-   and faint pieces — the one thing dimming instead of hiding is meant to
-   avoid. */
-.ev-dimmed > :not(.ev-spine) {
-  opacity: 0.4;
-}
-
-.ev-dimmed:hover:enabled > :not(.ev-spine),
-.ev-dimmed.selected > :not(.ev-spine) {
-  opacity: 1;
-}
-
-/* The run's number where it opens, a step number where a step opens. */
-.ev-label {
-  font-size: 13px;
-  color: var(--text-dim);
+.ev-ms,
+.ev-dur {
+  font-size: 11px;
   text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ev-opens {
-  white-space: nowrap;
-}
-
-/* Sits the mark on the number's own line rather than above it. Centring on
-   the line rather than nudging by a fixed amount keeps it sitting right at
-   whatever size the marks are drawn. */
-.ev-opens svg {
-  vertical-align: middle;
-  margin-right: 1px;
-}
-
-/* Centred on the line, the chevron still reads low beside the number: the
-   line's middle is measured from the height of a small letter, and a digit
-   stands taller than that. Lifting it puts it level with the number's own
-   middle. The play mark is wide enough not to need it. */
-.ev-opens[data-kind='step'] svg {
-  transform: translateY(-1.2px);
-}
-
-/* A run is the larger of the two things that can begin here, so its mark is
-   the brighter. A step keeps the column's ordinary ink rather than anything
-   fainter: the size difference is enough to tell them apart, and a mark too
-   faint to see is not a mark. */
-.ev-opens[data-kind='run'] {
-  color: var(--text);
-}
-
-/* Rows no run owns — what a person did — carry no line, so the type itself
-   says they are outside the runs. */
-.ev-conv .ev-type {
-  color: var(--accent);
-}
-
-/* A host's record of a tool's work, drawn under the event it belongs with.
-   It is not an event, so it reads quieter than one: smaller, fainter, and
-   hooked under the row above it. */
-.ev-host {
-  font-size: 11.5px;
   color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 
-.ev-host .ev-type {
-  font-style: italic;
-}
-
-.ev-host .ev-type::before {
-  content: '↳ ';
-}
-
-/* The line down the left. Each row draws its own piece; rows sit flush, so
-   the pieces join into one line for as long as a run lasts. The negative
-   margin reaches into the row's padding, which is what closes the seams.
-   A run inside another is drawn one lane further in, and the outer run's
-   line carries on beside it. */
-.ev-spine {
-  display: flex;
-  align-self: stretch;
-  margin: -3px 0;
-}
-
-.ev-lane {
-  position: relative;
-  flex: none;
-  width: 12px;
-}
-
-.ev-lane::before,
-.ev-lane::after {
-  content: '';
-  position: absolute;
-  background: var(--border-strong);
-}
-
-/* The upright. */
-.ev-lane::before {
-  left: 5px;
-  width: 1px;
-  top: 0;
-  bottom: 0;
-}
-
-/* The stub that points at the row, drawn where something begins or ends. */
-.ev-lane::after {
-  left: 5px;
-  top: 50%;
-  width: 7px;
-  height: 1px;
-}
-
-.ev-lane[data-shape='none']::before,
-.ev-lane[data-shape='none']::after,
-.ev-lane[data-shape='mid']::after {
-  display: none;
-}
-
-/* A step is a smaller event than a run, so its mark is shorter and fainter. */
-.ev-lane[data-shape='tick']::after {
-  width: 4px;
-  background: var(--border);
-}
-
-/* A run opens here: nothing above the stub. */
-.ev-lane[data-shape='open']::before {
-  top: 50%;
-}
-
-/* A run ends here: nothing below it. */
-.ev-lane[data-shape='close']::before {
-  bottom: 50%;
-}
-
-/* A run that is one row long: the stub alone. */
-.ev-lane[data-shape='solo']::before {
-  display: none;
-}
-
-.ev.selected .ev-lane::before,
-.ev.selected .ev-lane::after {
-  background: var(--accent);
-}
-
-.ev-type {
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.ev-type,
 .ev-detail {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ev-type {
+  font-size: 11.5px;
+}
+
+.ev.selected .ev-type {
+  color: var(--accent);
+}
+
+/* A row that only marks where work begins or ends reads quieter than the work. */
+.ev-minor .ev-type,
+.ev-minor .ev-detail {
   color: var(--text-dim);
 }
 
-.ev-conv .ev-detail {
+.ev-minor .kind-mark:not([data-kind='step']) {
+  opacity: 0.5;
+}
+
+/* The heading over a run's rows. It opens and shuts them. */
+.ev-run {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  margin: 12px 0 2px;
+  padding: 2px 6px 2px 0;
+  appearance: none;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  text-align: left;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.ev-run:hover:enabled {
+  background: var(--surface);
+}
+
+.ev-run-name {
+  font-weight: 600;
+  font-size: 13.5px;
   color: var(--text);
 }
 
-.ev-dur {
+.ev-run-about {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Lined up with the squares below it. */
+.ev-step {
+  margin: 8px 0 1px 62px;
   font-size: 11px;
-  text-align: right;
   color: var(--text-dim);
 }
 
-/* A stretch where nothing was recorded. It is not a row — nothing happened
-   here — so it takes no mark, no click and no place under the arrow keys.
-   Indented to where the type column starts, so the marks and the line down
-   the left both stay clear of it. The transparent border is the one a row
-   carries for its selected state, kept here so the two stay lined up. */
+/* A stretch where nothing was recorded. It is not a row, so it takes no click
+   and no place under the arrow keys. Lined up with the event names. */
 .ev-quiet {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 6px 3px 68px;
-  border-left: 2px solid transparent;
-  font-size: 11px;
+  margin: 5px 0 5px 80px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
-.ev-quiet::before {
-  content: '';
-  width: 14px;
-  border-top: 1px dashed var(--border-strong);
+/* Inside a run, the silence is time the run lost. */
+.ev-quiet-run {
+  color: var(--warning);
 }
 
 /* ---------- the fork chooser ---------- */
@@ -2776,10 +2619,6 @@ button:disabled {
 
 .dline-removed {
   background: var(--danger-dim);
-}
-
-.insp-head .ghost-button {
-  flex: none;
 }
 
 @media (max-width: 900px) {

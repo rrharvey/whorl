@@ -123,10 +123,12 @@ describe('formatMoney', () => {
 })
 
 describe('formatTook', () => {
-  it('moves from milliseconds to seconds to minutes', () => {
+  it('moves from milliseconds up to days', () => {
     expect(formatTook(172)).toBe('172 ms')
     expect(formatTook(2140)).toBe('2.1 s')
     expect(formatTook(64_000)).toBe('1 m 4 s')
+    expect(formatTook(5_079_100)).toBe('1 h 25 m')
+    expect(formatTook(183_600_000)).toBe('2 d 3 h')
   })
 })
 
