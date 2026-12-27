@@ -4,8 +4,8 @@
  *   node scripts/site.mjs build   write the finished page to site/dist
  *   node scripts/site.mjs check   fail when the page points at something missing
  *
- * `build` copies the page and adds the dev tools screenshot and the logo from
- * where they already live, so the page never holds a second copy. `check` runs
+ * `build` copies the page and adds the logo from where it already
+ * lives, so the page never holds a second copy. `check` runs
  * in `pnpm lint`. It resolves each local file and each link into this
  * repository, and compares the page's commands and example with the README's,
  * whose example the docs check compiles.
@@ -23,10 +23,18 @@ const REPOSITORY = 'https://github.com/rrharvey/whorl'
 
 /** Files the page shows that live elsewhere in the repository. */
 const BORROWED = {
-  'devtools-dark.png': 'docs/images/devtools-dark.png',
   'whorl.svg': 'packages/devtools/ui/public/whorl.svg',
 }
-const OWN = ['index.html', 'style.css', 'copy.js', 'fonts', 'screens', 'robots.txt', 'sitemap.xml']
+const OWN = [
+  'index.html',
+  'style.css',
+  'replay.js',
+  'fonts',
+  'screens',
+  'preview.png',
+  'robots.txt',
+  'sitemap.xml',
+]
 
 function build() {
   rmSync(DIST, { recursive: true, force: true })
