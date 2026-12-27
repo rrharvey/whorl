@@ -46,8 +46,8 @@ In the picture, a customer asks a shop for a refund. The dev tools show what the
 Here is the same kind of conversation held in the dev tools, with the chat in the middle:
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/devtools-dark.png">
-  <img src="./docs/images/devtools-light.png" alt="The Whorl dev tools on their own: a list of conversations, a chat with the agent, and each step of the run with its cost, its time and the full request the model was sent">
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/devtools-chat-dark.png">
+  <img src="./docs/images/devtools-chat-light.png" alt="The Whorl dev tools on their own: a list of conversations, a chat with the agent, and each step of the run with its cost, its time and the full request the model was sent">
 </picture>
 
 [Get started](#get-started) sets up the dev tools chat.
