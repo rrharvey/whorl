@@ -1,12 +1,11 @@
 ---
 name: reader-test
 description: Read one Whorl docs page as a newcomer would, and report the words they would not know, the sentences they would reread, and whether they know what to do next.
-argument-hint: [path to a docs page, such as docs/metrics.md]
 ---
 
 # Reader test
 
-Read `$ARGUMENTS` the way a newcomer would, and report where that reader gets stuck. The
+Read the page you were given, such as `docs/metrics.md`, the way a newcomer would, and report where that reader gets stuck. The
 report tells the author what to fix before the page ships. The voice rules the page
 should meet are in `docs/writing.md`.
 
