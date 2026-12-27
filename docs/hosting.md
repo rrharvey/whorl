@@ -13,7 +13,7 @@ Three parts of the `@rharvey/whorl` package do the work:
   and picks up where it left off after a dropped connection.
 - **`@rharvey/whorl`** itself holds `defineAgent()`, which describes your agent once so the
   server and the `whorl-dev` development UI run the same one.
-  [`start-here.md`](./start-here.md) walks through it.
+  [Agent settings](./configuring-an-agent.md) lists its fields.
 
 The server holds no conversation state that matters. Everything a client shows comes from
 the [log](./glossary.md#log), so a server can restart, and a client that reconnects reads the events it
@@ -63,6 +63,14 @@ Every route that writes an event reads the `traceparent` header, the standard wa
 passes its trace id to the next. Whorl uses a valid id as it stands, so your own request
 tracing and Whorl's records name the same trace
 ([`diagnostics.md`](./diagnostics.md#sampling)).
+
+## After a crash
+
+A server that dies in the middle of a turn leaves that turn open in the log. `whorl-dev` closes
+such turns for you. `createHttpHost` does not, so your own code has to call `recoverRuns` for
+each conversation it affects, before a new turn runs there.
+[Recovering after a crash](./crash-recovery.md#recovering-after-a-crash) shows what it does and
+how to carry a turn on.
 
 ## Mounting the routes
 

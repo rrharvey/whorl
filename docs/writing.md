@@ -2,7 +2,7 @@
 
 This guide is for anyone writing a page, a README, a code comment or a commit message
 for Whorl. It sets six targets for the voice, and shows one short example for each kind
-of page. The [user guide](./user-guide.md) is the model to read before you start.
+of page. [Give your agent tools](./add-a-tool.md) is the model to read before you start.
 
 The checks do the mechanical part for you. `pnpm docs:check` fails on a broken link, a
 name the code lacks, an example that does not compile, phrases that tell history, and
@@ -29,7 +29,7 @@ to use it. Then say how it works.
 or a situation in plain words, with no Whorl term the page has not explained. Never open with
 who should read the page, which page comes before it, or a list of parts the reader has not
 met. A glossary link does not count as an explanation. The five pages of the
-[reading path](./start-here.md#the-reading-path) go further: the whole page is for someone
+[first path](./README.md) go further: the whole page is for someone
 new. Put how to extend Whorl, internal class names and edge cases on another page, and link
 it at the end.
 
@@ -52,21 +52,16 @@ reader may land in the middle of the page.
 
 ## One example per kind of page
 
-**A concept page** explains how a part of Whorl works, such as
-[how a turn runs](./how-a-turn-runs.md).
+**A page on the first path** has the reader do something, then explains what they saw, such as
+[See what your agent did](./how-a-turn-runs.md). It adds one or two new words and no more.
 
-> A turn is what happens between a user sending one message and the agent finishing its
-> answer. The user's message goes on the conversation stream, and it reaches the disk
-> before anything else happens.
+> **Step 0.** Whorl sent the model your instructions, your message and the list of tools. The
+> model can't run anything itself, so it replied with a request: call `current_time`.
 
-**A guide** walks the reader through a task, such as the
-[user guide](./user-guide.md).
+**A guide** helps the reader do one task, such as [Give your agent tools](./add-a-tool.md).
 
-> **How long the value lasts: `scope`**
->
-> - `conversation`: the value stays until a hook or tool changes it. Use it for things
->   like a user's settings.
-> - `run`: the value is cleared when the turn ends. Use it for anything that goes stale.
+> Write error messages for the model to act on. "No forecast for Paris" lets it ask for another
+> city. "Error 404" doesn't.
 
 **A reference page** is for lookup, such as [event types](./event-types.md). Use tables
 there, and keep each cell to a phrase. Anything that needs two sentences becomes a short

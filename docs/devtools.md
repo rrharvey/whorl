@@ -28,6 +28,20 @@ replay, so the recorded run is never touched.
 how to start `whorl-dev` with your agent. [`devtools-inspector.md`](./devtools-inspector.md)
 covers the inspector, the column that shows every run, model call and tool call in full.
 
+## Which tool answers which question
+
+| Question                             | Where to look                                              |
+| ------------------------------------ | ---------------------------------------------------------- |
+| What did the model see on this step? | A step's Request in the inspector, or `whorl runs request` |
+| Does the record match what was sent? | `whorl runs verify`, or a step's Request in the inspector  |
+| What did this turn cost, in full?    | The run report, or `whorl runs report`                     |
+| Where did the time go?               | The run report's time split                                |
+| How did it fit in the whole request? | Your tracing service, through OpenTelemetry                |
+| What did a model call use?           | A step's Usage in the inspector                            |
+| Why did a run fail?                  | The run's row in the inspector, or a diagnostics trace     |
+| Is anything stuck?                   | `whorl health`                                             |
+| Who did this?                        | The audit trail                                            |
+
 ## The web UI
 
 `whorl-dev` starts a server that holds your agent, opens your database, and serves the
@@ -209,7 +223,7 @@ process writes shows on the screen and not in the terminal.
 
 ### When a version was not bumped
 
-Hooks, resolvers and guardrails carry a [version](./user-guide.md#versions) you bump when
+Hooks, resolvers and guardrails carry a [version](./configuring-an-agent.md#versions) you bump when
 their code changes. When you forget, runs from before and after the change carry the same
 label. So at start `whorl-dev` compares each one with what it last saw under that version,
 along with a system prompt you labeled yourself, and prints a yellow line for each that

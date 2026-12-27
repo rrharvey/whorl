@@ -1,128 +1,103 @@
 # Whorl documentation
 
-The pages are grouped by what you are doing. If you are new to Whorl, read the five
-pages of the reading path below in order. Together they explain what Whorl is and how it
-works, in about 5,200 words. Then [`user-guide.md`](./user-guide.md) walks you through
-building an agent. Every page opens with a short summary that carries the key points.
-[`glossary.md`](./glossary.md) defines the words Whorl uses.
+New to Whorl? Follow these five short pages in order. Together they build one agent on your
+machine, a step at a time.
 
-## Learn how Whorl works
+1. [Run your first agent](./start-here.md)
+2. [See what it did](./how-a-turn-runs.md)
+3. [Give it tools](./add-a-tool.md)
+4. [Tell it what it needs to know](./context-assembly.md)
+5. [Stop it halfway](./surviving-a-crash.md), and see what survives a crash
 
-| Step | Document                                               | What it covers                                                     |
-| ---- | ------------------------------------------------------ | ------------------------------------------------------------------ |
-| 1    | [`start-here.md`](./start-here.md)                     | What Whorl is, the one idea behind it, a five-minute try, packages |
-| 2    | [`how-a-turn-runs.md`](./how-a-turn-runs.md)           | One message in, one answer out, and what happens between           |
-| 3    | [`context-assembly.md`](./context-assembly.md)         | What the model is sent on each call, and how to check it           |
-| 4    | [`surviving-a-crash.md`](./surviving-a-crash.md)       | What is saved, what a crash can lose, and what happens next        |
-| 5    | [`seeing-what-happened.md`](./seeing-what-happened.md) | The dev tools, the run report, cost, diagnostics and audit         |
+After that, come back when you need something:
 
-## Build an agent
+- [**Guides**](#guides): do one thing, such as adding a skill or testing your agent.
+- [**Production**](#production): run your agent for real users.
+- [**Reference**](#reference): look up an exact name, field or word.
+- [**Inside Whorl**](#inside-whorl): learn how Whorl is built.
 
-Write the agent, give it tools and state, and run it on your machine.
+## Guides
 
-| Document                                                         | What it covers                                                                     |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [`user-guide.md`](./user-guide.md)                               | From an empty folder to a running agent, then tools, slots, a guardrail and skills |
-| [`configuring-an-agent.md`](./configuring-an-agent.md)           | One agent definition, and how whorl-dev, a server, and an eval place it            |
-| [`customizing-the-prompt.md`](./customizing-the-prompt.md)       | Hooks, resolvers and your own rules for what the model is sent                     |
-| [`skills.md`](./skills.md)                                       | Instructions the model loads when a task needs them, and how long they stay        |
-| [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
-| [`step-settings.md`](./step-settings.md)                         | Picking the model, tools and system prompt for each step of a turn                 |
-| [`structured-replies.md`](./structured-replies.md)               | A reply that must be JSON of a set shape, and what happens when it is not          |
-| [`images-and-files.md`](./images-and-files.md)                   | Sending the model images, PDFs and text files with a message                       |
-| [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
-| [`client-side-tools.md`](./client-side-tools.md)                 | Tools the browser runs, such as a confirm dialog, that pause the run               |
-| [`approving-tool-calls.md`](./approving-tool-calls.md)           | A tool call that waits for a person's yes before it runs                           |
-| [`mcp-tools.md`](./mcp-tools.md)                                 | Tools from an MCP server, saved once so every run offers the same ones             |
-| [`testing.md`](./testing.md)                                     | A scripted model for tests and demos that need no API key                          |
-| [`running-tools-at-once.md`](./running-tools-at-once.md)         | Read-only tool calls that run at the same time, and what a handler then sees       |
-| [`devtools.md`](./devtools.md)                                   | The web UI as your agent's client, and the `whorl` CLI                             |
-| [`secret-key.md`](./secret-key.md)                               | The key file beside the database, what it protects, and keeping it safe            |
-| [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing        |
-| [`run-report.md`](./run-report.md)                               | One turn's time and full cost, with host records and runs beneath nested           |
-| [`host-records.md`](./host-records.md)                           | Recording a tool's outside calls, where the rows go, and erasing them              |
-| [`openai.md`](./openai.md)                                       | Running an agent on OpenAI's models, and how they differ from Anthropic's          |
-| [`openai-compatible-hosts.md`](./openai-compatible-hosts.md)     | Running an agent on Ollama, LM Studio, vLLM, Groq, OpenRouter or DeepSeek          |
+**Shape what the agent does**
 
-## Run in production
+- [Change how the prompt is built](./customizing-the-prompt.md)
+- [Load long instructions only when needed](./skills.md), with skills
+- [Check a reply before the user sees it](./checking-a-reply.md), with guardrails
+- [Use different settings for some steps](./step-settings.md), such as another model
+- [Get replies as JSON](./structured-replies.md)
+- [Send images and files](./images-and-files.md)
 
-Serve real users, store the log, track cost, and delete data.
+**Do more with tools**
 
-| Document                                                             | What it covers                                                                              |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [`hosting.md`](./hosting.md)                                         | The HTTP host, the browser client, and the agent package                                    |
-| [`access-control.md`](./access-control.md)                           | Who can see which conversation, the default, and the history list                           |
-| [`react.md`](./react.md)                                             | React hooks for a chat page and its history list, and answering a waiting tool call from it |
-| [`serving-several-agents.md`](./serving-several-agents.md)           | Naming agents, binding a conversation to one, and one host for several                      |
-| [`what-whorl-records.md`](./what-whorl-records.md)                   | What the log holds, what the host keeps, and who enforces a spend cap                       |
-| [`deleting-a-conversation.md`](./deleting-a-conversation.md)         | The two-step deletion lifecycle, and what survives it                                       |
-| [`postgres.md`](./postgres.md)                                       | The Postgres driver and stores: locks, `LISTEN/NOTIFY`, costs, and tests                    |
-| [`running-on-several-machines.md`](./running-on-several-machines.md) | Going from one process to several, and routing a conversation                               |
-| [`crash-recovery.md`](./crash-recovery.md)                           | When events reach the disk, and recovering turns a crash cut short                          |
-| [`metrics.md`](./metrics.md)                                         | Token counts, timings, and where dollar figures come from                                   |
-| [`diagnostics.md`](./diagnostics.md)                                 | What went wrong in a run, sampling, and where records go                                    |
-| [`opentelemetry.md`](./opentelemetry.md)                             | Sending each run, model call and tool call to your tracing service                          |
+- [Ask a person before a tool runs](./approving-tool-calls.md)
+- [Run a tool in the user's browser](./client-side-tools.md)
+- [Use tools from an MCP server](./mcp-tools.md)
+- [Run several tool calls at the same time](./running-tools-at-once.md)
+- [Let a tool's result be the answer](./ending-a-turn-from-a-tool.md)
+- [Record what a tool spends](./host-records.md)
 
-## Evals
+**Choose a model**
 
-Test a change against recorded conversations before it ships.
+- [Use OpenAI](./openai.md)
+- [Use a local model, Groq, OpenRouter and others](./openai-compatible-hosts.md)
 
-| Document                 | What it covers                                                        |
-| ------------------------ | --------------------------------------------------------------------- |
-| [`evals.md`](./evals.md) | Scoring runs, replaying a run, keeping cases, and running experiments |
+**Look inside and test**
 
-## Internals
+- [Use the dev tools](./devtools.md), and [read the inspector](./devtools-inspector.md)
+- [Read a turn's full time and cost](./run-report.md)
+- [Test your agent without a model](./testing.md)
+- [Try a change on recorded conversations](./evals.md)
 
-How Whorl works inside, beyond the reading path. Read these to change Whorl or to debug below the API.
+## Production
 
-| Document                                                           | What it covers                                                                      |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| [`event-log.md`](./event-log.md)                                   | Who writes the log, who reads it, and what each reader keeps                        |
-| [`turn-in-detail.md`](./turn-in-detail.md)                         | Every event one turn writes, in order, and its time limits                          |
-| [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay                        |
-| [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                                   |
-| [`provider-caching.md`](./provider-caching.md)                     | Where the policy marks the cached front of the request, and why                     |
-| [`writing-a-provider.md`](./writing-a-provider.md)                 | Connecting a new model API: the renderer, the adapter, and the kit that checks them |
-| [`slot-content-trust.md`](./slot-content-trust.md)                 | How slot content is tagged as data, and the notice that explains the tags           |
-| [`streaming-and-interruption.md`](./streaming-and-interruption.md) | Delta order, and output the user saw before a response stopped                      |
-| [`storage.md`](./storage.md)                                       | The driver interface a host implements, and the SQLite and memory drivers           |
-| [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream                  |
-| [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection                    |
-| [`glossary.md`](./glossary.md)                                     | Every Whorl term, defined in one or two sentences                                   |
-| [`writing.md`](./writing.md)                                       | How to write a page: six targets and one example per kind of page                   |
-| [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision                      |
+**Serve your agent**
+
+- [Host it over HTTP](./hosting.md)
+- [Build a chat page in React](./react.md)
+- [Control who sees which conversation](./access-control.md)
+- [Serve several agents](./serving-several-agents.md)
+
+**Store and protect data**
+
+- [Use Postgres](./postgres.md)
+- [Run on several machines](./running-on-several-machines.md)
+- [Recover after a crash](./crash-recovery.md)
+- [Keep the secret key safe](./secret-key.md)
+- [Delete a conversation](./deleting-a-conversation.md)
+- [Know what Whorl records and what you must](./what-whorl-records.md)
+
+**Watch it run**
+
+- [Track tokens and cost](./metrics.md)
+- [Find out what went wrong](./diagnostics.md)
+- [Send traces to your tracing service](./opentelemetry.md)
 
 ## Reference
 
-The exact shapes: events, content, the context record, and the wire protocol.
+- [Agent settings](./configuring-an-agent.md): every field, and how each kind of host runs an
+  agent
+- [API](./reference/api/README.md): every exported type and function
+- [Event types](./event-types.md) and [the fields every event has](./events-reference.md)
+- [Content parts](./content-parts.md): how text, files and secrets are stored
+- [The context record](./context-record.md): what the log says about each request
+- [Client protocol](./client-protocol.md) and [its version number](./protocol-version.md): for a
+  client in any language
+- [Glossary](./glossary.md): every Whorl word
 
-| Document                                       | What it covers                                                               |
-| ---------------------------------------------- | ---------------------------------------------------------------------------- |
-| [`events-reference.md`](./events-reference.md) | The event envelope, naming, the payload rule, and the consumer contract      |
-| [`event-types.md`](./event-types.md)           | Every event type, with notes on the ones whose shape needed a decision       |
-| [`content-parts.md`](./content-parts.md)       | How content rides events: blobs, tags, secrets, and the two kinds of hash    |
-| [`context-record.md`](./context-record.md)     | The `context.assembled` record, and what makes a rebuild trustworthy         |
-| [`client-protocol.md`](./client-protocol.md)   | The wire contract for a client in any language, with its schema and fixtures |
-| [`protocol-version.md`](./protocol-version.md) | The version header, the 406 refusal, and when the version goes up            |
-| [`reference/api/`](./reference/api/README.md)  | Every exported type and function, one page per package                       |
+## Inside Whorl
 
-The API pages are written from the TSDoc comments in the code by `pnpm docs:api`.
-Don't edit them by hand. Change the comment in the code, then run `pnpm docs:api`.
-`pnpm check` fails when a page does not match the code, and when an exported
-symbol has no comment.
+You don't need these to use Whorl. They are for changing it, or for connecting something new to
+it.
 
-## Removed documents
-
-Git history keeps every removed page. Read one with `git show <commit>:docs/<name>`.
-
-- `event-taxonomy.md`: `events-reference.md`, `content-parts.md`, `context-record.md`, `surviving-a-crash.md` (`75dc80a`)
-- `storage-driver.md`: `storage.md`, `checkpoints-and-rebuilds.md` (`75dc80a`)
-- `conversation-and-context.md`: `conversation.md`, `context-assembly.md` (`75dc80a`)
-- `metrics-and-cost.md`: `metrics.md` (`75dc80a`)
-- `eval-harness.md`: `evals.md` (`75dc80a`)
-- `eval-replay.md` and four other eval pages: `evals.md`, records 0009 to 0014 (`8d6c7a8`)
-- `devtools-web-ui.md`: `devtools.md`, records 0015 to 0017 (`8d6c7a8`)
-- `diagnostics-sampling.md`: `diagnostics.md`, records 0018 to 0020 (`8d6c7a8`)
-- `scaling.md`: `running-on-several-machines.md`, records 0021 and 0022 (`8d6c7a8`)
-- `implementation-plan.md`: the build plan, finished (`57b6005`)
-- `turn-sequence.md`: `how-a-turn-runs.md` (`57b6005`)
+- [The event log](./event-log.md): start here
+- [Conversations and slots](./conversation.md)
+- [A turn in detail](./turn-in-detail.md)
+- [The default assembly policy](./default-assembly-policy.md)
+- [Caching the front of the request](./provider-caching.md)
+- [How slot content is marked](./slot-content-trust.md)
+- [Streaming and interruption](./streaming-and-interruption.md)
+- [Storage](./storage.md), and [finding and watching streams](./storage-queries.md)
+- [Checkpoints and rebuilds](./checkpoints-and-rebuilds.md)
+- [Connect a new model API](./writing-a-provider.md)
+- [Why Whorl works this way](./decisions/README.md): one short record per decision
+- [How to write these docs](./writing.md)

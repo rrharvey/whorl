@@ -108,7 +108,7 @@ never heard of the host that asked for it.
 ## Writing style
 
 These rules govern everything written for a reader: docs, READMEs, code comments,
-and commit messages. `docs/user-guide.md` is the reference for the voice. Many
+and commit messages. `docs/add-a-tool.md` is the reference for the voice. Many
 older pages in `docs/` were written before these rules, so don't copy their
 style.
 

@@ -7,7 +7,7 @@ order, and what to drop when it does not all fit. The code that decides is calle
 [assembly policy](./glossary.md#assembly-policy). Whorl comes with one, `whorl/default`, and uses it unless
 you write your own. This page lists what it does, rule by rule.
 
-[How the prompt is built](./context-assembly.md) explains the idea. Read it first if you are
+[Tell your agent what it needs to know](./context-assembly.md) explains the idea. Read it first if you are
 new to Whorl.
 
 The request has three regions: the system region, the transcript, and the [slot](./glossary.md#slot) block.

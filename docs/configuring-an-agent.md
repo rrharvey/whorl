@@ -57,9 +57,46 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `policy`              | The assembly policy. Defaults to `DEFAULT_POLICY`                                        |
 | `assembly`            | More policy settings, such as `estimator`, `headroom` and `includeDate`                  |
 
+Set `modelSettings` before you ship. The default of 4,096 output tokens also covers the model's
+thinking, so an agent that writes long answers or thinks hard needs more, such as
+`{ maxOutputTokens: 16_000, effort: 'medium' }`.
+
 `createHttpHost`, `whorl-dev`, `runTurn` and replays all take the definition's `policy`
 and `assembly` through `agentRunOptions`, so every host runs the same policy and a replay
 rebuilds requests the way the run built them.
+
+## Versions
+
+Every piece that changes what the model sees or what the user gets has a version. Whorl
+records it next to what the piece did, so you can tell a [run](./glossary.md#run) of the old one from a run
+of the new one.
+
+Leave the version out for text and prices. Whorl then uses the start of the content's
+hash, such as `sha256:9f2c41d07ab3`, so an edit always gets a new label and you have
+nothing to remember:
+
+| Piece         | Field                 | Where Whorl records it                                 |
+| ------------- | --------------------- | ------------------------------------------------------ |
+| System prompt | `systemPromptVersion` | Every turn                                             |
+| Skill         | `version`             | The `<skill>` tag, each time the model loads the skill |
+| Price sheet   | `version`             | Every cost figure. Whorl computes cost when you ask.   |
+
+You can still write your own, such as `trips@2`, and Whorl records it as written. Do that
+when your prompt is built from a template, or every user gets a label of their own. Then
+bump it yourself when the wording changes.
+
+Always write the version for code, and bump it when the code behaves differently. Whorl
+cannot see what a function calls, so it cannot tell when a change matters:
+
+| Piece     | Field     | Where Whorl records it                                |
+| --------- | --------- | ----------------------------------------------------- |
+| Hook      | `version` | The `context.assembled` record of each step it ran in |
+| Resolver  | `version` | The `context.assembled` record of each step it ran in |
+| Guardrail | `version` | Every `guardrail.evaluated` event                     |
+
+`whorl-dev` warns at start when one of these functions, or a prompt you labeled yourself,
+changed and kept its version. It compares only the function's own text, so it misses a
+change in a helper the function calls.
 
 ## Slots, resolvers and hooks
 

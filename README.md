@@ -98,8 +98,9 @@ export default createAgent({
 pnpm exec whorl-dev
 ```
 
-Open the address it prints, `http://127.0.0.1:4319` by default, and say hello. Each
-message, model call and tool call appears beside the chat as it happens.
+Open the address it prints, `http://127.0.0.1:4319` by default. Type any tenant name, such as
+`me`, and press **Use**, then **Start**, and say hello. A tenant is one customer of your app.
+Each message, model call and tool call appears beside the chat as it happens.
 
 To use OpenAI, swap in `@rharvey/whorl-openai` ([`docs/openai.md`](./docs/openai.md)). The
 same package runs local models on Ollama or LM Studio, and hosted ones on Groq or
@@ -123,12 +124,9 @@ OpenRouter ([`docs/openai-compatible-hosts.md`](./docs/openai-compatible-hosts.m
 
 ## Learn more
 
-- [Start here](./docs/start-here.md) walks through the example above in more detail, then
-  opens a five-page reading path on how Whorl works.
-- [The user guide](./docs/user-guide.md) covers building a real agent: tools, prompt
-  slots, hooks, guardrails and skills.
-- [The docs index](./docs/README.md) lists every page by task, and the
-  [API reference](./docs/reference/api/README.md) has a page per package.
+- [Start here](./docs/start-here.md) is the first of five short pages that build one agent:
+  run it, look inside, give it tools, tell it about your user, and crash it on purpose.
+- [The docs index](./docs/README.md) lists every other page by what you want to do.
 
 ## Examples
 
