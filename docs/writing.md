@@ -4,6 +4,12 @@ This guide is for anyone writing a page, a README, a code comment or a commit me
 for Whorl. It sets six targets for the voice, and shows one short example for each kind
 of page. [Give your agent tools](./add-a-tool.md) is the model to read before you start.
 
+Picture the reader as a working developer who has never seen Whorl. They landed on your
+page from a search, and they want to get something done. If a sentence would make them
+stop and reread, rewrite it.
+
+## What every page follows
+
 The checks do the mechanical part for you. `pnpm docs:check` fails on a broken link, a
 name the code lacks, an example that does not compile, phrases that tell history, and
 the two banned words. It warns on semicolons in prose, em-dash asides and
@@ -11,14 +17,11 @@ the two banned words. It warns on semicolons in prose, em-dash asides and
 on what a check cannot judge: whether a reader who knows nothing about Whorl can follow
 the page.
 
-Picture the reader as a working developer who has never seen Whorl. They landed on your
-page from a search, and they want to get something done. Every target below serves that
-reader. If a sentence would make them stop and reread, rewrite it.
-
-Each page opens with a summary of 200 to 250 words under the title, with no heading of
-its own. Keep the page under 3,000 words, and split it when it grows past that. A page
-says what the code does today. The full reasons and the options that lost go in a
-decision record in `docs/decisions/`. Open questions go in GitHub issues.
+Each page opens with a summary of about 100 words under the title, with no heading of
+its own. A longer one repeats what the page is about to say. Keep the page under 3,000
+words, and split it when it grows past that. A page says what the code does today. The
+full reasons and the options that lost go in a decision record in `docs/decisions/`.
+Open questions go in GitHub issues.
 
 ## The six targets
 
