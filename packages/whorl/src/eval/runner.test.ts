@@ -16,12 +16,15 @@ import {
   CONTEXT_ASSEMBLED,
   inlineText,
   readStream,
+  RUN_STARTED,
   type ContextAssembledPayload,
   type ModelAdapter,
   type ModelResponse,
 } from '../run/index.js'
 import { ModelStreamError } from '../run/model.js'
-import { toolCallId as toToolCallId } from '../events/index.js'
+import { runId as toRunId, toolCallId as toToolCallId } from '../events/index.js'
+import { decodeEvent, encodeEvent } from '../events/codec.js'
+import { newEventId } from '../events/ulid.js'
 import { captureCase } from './capture.js'
 import type { CaseId } from './case.js'
 import { MemoryDatasetStore } from './dataset-store.js'
@@ -161,6 +164,80 @@ class LosesEvalConversations extends MemoryDriver {
         close: () => Promise.reject(new Error('the driver lost the conversation stream')),
       },
     }
+  }
+}
+
+/** A stream holding one run's events. */
+type RunStream = Extract<StreamId, { scope: 'run' }>
+
+/**
+ * A driver that puts a finished sub-run under every trial's run, as the
+ * trial's stream closes.
+ *
+ * The sub-run repeats its parent's events under a run id of its own, with no
+ * eval block, so it spends exactly what the trial spent. With `depth` above 1
+ * each sub-run gets a sub-run of its own. With `unreadable`, the second record
+ * of each sub-run is bytes no reader can decode.
+ */
+class AddsSubRuns extends MemoryDriver {
+  readonly #depth: number
+  readonly #unreadable: boolean
+
+  constructor(options: { readonly depth?: number; readonly unreadable?: boolean } = {}) {
+    super()
+    this.#depth = options.depth ?? 1
+    this.#unreadable = options.unreadable ?? false
+  }
+
+  override async open(stream: StreamId, options: OpenOptions = {}): Promise<OpenedStream> {
+    const opened = await super.open(stream, options)
+    if (stream.scope !== 'run' || !stream.conversationId.startsWith('eval_')) return opened
+    return {
+      tailSeq: opened.tailSeq,
+      handle: {
+        epoch: opened.handle.epoch,
+        append: (records) => opened.handle.append(records),
+        close: async () => {
+          await opened.handle.close()
+          let parent = stream
+          for (let level = 0; level < this.#depth; level += 1) {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- each sub-run copies the one above it
+            parent = await this.#addSubRun(parent)
+          }
+        },
+      },
+    }
+  }
+
+  async #addSubRun(parent: RunStream): Promise<RunStream> {
+    const child: RunStream = { ...parent, runId: toRunId(`${parent.runId}_sub`) }
+    const records = (await this.read(parent, 1, 1000)).map((record) => {
+      const decoded = decodeEvent(record.bytes)
+      if (!decoded.ok || decoded.value.durability !== 'durable') {
+        throw new Error('the test could not read the run it copies')
+      }
+      const event = decoded.value
+      const copy = {
+        ...event,
+        id: newEventId(),
+        runId: child.runId,
+        parentRunId: parent.runId,
+        payload: event.type === RUN_STARTED ? { runKind: 'conversation' } : event.payload,
+      }
+      return { seq: record.seq, bytes: encodeEvent(copy) }
+    })
+    const [first, second, ...rest] = records
+    if (first === undefined || second === undefined) throw new Error('the copied run was empty')
+    const { handle } = await super.open(child)
+    await handle.append([
+      first,
+      this.#unreadable
+        ? { seq: second.seq, bytes: new TextEncoder().encode('not an event') }
+        : second,
+      ...rest,
+    ])
+    await handle.close()
+    return child
   }
 }
 
@@ -756,6 +833,47 @@ describe('the spend ceiling', () => {
       // reachable at all.
       expect(trial.runId).toBeDefined()
     }
+  })
+
+  it('counts the sub-run a trial started', async () => {
+    // Each trial spends fifteen tokens and its sub-run fifteen more. Nothing
+    // here asks the meter to follow the conversation, so the runner's own wait
+    // is the only thing that puts the sub-run's stream in front of the meter.
+    // A reading of the trials alone would be 15, 30 and 45 and run all three.
+    const test = await harness(3, { driver: new AddsSubRuns() })
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 40 },
+    })
+
+    expect(execution.state).toBe('ceiling-reached')
+    expect(execution.trialRecords).toHaveLength(2)
+    expect(execution.spend?.totalTokens).toBe(60)
+  })
+
+  it('counts a sub-run of a sub-run', async () => {
+    const test = await harness(3, { driver: new AddsSubRuns({ depth: 2 }) })
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 40 },
+    })
+
+    expect(execution.state).toBe('ceiling-reached')
+    expect(execution.trialRecords).toHaveLength(1)
+    expect(execution.spend?.totalTokens).toBe(45)
+  })
+
+  it('stops when the meter cannot read a sub-run', async () => {
+    // The sub-run may hold spend, and the meter cannot say how much.
+    const test = await harness(3, { driver: new AddsSubRuns({ unreadable: true }) })
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 1000 },
+    })
+
+    expect(execution.state).toBe('ceiling-unenforceable')
+    expect(execution.reason?.code).toBe('meter-unreadable')
+    expect(execution.trialRecords).toHaveLength(1)
   })
 
   it('stops rather than guess when a money ceiling has nothing to price against', async () => {

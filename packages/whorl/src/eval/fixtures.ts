@@ -145,8 +145,48 @@ async function closureOf(
   sourceRunId: RunId,
 ): Promise<readonly RunStream[]> {
   const all = (await driver.listStreams(scope)).filter((stream) => stream.scope === 'run')
+  const source = all.find((stream) => stream.runId === sourceRunId)
+  if (source === undefined) return []
+  return [source, ...(await descendantsOf(driver, all, sourceRunId))]
+}
+
+/**
+ * The stream of every sub-run under one run, at every depth, and not the run's
+ * own stream.
+ *
+ * It asks the driver only for the streams created after the run's own. A
+ * sub-run is started by code inside its parent, so its stream is always the
+ * newer of the two. A conversation that holds many earlier runs costs no more
+ * to search than one that holds this run alone.
+ *
+ * The answer is what the log holds at the moment of the call. A sub-run that
+ * opens later is not in it.
+ *
+ * @internal
+ */
+export async function subRunsOf(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  runId: RunId,
+): Promise<readonly RunStream[]> {
+  const own: RunStream = { scope: 'run', ...scope, runId }
+  const newer = (await driver.listStreams(scope, { after: own })).filter(
+    (stream) => stream.scope === 'run',
+  )
+  return await descendantsOf(driver, newer, runId)
+}
+
+/**
+ * The streams among `streams` whose run descends from `root`: a run, then what
+ * that run started, in the order the streams were given.
+ */
+async function descendantsOf(
+  driver: StorageDriver,
+  streams: readonly RunStream[],
+  root: RunId,
+): Promise<readonly RunStream[]> {
   const parents = await Promise.all(
-    all.map(async (stream) => [stream, await parentOf(driver, stream)] as const),
+    streams.map(async (stream) => [stream, await parentOf(driver, stream)] as const),
   )
 
   const children = new Map<RunId, RunStream[]>()
@@ -158,18 +198,18 @@ async function closureOf(
   }
 
   const ordered: RunStream[] = []
-  const walked = new Set<RunId>()
   // A run that claims itself as an ancestor is impossible and would be corrupt
   // data. Stopping is better than walking it forever.
-  const walk = (stream: RunStream): void => {
-    if (walked.has(stream.runId)) return
-    walked.add(stream.runId)
-    ordered.push(stream)
-    for (const child of children.get(stream.runId) ?? []) walk(child)
+  const walked = new Set<RunId>([root])
+  const walk = (parent: RunId): void => {
+    for (const child of children.get(parent) ?? []) {
+      if (walked.has(child.runId)) continue
+      walked.add(child.runId)
+      ordered.push(child)
+      walk(child.runId)
+    }
   }
-
-  const source = all.find((stream) => stream.runId === sourceRunId)
-  if (source !== undefined) walk(source)
+  walk(root)
   return ordered
 }
 
