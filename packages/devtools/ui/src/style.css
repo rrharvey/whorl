@@ -3014,8 +3014,8 @@ button:disabled {
   min-width: 60px;
 }
 
-/* An action on a row. It shows while the row is open, pointed at or focused,
-   so a list of shut runs stays quiet. */
+/* An action on a run. It is there only once the run is open. On a shut row it
+   would sit where people click to open the run. */
 .ol-act {
   flex: none;
   padding: 1px 8px;
@@ -3025,14 +3025,10 @@ button:disabled {
   color: var(--text-dim);
   font-family: var(--font-sans);
   font-size: 11px;
-  opacity: 0;
 }
 
-.ol-row.open .ol-act,
-.ol-row.focus .ol-act,
-.ol-row:hover .ol-act,
-.ol-act:focus-visible {
-  opacity: 1;
+.ol-row:not(.open) .ol-act {
+  display: none;
 }
 
 .ol-num {
@@ -3087,12 +3083,21 @@ button:disabled {
   padding: 0;
 }
 
-/* Narrow: the two token columns go. Each call's Usage and timing still has
-   them, and maximize brings them back. */
+/* Narrow, as on a laptop: every column gives up a little. */
 @container (max-width: 760px) {
   .ol-head,
   .ol-row {
-    --ol-cols: minmax(0, 1fr) 92px 76px 58px 70px;
+    --ol-cols: minmax(0, 1fr) 76px 48px 42px 66px 54px 60px;
+    column-gap: 8px;
+  }
+}
+
+/* Narrower: the two token columns go. Each call's Usage and timing still has
+   them, and maximize brings them back. */
+@container (max-width: 640px) {
+  .ol-head,
+  .ol-row {
+    --ol-cols: minmax(0, 1fr) 76px 66px 54px 60px;
   }
 
   .ol-tok {
@@ -3191,10 +3196,9 @@ button:disabled {
 }
 
 /* Very narrow: the time lane goes too, so the names keep their room. The
-   took column still gives each row's time. Each kind keeps its
-   square, and its word is cut off, where a screen reader still finds it. */
+   took column still gives each row's time. A kind keeps its square, and its
+   word is cut off, where a screen reader still finds it. */
 @container (max-width: 520px) {
-  .outline,
   .ol-tree {
     --ol-indent: 14px;
   }

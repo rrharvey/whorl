@@ -156,7 +156,6 @@ export function DiffTab(props: {
         <Match when={diff()} keyed>
           {(found) => (
             <>
-              <p class="rail-hint">Compared with {props.previous?.label}.</p>
               <Show
                 when={
                   props.request?.status === 'mismatch' ||
