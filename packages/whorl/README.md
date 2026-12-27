@@ -28,11 +28,15 @@
   <img src="https://raw.githubusercontent.com/rrharvey/whorl/main/docs/images/app-beside-devtools-light.png" alt="A shop's chat page beside the Whorl dev tools. The customer asks for a refund, and the dev tools show each model call and tool call behind the answer, with its cost and its time">
 </picture>
 
-## Use your app, and watch your agent work
+## Watch your agent work
 
-Run the dev tools beside your app while you build it. Send a message in the app, and every model
-call and tool call behind the answer shows up next to it as it happens. Your app needs no extra
-code, because the dev tools read the database it already writes to.
+There are two ways to talk to your agent while you build it. Either way, the dev tools show every
+model call and tool call behind each answer as it happens.
+
+- **Chat in the dev tools.** They have a chat of their own, so you can start with only an agent and
+  no app.
+- **Use your own app.** Run the dev tools beside it, as in the picture above. Your app needs no
+  extra code, because the dev tools read the database it already writes to.
 
 In the picture, a customer asks a shop for a refund. The dev tools show what the agent did about it:
 
@@ -41,8 +45,16 @@ In the picture, a customer asks a shop for a refund. The dev tools show what the
 - **How long.** The answer took 3.2 seconds, and nearly all of it was the model.
 - **How much.** It cost $0.0012, split by model call.
 
-[Watch your app in the dev tools](https://github.com/rrharvey/whorl/blob/main/docs/devtools-beside-your-app.md) has a sample you can run
-with one command and no API key, and shows how to set up your own app.
+Here is the same kind of conversation held in the dev tools, with the chat in the middle:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rrharvey/whorl/main/docs/images/devtools-dark.png">
+  <img src="https://raw.githubusercontent.com/rrharvey/whorl/main/docs/images/devtools-light.png" alt="The Whorl dev tools on their own: a list of conversations, a chat with the agent, and each step of the run with its cost, its time and the full request the model was sent">
+</picture>
+
+[Try it in five minutes](#try-it-in-five-minutes) sets up the dev tools chat.
+[Watch your app in the dev tools](https://github.com/rrharvey/whorl/blob/main/docs/devtools-beside-your-app.md) covers the other way, with a
+sample you can run with one command and no API key.
 
 ## How it works
 

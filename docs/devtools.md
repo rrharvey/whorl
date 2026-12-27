@@ -14,8 +14,9 @@ come in one package, `@rharvey/whorl-devtools`, with two commands:
 [Run your first agent](./start-here.md) sets up `whorl-dev` from nothing, and [the
 inspector](./devtools-inspector.md) has a page of its own.
 
-**You can also run it next to your own app.** Use the app, and watch each step appear in the dev
-tools as it happens. [Watch your app in the dev tools](./devtools-beside-your-app.md) shows how.
+**You can chat with your agent in `whorl-dev`, or in your own app.** To use your app, run
+`whorl-dev` next to it, and watch each step appear as it happens.
+[Watch your app in the dev tools](./devtools-beside-your-app.md) shows how.
 
 ## Before you point it at real data
 
