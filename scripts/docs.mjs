@@ -31,7 +31,7 @@
 //   `<!-- covers: ... -->` comment under its title, and every path or glob in it
 //   matches a file. `node scripts/docs.mjs affected` lists the pages whose code
 //   a branch changed.
-// - Style. CLAUDE.md's banned words fail the check. Its punctuation and phrasing
+// - Style. AGENTS.md's banned words fail the check. Its punctuation and phrasing
 //   rules, such as no semicolons in prose, print as warnings.
 //
 // Decision records are skipped by the version, name, history and covers
@@ -39,7 +39,15 @@
 // was written.
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import {
@@ -96,7 +104,7 @@ const NO_COVERS = new Set([
   'openai-compatible-hosts.md',
   'running-on-several-machines.md',
 ])
-// CLAUDE.md bans these words outright, in every page and in the API pages
+// AGENTS.md bans these words outright, in every page and in the API pages
 // built from code comments. Each one has a plain replacement.
 const BANNED_WORDS = [
   {
@@ -109,7 +117,7 @@ const BANNED_WORDS = [
   },
   { pattern: /\bTL;DR\b/i, fix: 'let the summary under the title carry the key points' },
 ]
-// CLAUDE.md's sentence rules. They warn and never fail, because a table cell or
+// AGENTS.md's sentence rules. They warn and never fail, because a table cell or
 // a quoted name can break one for a good reason.
 const STYLE_WARNINGS = [
   { pattern: /[a-z)]; [a-z]/, rule: 'a semicolon in prose', fix: 'write two sentences' },
@@ -139,9 +147,9 @@ function walk(dir, keep, out = []) {
   return out
 }
 
-/** The markdown files the check covers: docs, the READMEs, and CLAUDE.md. */
+/** The markdown files the check covers: docs, the READMEs, and AGENTS.md. */
 function markdownFiles() {
-  const files = [join(ROOT, 'README.md'), join(ROOT, 'CLAUDE.md')]
+  const files = [join(ROOT, 'README.md'), join(ROOT, 'AGENTS.md')]
   files.push(...walk(join(ROOT, 'docs'), (name) => name.endsWith('.md')))
   for (const parent of ['packages', 'examples']) {
     for (const name of readdirSync(join(ROOT, parent))) {
@@ -722,6 +730,27 @@ function affected(base) {
   }
 }
 
+/**
+ * Every skill in `.agents/skills` needs a link in `.claude/skills`, the only
+ * folder Claude Code reads. Without it the skill is missing there, silently.
+ */
+function checkSkills(problems) {
+  const shared = join(ROOT, '.agents', 'skills')
+  if (!existsSync(shared)) return
+  for (const entry of readdirSync(shared, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const file = join(shared, entry.name, 'SKILL.md')
+    const link = join(ROOT, '.claude', 'skills', entry.name)
+    if (existsSync(link) && realpathSync(link) === realpathSync(join(shared, entry.name))) continue
+    problems.push({
+      file,
+      line: 1,
+      message: `.claude/skills/${entry.name} does not link to this skill`,
+      fix: `run: ln -s ../../.agents/skills/${entry.name} .claude/skills/${entry.name}`,
+    })
+  }
+}
+
 async function check() {
   const version = packagesVersion()
   const corpus = sourceCorpus()
@@ -730,10 +759,11 @@ async function check() {
   const examples = []
   let partial = 0
   checkCovers(trackedFiles(), problems)
+  checkSkills(problems)
   for (const file of markdownFiles()) {
     const { prose, blocks } = parse(file)
     checkLinks(file, prose, problems)
-    if (file !== join(ROOT, 'CLAUDE.md')) checkStyle(file, prose, problems, warnings)
+    if (file !== join(ROOT, 'AGENTS.md')) checkStyle(file, prose, problems, warnings)
     if (isDecisionRecord(file)) continue
     if (isApiReference(file)) {
       checkHistory(file, prose, problems, API_HISTORY)
