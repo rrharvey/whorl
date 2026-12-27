@@ -21,7 +21,7 @@ import { nodePreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
 import { describeEvent, formatGap } from '../event-detail.js'
 import { markSpine, type SpineMark } from '../spine.js'
-import { formatCost, formatMs } from '../format.js'
+import { formatMoney, formatMs } from '../format.js'
 import type { StreamNode, StreamView } from '../stream.js'
 import { tookMs } from '../host-rows.js'
 
@@ -64,7 +64,7 @@ function recordLine(record: HostRecord): string {
   const parts = [record.label]
   if (record.outcome === 'failed' || record.outcome === 'running') parts.push(record.outcome)
   if (record.costUsd !== undefined) {
-    parts.push(formatCost({ currency: 'USD', amount: record.costUsd }))
+    parts.push(formatMoney(record.costUsd, 'USD'))
   }
   return parts.join(' · ')
 }

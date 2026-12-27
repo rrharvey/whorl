@@ -13,7 +13,7 @@ import type { JSX } from 'solid-js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts } from '../components/ContentParts.jsx'
 import { CopyButton } from '../components/CopyButton.jsx'
-import { formatCost, formatExactBytes } from '../format.js'
+import { formatMoney, formatExactBytes } from '../format.js'
 
 /** One line for an outside call: what it was, how it came out and what it cost. */
 export function HostRecordLine(props: {
@@ -30,9 +30,7 @@ export function HostRecordLine(props: {
         )}
       </Show>
       <Show when={props.record.costUsd !== undefined}>
-        <span class="mono dim">
-          {formatCost({ currency: 'USD', amount: props.record.costUsd ?? 0 })}
-        </span>
+        <span class="mono dim">{formatMoney(props.record.costUsd ?? 0, 'USD')}</span>
       </Show>
     </button>
   )

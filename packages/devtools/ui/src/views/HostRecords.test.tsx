@@ -19,6 +19,8 @@ import {
   toolNode,
   TREE,
 } from '../fixtures.test-support.js'
+import type { HostCost } from '../trace.js'
+import { HostRecordDetail } from './HostRecordDetail.jsx'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 const events: readonly TimelineEvent[] = [
@@ -141,6 +143,23 @@ describe('host records on the conversation screen', () => {
     fireEvent.keyDown(globalThis.window, { key: 'ArrowDown' })
     expect(container.querySelector('.ev-host.selected')).toBeNull()
     expect(container.querySelector('.ev.selected')?.textContent).toContain('message.appended')
+  })
+
+  it('rounds the amount the code gave, and shows it once', () => {
+    // Multiplying a price by a count often leaves digits like these.
+    if (summary.kind !== 'host-record') throw new Error('not a record')
+    const record = { ...summary.record, costUsd: 0.00008883000000000002 }
+    const shown = (cost: HostCost | undefined) =>
+      render(() => <HostRecordDetail record={record} cost={cost} runs={[]} events={[]} />).container
+        .textContent
+    const stated = shown({ basis: 'stated', currency: 'USD', amount: record.costUsd })
+    expect(stated.split('0.000089 USD')).toHaveLength(2)
+    // With no worked-out cost to show, the given amount still does, rounded the same way.
+    const alone = shown(undefined)
+    expect(alone).toContain('cost your code gave')
+    expect(alone).not.toContain('costUsd')
+    expect(alone).toContain('0.000089 USD')
+    expect(alone).not.toContain('0.0000888')
   })
 
   it('reads the records from the reports, and asks the server nothing more for them', async () => {
