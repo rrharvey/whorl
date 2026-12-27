@@ -50,7 +50,8 @@ import {
   stepCursor,
   type Cursor,
 } from '../cursor.js'
-import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
+import { layoutStream, rowShows } from '../stream-layout.js'
+import { LENSES, lensCounts, lensShows, type LensId } from '../lenses.js'
 import { placeRecords } from '../host-rows.js'
 import type { Place } from '../router.js'
 import { routeHref } from '../router.js'
@@ -92,18 +93,22 @@ const RAIL_WIDTH_KEY = 'whorl.devtools.inspector-width'
 /** The inspector's share of the screen until it is dragged: most of it, because its rows are long. */
 const RAIL_DEFAULT = 62
 
+/** The same two for the event stream, whose rows need the room more than its panel does. */
+const EVENTS_RAIL_WIDTH_KEY = 'whorl.devtools.event-width'
+const EVENTS_RAIL_DEFAULT = 36
+
 /** The narrowest and widest the side panel may be dragged, as shares of the screen. */
 const RAIL_MIN = 25
 const RAIL_MAX = 80
 
-/** The inspector's width as last dragged, or its default. */
-function storedRailWidth(): number {
+/** A side panel's width as last dragged, or its default. */
+function storedRailWidth(key: string, otherwise: number): number {
   try {
-    const stored = Number(globalThis.localStorage.getItem(RAIL_WIDTH_KEY))
-    return stored >= RAIL_MIN && stored <= RAIL_MAX ? stored : RAIL_DEFAULT
+    const stored = Number(globalThis.localStorage.getItem(key))
+    return stored >= RAIL_MIN && stored <= RAIL_MAX ? stored : otherwise
   } catch {
-    // A browser that refuses storage still gets the inspector, at its default width.
-    return RAIL_DEFAULT
+    // A browser that refuses storage still gets the panel, at its default width.
+    return otherwise
   }
 }
 
@@ -148,12 +153,17 @@ export function StreamWorkspace(props: {
   // Under 760 px the inspector has the whole window, and this brings the chat back.
   const [narrowChat, setNarrowChat] = createSignal(false)
   // The side panel's share of the screen, and whether it has all of it.
-  const [railWidth, setRailWidth] = createSignal(storedRailWidth())
+  const [railWidth, setRailWidth] = createSignal(storedRailWidth(RAIL_WIDTH_KEY, RAIL_DEFAULT))
   const [maximized, setMaximized] = createSignal(opening?.max === true)
-  // Which lenses are lit, and whether they light one row per thing or the
-  // whole family. Nothing lit means every row is.
+  // The event stream is one line per row beside a short panel, so it has its own
+  // split: most of the screen for the rows.
+  const [eventsRailWidth, setEventsRailWidth] = createSignal(
+    storedRailWidth(EVENTS_RAIL_WIDTH_KEY, EVENTS_RAIL_DEFAULT),
+  )
+  // Which filters are on. With none on, every event shows.
   const [lenses, setLenses] = createSignal<ReadonlySet<LensId>>(knownLenses(opening?.lenses))
-  const [wide, setWide] = createSignal(opening?.wide ?? false)
+  // The runs whose rows are folded away under their heading.
+  const [shutRuns, setShutRuns] = createSignal<ReadonlySet<string>>(new Set())
   // Which level fills the left column. A link that names an event or a way
   // at a fork opens on the stream, because only the stream can show either.
   const [mode, setMode] = createSignal<'chat' | 'events'>(
@@ -230,26 +240,28 @@ export function StreamWorkspace(props: {
     return id === undefined ? undefined : records().find((record) => record.id === id)
   })
 
-  const lit = createMemo(() => litRows(pathEvents(), lenses(), wide()))
-  const counts = createMemo(() => lensCounts(pathEvents(), wide()))
+  const runById = createMemo(
+    () => new Map(props.timeline.runs.map((run) => [String(run.runId), run] as const)),
+  )
+  const passes = createMemo(() => lensShows(lenses()))
+  const counts = createMemo(() => lensCounts(pathEvents()))
+  const layout = createMemo(() => layoutStream(view().items, runById(), passes(), shutRuns()))
 
   const toggleLens = (id: LensId): void => {
     setLenses((current) => {
       const next = new Set(current)
       if (!next.delete(id)) next.add(id)
-      // With no lens on there is nothing to widen, so the setting goes with
-      // the last lens rather than waiting to surprise the next one.
-      if (next.size === 0) setWide(false)
       return next
     })
   }
 
   /** Every place the cursor can stand: each event, and each way forward. */
-  const stops = createMemo(() => cursorStops(view().items, lit()))
+  const stops = createMemo(() =>
+    cursorStops(view().items, rowShows(passes(), shutRuns(), runById())),
+  )
 
-  // Where the cursor's event sits right now. The rail folds everything up to
-  // this row, so it is worked out from the path each time rather than held —
-  // the row moves when a new event lands above it, the event does not.
+  // Where the cursor's event sits right now, worked out from the path each time:
+  // the row moves when a new event lands above it, and the event does not.
   const eventIndex = createMemo(() => indexOfCursor(pathEvents(), cursor()))
 
   const selectedEvent = createMemo(() => {
@@ -385,7 +397,6 @@ export function StreamWorkspace(props: {
       ...(at?.kind === 'option' ? { option: { atNodeId: at.atNodeId, nodeId: at.nodeId } } : {}),
       picks: choices(),
       lenses: [...lenses()],
-      wide: wide(),
       ...(mode() === 'events' ? { events: true } : {}),
       ...inspectorPlace(),
     }
@@ -529,6 +540,19 @@ export function StreamWorkspace(props: {
     onCleanup(() => globalThis.removeEventListener('keydown', onKey))
   })
 
+  const toggleRun = (runId: string): void => {
+    setShutRuns((current) => {
+      const next = new Set(current)
+      if (!next.delete(runId)) next.add(runId)
+      return next
+    })
+    // An event whose row just went away gives its panel up with it.
+    const event = selectedEvent()
+    if (event !== undefined && !rowShows(() => true, shutRuns(), runById())(event)) {
+      moveTo(undefined)
+    }
+  }
+
   const select = (event: TimelineEvent, how: 'toggle' | 'select'): void => {
     const clicked = eventCursor(event)
     const closing = how === 'toggle' && sameCursor(cursor(), clicked)
@@ -560,6 +584,9 @@ export function StreamWorkspace(props: {
   // cursor lands on the thing's first event, which the list scrolls to.
   const showEvents = (of: Thing): void => {
     setMode('events')
+    // A filter or a shut run could hide the very row being asked for.
+    setLenses(new Set<LensId>())
+    setShutRuns(new Set<string>())
     const first = firstEventOf(pathEvents(), of)
     moveTo(first === undefined ? undefined : eventCursor(first))
   }
@@ -596,15 +623,20 @@ export function StreamWorkspace(props: {
     const box = workspace?.getBoundingClientRect()
     if (box === undefined || box.width === 0) return
     down.preventDefault()
+    const events = mode() === 'events'
+    const setWidth = events ? setEventsRailWidth : setRailWidth
     const move = (at: PointerEvent): void => {
       const share = ((box.right - at.clientX) / box.width) * 100
-      setRailWidth(Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(share))))
+      setWidth(Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(share))))
     }
     const stop = (): void => {
       globalThis.removeEventListener('pointermove', move)
       globalThis.removeEventListener('pointerup', stop)
       try {
-        globalThis.localStorage.setItem(RAIL_WIDTH_KEY, String(railWidth()))
+        globalThis.localStorage.setItem(
+          events ? EVENTS_RAIL_WIDTH_KEY : RAIL_WIDTH_KEY,
+          String(events ? eventsRailWidth() : railWidth()),
+        )
       } catch {
         // The width still holds for this visit.
       }
@@ -648,7 +680,7 @@ export function StreamWorkspace(props: {
           'rail-max': maximized() && !streamDetail(),
           'show-chat': narrowChat(),
         }}
-        style={{ '--rail-width': `${railWidth()}%` }}
+        style={{ '--rail-width': `${mode() === 'events' ? eventsRailWidth() : railWidth()}%` }}
         ref={(el) => (workspace = el)}
       >
         <div class="convo-left">
@@ -724,15 +756,14 @@ export function StreamWorkspace(props: {
                 </button>
               </div>
             </div>
-            {/* Lenses pick out rows of the stream, so they show only with it. The
-                chat already puts tool calls and trouble in plain sight. */}
+            {/* The filters act on the stream, so they show only with it. */}
             <Show when={mode() === 'events'}>
               <LensBar
                 on={lenses()}
-                wide={wide()}
                 counts={counts()}
+                total={pathEvents().length}
                 onToggle={toggleLens}
-                onWide={setWide}
+                onClear={() => setLenses(new Set<LensId>())}
               />
             </Show>
             {/* Inside the header rather than under it: the header is what the
@@ -768,7 +799,9 @@ export function StreamWorkspace(props: {
                 view={view()}
                 selected={selectedEvent()}
                 option={optionAt()}
-                lit={lit()}
+                layout={layout()}
+                shutRuns={shutRuns()}
+                onToggleRun={toggleRun}
                 onSelect={select}
                 onChoose={choose}
                 hostRecords={placed()}
@@ -889,9 +922,6 @@ export function StreamWorkspace(props: {
               {(event) => (
                 <EventDetail
                   event={event}
-                  index={eventIndex()}
-                  events={pathEvents()}
-                  items={view().items}
                   tree={props.tree}
                   timeline={props.timeline}
                   onReplyHere={replyHere}

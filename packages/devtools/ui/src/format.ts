@@ -74,14 +74,18 @@ export function formatMoney(amount: number, currency: string): string {
 }
 
 /**
- * A duration at a glance, for a row: `172 ms`, `2.1 s` or `1 m 4 s`. The hover
- * beside it has the exact figure.
+ * A duration at a glance, for a row: `172 ms`, `2.1 s`, `1 m 4 s`, `1 h 25 m`
+ * or `2 d 3 h`. The hover beside it has the exact figure.
  */
 export function formatTook(ms: number): string {
   if (ms < 1000) return `${formatInt(ms)} ms`
   if (ms < 59_950) return `${(ms / 1000).toFixed(1)} s`
   const seconds = Math.round(ms / 1000)
-  return `${formatInt(Math.floor(seconds / 60))} m ${seconds % 60} s`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} m ${seconds % 60} s`
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 2880) return `${Math.floor(minutes / 60)} h ${minutes % 60} m`
+  const hours = Math.round(ms / 3_600_000)
+  return `${formatInt(Math.floor(hours / 24))} d ${hours % 24} h`
 }
 
 /** A rate per million tokens, as the price sheet states it. */

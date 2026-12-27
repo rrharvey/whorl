@@ -4,7 +4,6 @@ import { parseRoute, type Place, routeHref } from './router.js'
 const place = (fields: Partial<Place> = {}): Place => ({
   picks: new Map(),
   lenses: [],
-  wide: false,
   ...fields,
 })
 
@@ -92,10 +91,9 @@ describe('a place in a conversation', () => {
     expect(roundTrip({ picks })?.picks).toEqual(picks)
   })
 
-  it('carries the lit lenses and how wide they are', () => {
-    const back = roundTrip({ lenses: ['tools', 'trouble'], wide: true })
+  it('carries the filters that are on', () => {
+    const back = roundTrip({ lenses: ['tools', 'trouble'] })
     expect(back?.lenses).toEqual(['tools', 'trouble'])
-    expect(back?.wide).toBe(true)
   })
 
   it('carries which view the screen is on', () => {
@@ -137,7 +135,6 @@ describe('a place in a conversation', () => {
       place: {
         picks: new Map(),
         lenses: [],
-        wide: false,
         thing: { kind: 'run', runId: 'run_3' },
       },
     })

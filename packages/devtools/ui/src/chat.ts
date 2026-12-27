@@ -548,8 +548,13 @@ export function textsOf(node: Node): readonly string[] | undefined {
 export function argumentsLine(asked: CallArguments | undefined): string {
   if (asked === undefined) return ''
   if (asked.kind !== 'inline') return `[${asked.kind} ${asked.mediaType}]`
+  return argumentsText(asked.text)
+}
+
+/** Recorded arguments as `key: value` pairs, or the text itself when it is not JSON. */
+export function argumentsText(text: string): string {
   try {
-    const parsed: unknown = JSON.parse(asked.text)
+    const parsed: unknown = JSON.parse(text)
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
       return Object.entries(parsed)
         .map(
@@ -561,7 +566,7 @@ export function argumentsLine(asked: CallArguments | undefined): string {
   } catch {
     // Not JSON. The recorded text is shown as it is.
   }
-  return asked.text.replaceAll(/\s+/g, ' ')
+  return text.replaceAll(/\s+/g, ' ')
 }
 
 /** Text that is JSON, parsed for the tree view. Anything else comes back undefined. */

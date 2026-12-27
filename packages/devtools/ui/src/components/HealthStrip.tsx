@@ -21,7 +21,7 @@
 
 import type { HealthReport } from '../../../dist/advanced.js'
 import { For, Show } from 'solid-js'
-import { formatMs } from '../format.js'
+import { formatTook } from '../format.js'
 
 /** The lag rows worth showing: a reader that is caught up is not news. */
 const behind = (report: HealthReport): readonly HealthReport['readerLag'][number][] =>
@@ -59,8 +59,8 @@ export function HealthStrip(props: {
               <p class="health-row">
                 <span class="badge badge-error">waiting</span> run{' '}
                 {props.runLabel(String(wait.runId))} is still waiting on{' '}
-                <span class="mono">{wait.name}</span> after {formatMs(wait.waitedMs)}, past its{' '}
-                {formatMs(wait.timeoutMs)} limit.
+                <span class="mono">{wait.name}</span> after {formatTook(wait.waitedMs)}, past its{' '}
+                {formatTook(wait.timeoutMs)} limit.
               </p>
             )}
           </For>
@@ -70,7 +70,7 @@ export function HealthStrip(props: {
               <p class="health-row">
                 <span class="badge badge-error">stalled</span> run{' '}
                 {run.stream.scope === 'run' ? props.runLabel(String(run.stream.runId)) : '—'}{' '}
-                stopped at <span class="mono">{run.lastType}</span> {formatMs(run.ageMs)} ago and
+                stopped at <span class="mono">{run.lastType}</span> {formatTook(run.ageMs)} ago and
                 wrote nothing since.
               </p>
             )}

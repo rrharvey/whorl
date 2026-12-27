@@ -120,8 +120,8 @@ describe('the health strip', () => {
     // name the rest of the screen gives it, not the raw id.
     expect(strip(container)).toContain('run 3')
     expect(strip(container)).toContain('search')
-    expect(strip(container)).toContain('90.0s')
-    expect(strip(container)).toContain('30.0s')
+    expect(strip(container)).toContain('1 m 30 s')
+    expect(strip(container)).toContain('30.0 s')
   })
 
   it('names where a stalled run stopped', async () => {

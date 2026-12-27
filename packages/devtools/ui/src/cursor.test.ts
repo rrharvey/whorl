@@ -62,12 +62,12 @@ describe('cursorStops', () => {
     const stops = cursorStops([event(1, 'tool.call.requested'), event(2)], (each) =>
       each.type.startsWith('tool.'),
     )
-    expect(stops.map((stop) => stop.lit)).toEqual([true, false])
+    expect(stops.map((stop) => stop.shown)).toEqual([true, false])
   })
 
-  it('lights every way forward whatever the lens says', () => {
+  it('shows every way forward whatever the filter hides', () => {
     const stops = cursorStops([fork('n1', 'n2', 'n3')], () => false)
-    expect(stops.every((stop) => stop.lit)).toBe(true)
+    expect(stops.every((stop) => stop.shown)).toBe(true)
   })
 })
 
@@ -123,9 +123,9 @@ describe('stepCursor', () => {
     expect(stepCursor([], undefined, 1)).toBeUndefined()
   })
 
-  describe('under a lens', () => {
+  describe('under a filter', () => {
     // Rows 1 and 4 are lit; 2 and 3 are dimmed.
-    const lensed = cursorStops(
+    const filtered = cursorStops(
       [
         event(1, 'tool.call.requested'),
         event(2, 'tool.call.started'),
@@ -135,21 +135,21 @@ describe('stepCursor', () => {
       (each) => each.type === 'tool.call.requested',
     )
 
-    it('passes over the rows the lens is not looking for', () => {
-      expect(stepCursor(lensed, { kind: 'event', seq: 1 }, 1)).toEqual({ kind: 'event', seq: 4 })
+    it('passes over the rows the filter hides', () => {
+      expect(stepCursor(filtered, { kind: 'event', seq: 1 }, 1)).toEqual({ kind: 'event', seq: 4 })
     })
 
     it('opens on a lit row rather than the first one', () => {
-      expect(stepCursor(lensed, undefined, 1)).toEqual({ kind: 'event', seq: 1 })
+      expect(stepCursor(filtered, undefined, 1)).toEqual({ kind: 'event', seq: 1 })
     })
 
-    it('moves to the nearest lit row when a lens dims the row it stands on', () => {
+    it('moves to the nearest row on show when a filter hides the row it stands on', () => {
       const from: Cursor = { kind: 'event', seq: 2 }
-      expect(stepCursor(lensed, from, 1)).toEqual({ kind: 'event', seq: 4 })
-      expect(stepCursor(lensed, from, -1)).toEqual({ kind: 'event', seq: 1 })
+      expect(stepCursor(filtered, from, 1)).toEqual({ kind: 'event', seq: 4 })
+      expect(stepCursor(filtered, from, -1)).toEqual({ kind: 'event', seq: 1 })
     })
 
-    it('stays where it is when a lens lights nothing', () => {
+    it('stays where it is when a filter shows nothing', () => {
       const dark = cursorStops([event(1), event(2)], () => false)
       const from: Cursor = { kind: 'event', seq: 1 }
       expect(stepCursor(dark, from, 1)).toEqual(from)

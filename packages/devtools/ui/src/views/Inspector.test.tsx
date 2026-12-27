@@ -824,7 +824,6 @@ describe('the inspector', () => {
     const again = open({
       picks: new Map(),
       lenses: [],
-      wide: false,
       row: 'call:r1:0/usage',
     })
     await settle()
@@ -836,7 +835,6 @@ describe('the inspector', () => {
     const { container } = open({
       picks: new Map(),
       lenses: [],
-      wide: false,
       row: 'tool:t1/timing',
     })
     expect(row(container, 'tool:t1/details').getAttribute('aria-expanded')).toBe('true')
