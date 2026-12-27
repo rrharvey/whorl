@@ -37,7 +37,7 @@ const RECORD: StepRecord = {
 }
 
 describe('a guardrail note in the request', () => {
-  it('marks the notes block with its region and a guardrail note mark', () => {
+  it('names the notes block a guardrail note', () => {
     const block: RequestBlock = {
       region: 'notes',
       role: 'user',
@@ -47,8 +47,7 @@ describe('a guardrail note in the request', () => {
     const { container } = render(() => (
       <Block block={block} index={3} drifted={new Set()} onInspect={() => undefined} />
     ))
-    expect(container.querySelector('.blk-region-notes')?.textContent).toBe('notes')
-    expect(container.textContent).toContain('guardrail note')
+    expect(container.querySelector('.blk-name')?.textContent).toBe('guardrail note')
     expect(container.textContent).toContain('Answer without a link.')
   })
 

@@ -3,21 +3,16 @@
  * that shows it opens and kept for the rest of the visit.
  *
  * A collapsed outline needs only the run reports the timeline already holds.
- * Each fetch here is one section's: the context check, the scores, a step's
- * rebuilt request. Asking for all of them up front would make a long
- * conversation slow to open, so each is made on its first read.
+ * The hash check of a run's requests is asked for when the run opens, and
+ * everything else, such as a step's rebuilt request, when its own section
+ * does. Asking for all of them up front would make a long conversation slow to
+ * open, so each is made on its first read.
  */
 
 import type { ConversationTimeline } from '../../../dist/advanced.js'
 import { createMemo, createResource, getOwner, runWithOwner, type Resource } from 'solid-js'
 import type { Scope } from '../api.js'
-import {
-  fetchRunScore,
-  fetchRunSlots,
-  fetchRunVerify,
-  fetchStepRequest,
-  fetchSuspendedCall,
-} from '../api.js'
+import { fetchRunSlots, fetchRunVerify, fetchStepRequest, fetchSuspendedCall } from '../api.js'
 import type { RunAnswers } from './RunSections.jsx'
 
 /** A fetch's answer, or nothing when it failed. Reading a failed fetch throws. */
@@ -28,7 +23,7 @@ function settled<T>(resource: Resource<T>): T | undefined {
 export interface AnswerSource {
   /**
    * What a section reads about one run. `step` names the model call a request
-   * is for, and `previous` the call its Diff compares with.
+   * is for, and `previous` the call its last section compares it with.
    */
   answers(
     runId: string,
@@ -64,11 +59,6 @@ export function createAnswerSource(
 
   const verify = (runId: string) =>
     once(`verify:${runId}`, () => createResource(() => fetchRunVerify(scope(), runId))[0])
-  const scores = (runId: string) =>
-    once(
-      `scores:${runId}`,
-      () => createResource(async () => (await fetchRunScore(scope(), runId)).scores)[0],
-    )
   // Whether a run is suspended changes while it sits open, so this is asked
   // again each time the run records another event.
   const suspended = (runId: string) =>
@@ -105,12 +95,6 @@ export function createAnswerSource(
         get verification() {
           return settled(verify(runId))
         },
-        get verifyLoading() {
-          return verify(runId).loading
-        },
-        get verifyError(): unknown {
-          return verify(runId).error
-        },
         get slots() {
           return settled(slots(runId))
         },
@@ -136,9 +120,6 @@ export function createAnswerSource(
         },
         get previousError(): unknown {
           return before()?.error
-        },
-        get scores() {
-          return settled(scores(runId))
         },
         get suspended() {
           return settled(suspended(runId)[0])

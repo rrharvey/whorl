@@ -21,7 +21,7 @@ import { nodePreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
 import { describeEvent, formatGap } from '../event-detail.js'
 import { markSpine, type SpineMark } from '../spine.js'
-import { formatCost, formatMs } from '../format.js'
+import { formatMoney, formatMs } from '../format.js'
 import type { StreamNode, StreamView } from '../stream.js'
 import { tookMs } from '../host-rows.js'
 
@@ -49,7 +49,7 @@ function lanes(one: SpineMark): SpineMark['shape'][] {
 }
 
 /**
- * The lanes of a host record's row, drawn under the event it sits beneath.
+ * The lanes of an outside call's row, drawn under the event it sits beneath.
  * The record is part of that event's run, so the run's line carries straight
  * through it. Where the event ended the run, there is no line left to carry.
  */
@@ -59,12 +59,12 @@ function carried(under: SpineMark): SpineMark['shape'][] {
   )
 }
 
-/** One line for a host record's row: its label, then how it came out and what it cost. */
+/** One line for an outside call's row: its label, then how it came out and what it cost. */
 function recordLine(record: HostRecord): string {
   const parts = [record.label]
   if (record.outcome === 'failed' || record.outcome === 'running') parts.push(record.outcome)
   if (record.costUsd !== undefined) {
-    parts.push(formatCost({ currency: 'USD', amount: record.costUsd }))
+    parts.push(formatMoney(record.costUsd, 'USD'))
   }
   return parts.join(' · ')
 }
@@ -88,7 +88,7 @@ export function EventStream(props: {
   readonly onSelect: (event: TimelineEvent, how: 'toggle' | 'select') => void
   readonly onChoose: (atNodeId: string, nodeId: string) => void
   /**
-   * The host's records to draw under each row, keyed by the row's index in
+   * The outside calls to draw under each row, keyed by the row's index in
    * `view.items`. A record is not an event: it never takes the cursor, and
    * only a click selects it.
    */
@@ -267,7 +267,7 @@ export function EventStream(props: {
                           // Only a click reaches a record. The arrow keys walk
                           // the events, and Tab stops on the row in hand.
                           tabindex={-1}
-                          title="Recorded by the host, not by whorl"
+                          title="An outside call. Your code recorded it, and Whorl did not make it."
                           onClick={() => props.onSelectRecord(record)}
                         >
                           <span class="ev-label" />

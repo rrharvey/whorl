@@ -109,7 +109,7 @@ Your check may ask a small model whether a reply is safe. Whorl doesn't see that
 
 Each check writes a `guardrail.evaluated` event with its verdict, your reasons, how long it took,
 and the text it held back. The browser never gets it. In the [inspector](./devtools-inspector.md),
-open a step's Response.
+open a model call's Response.
 
 The reasons for these choices are in records
 [0045](./decisions/0045-guardrails-run-as-an-ordered-chain.md),

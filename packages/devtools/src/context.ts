@@ -587,7 +587,7 @@ async function rebuildStep(
   if (stated !== undefined) {
     if (options.slots === undefined) {
       return unavailable(
-        "this step recorded slot members — a full rebuild needs the agent's own resolvers",
+        'its slots can only be read again by the agent that ran it, and the config of this server has no slots for that agent',
       )
     }
     const resolved = await reader.resolve(stated)

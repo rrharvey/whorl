@@ -1,23 +1,25 @@
 /**
- * The Request tab of a model call: what, exactly, was sent to the model.
+ * The Request section of a model call: what, exactly, was sent to the model.
  *
  * The record keeps a hash of the request and not the request. So the server
- * rebuilds the request from the record and compares hashes, and this tab says
- * which of three things happened. A rebuild whose hash matches is the bytes
+ * rebuilds the request from the record and compares hashes, and this section
+ * says which of three things happened. A rebuild whose hash matches is the bytes
  * that were sent. A rebuild whose hash differs is shown under a warning,
  * because the model was sent something else. When nothing could be rebuilt,
- * the tab shows what the record alone holds and marks it `as configured`. The
- * system section is the exception. It never reads a slot's text, so the
- * server rebuilds it from the record and the tab shows it exactly.
+ * it shows what the record alone holds and marks it `as configured`. The
+ * system prompt is the exception. It never reads a slot's text, so the
+ * server rebuilds it from the record and it shows exactly.
  *
  * A rebuilt request reads two ways. "Parts" lists the blocks the request was
- * rendered from, in order, each with its text and size. "Body" is the request
- * body itself.
+ * rendered from, in order, each with its text and size. A line among them says
+ * where Whorl left something out, with the messages it left out behind it.
+ * "Body" is the request body itself.
  *
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
 import type {
+  ConversationTreeView,
   RequestBlock,
   RequestPart,
   SlotMemberView,
@@ -26,6 +28,7 @@ import type {
   StepSlots,
 } from '../../../dist/advanced.js'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { Payload } from '../components/Payload.jsx'
 import { isNotConfigured } from '../api.js'
 import { textsOf, type Thing } from '../chat.js'
 import { Badge } from '../components/Badge.jsx'
@@ -36,8 +39,11 @@ import { errorMessage } from '../components/Notice.jsx'
 import type { Context } from '../folds.js'
 import { formatExactBytes, formatInt, formatShare } from '../format.js'
 import type { RebuiltRequest } from '../request-diff.js'
-import { Callout, CliFoot, Exact, ExactParts } from './pieces.jsx'
+import { deviationReason, deviationWords, isNotable, type Deviation } from '../row-words.js'
+import { Callout, CliFoot, Exact } from './pieces.jsx'
 import { Fact } from './RunSections.jsx'
+
+type Node = ConversationTreeView['nodes'][number]
 
 /** What a slot member's pin says it is: the thing a `ref` points at, or that the value is on the record. */
 function memberPin(view: SlotMemberView): string {
@@ -120,6 +126,8 @@ function AsConfigured(props: {
   readonly context: Context
   readonly slots: StepSlots | undefined
   readonly systemBlock: RequestBlock | undefined
+  readonly record: StepRecord | undefined
+  readonly nodes: readonly Node[]
   readonly onInspect: (thing: Thing) => void
 }) {
   const shown = () => {
@@ -162,7 +170,7 @@ function AsConfigured(props: {
               block is exactly what was sent, even though the rest of the request could not be
               rebuilt.
             </p>
-            <Block block={block} index={0} drifted={new Set()} onInspect={props.onInspect} />
+            <Block block={block} index={0} drifted={new Set()} open onInspect={props.onInspect} />
           </>
         )}
       </Show>
@@ -178,35 +186,18 @@ function AsConfigured(props: {
           </details>
         )}
       </Show>
+      <LeftOutAt at="top" record={props.record} nodes={props.nodes} />
       <ToolsOffered tools={props.context.tools ?? []} />
+      <LeftOutAt at="slots" record={props.record} nodes={props.nodes} />
       <Show when={before()} keyed>
         {(step) => <SlotBlock step={step} side="before" />}
       </Show>
+      <LeftOutAt at="messages" record={props.record} nodes={props.nodes} />
       <For
         each={props.context.messages}
         fallback={<p class="rail-hint">The conversation held no message yet.</p>}
       >
-        {(message) => (
-          <div class="ctx-msg">
-            <span class="ctx-role mono">{message.role}</span>
-            <div class="ctx-body">
-              <Show when={message.node.parts.length > 0 || message.node.toolCalls === undefined}>
-                <Show
-                  when={textsOf(message.node)}
-                  keyed
-                  fallback={<ContentParts parts={message.node.parts} />}
-                >
-                  {(words) => (
-                    <For each={words}>{(text) => <Exact text={text} class="ctx-text" />}</For>
-                  )}
-                </Show>
-              </Show>
-              <For each={message.node.toolCalls}>
-                {(asked) => <p class="ctx-text mono">{callPreview(asked)}</p>}
-              </For>
-            </div>
-          </div>
-        )}
+        {(message) => <MessageText node={message.node} />}
       </For>
       <Show when={after()} keyed>
         {(step) => <SlotBlock step={step} side="after" />}
@@ -293,30 +284,71 @@ export function ToolsOffered(props: {
 
 /** What one part is, beyond its text: a tool's name and call id, a slot's source and trust. */
 function partMeta(part: RequestPart): string {
-  if (part.kind === 'tool-call') return `tool-call · ${part.name ?? ''} · ${part.toolCallId ?? ''}`
+  if (part.kind === 'tool-call') return `asked for ${part.name ?? ''} · ${part.toolCallId ?? ''}`
   if (part.kind === 'tool-result') {
-    return `tool-result · ${part.toolCallId ?? ''}${part.isError === true ? ' · isError' : ''}`
+    return `answer to ${part.toolCallId ?? ''}${part.isError === true ? ' · marked as an error' : ''}`
   }
   if (part.kind === 'data') return `slot · ${part.source ?? ''} · ${part.trust ?? ''}`
   if (part.kind === 'media') return `media${part.name === undefined ? '' : ` · ${part.name}`}`
   return ''
 }
 
-/** One block of the request: where it sits, who speaks, what it weighs, and its full text. */
+/** What a block of the request is, in a reader's words. */
+export function blockName(block: RequestBlock): string {
+  if (block.region === 'system') return 'system prompt'
+  if (block.region === 'slots') {
+    const sources = [...new Set(block.parts.flatMap((part) => part.source ?? []))]
+    return sources.length === 0 ? 'slots' : `slots · ${sources.join(', ')}`
+  }
+  if (block.region === 'notes') return 'guardrail note'
+  if (block.parts.some((part) => part.kind === 'tool-result')) return 'tool result'
+  return block.role === 'assistant' ? 'message · the model' : `message · ${block.role}`
+}
+
+/** The start of what a block says, for its line while it is shut. */
+function blockPreview(block: RequestBlock): string {
+  return block.parts
+    .map((part) =>
+      part.kind === 'tool-call' ? `asked for ${part.name ?? ''} ${part.text}` : part.text,
+    )
+    .map((text) => text.slice(0, PREVIEW_CHARS).replaceAll(/\s+/g, ' ').trim())
+    .filter((text) => text !== '')
+    .join(' · ')
+    .slice(0, PREVIEW_CHARS)
+}
+
+/** Longer than a line can show, so the screen's width does the cutting. */
+const PREVIEW_CHARS = 240
+
+/**
+ * One block of the request: where it sits, who speaks, what it weighs, and its
+ * full text. It starts as one line, so a long conversation reads as a list.
+ */
 export function Block(props: {
   readonly block: RequestBlock
   readonly index: number
   readonly drifted: ReadonlySet<string>
   /** The stretches of messages a summary stands in for, off the step's record. */
   readonly substitutions?: StepRecord['substitutions'] | undefined
+  /** Whether its text shows from the start. */
+  readonly open?: boolean
   readonly onInspect: (thing: Thing) => void
 }) {
   return (
-    <article class="blk" data-region={props.block.region}>
-      <header class="blk-head">
+    <details class="blk" data-region={props.block.region} open={props.open === true}>
+      <summary class="blk-head">
         <span class="blk-n mono">{props.index + 1}</span>
-        <span class={`blk-region blk-region-${props.block.region}`}>{props.block.region}</span>
-        <span class="blk-role mono">{props.block.role}</span>
+        <span class="blk-name" title={`region ${props.block.region}, role ${props.block.role}`}>
+          {blockName(props.block)}
+        </span>
+        <Show when={props.block.parts.some((part) => props.drifted.has(part.source ?? ''))}>
+          <span
+            class="mark mark-dev blk-shut-only"
+            title="Some of this text had changed since it was added to the slot. The model read the new text."
+          >
+            ▲ changed since it was added
+          </span>
+        </Show>
         <Show when={props.block.nodeId} keyed>
           {(nodeId) => (
             <button
@@ -334,15 +366,15 @@ export function Block(props: {
             class="mark mark-dev"
             title="The loop added this block after a guardrail held back a reply and asked the model to write it again. It is not a message in the conversation."
           >
-            guardrail note
+            added by Whorl
           </span>
         </Show>
         <Show when={props.block.synthesized}>
           <span
             class="mark mark-dev"
-            title="Assembly wrote this tool result itself, because the conversation held a tool call nothing had answered. See deviations."
+            title="Whorl wrote this tool result itself. The conversation held a tool call nothing had answered, and a model needs a result for each."
           >
-            deviation
+            ▲ filled in by Whorl
           </span>
         </Show>
         <Show
@@ -378,16 +410,17 @@ export function Block(props: {
             cache breakpoint
           </span>
         </Show>
+        <span class="blk-preview blk-shut-only">{blockPreview(props.block)}</span>
         <span
           class="blk-size mono"
           title="Bytes of every string the block puts in the request. The token figure is the recorded estimator's, and it is an estimate."
         >
           {formatExactBytes(props.block.bytes)}
           <Show when={props.block.estimatedTokens !== undefined}>
-            {` · ${formatInt(props.block.estimatedTokens ?? 0)} tok est.`}
+            {` · about ${formatInt(props.block.estimatedTokens ?? 0)} tokens`}
           </Show>
         </span>
-      </header>
+      </summary>
       <For each={props.block.parts}>
         {(part) => (
           <div class="blk-part">
@@ -395,24 +428,24 @@ export function Block(props: {
               <p class="blk-part-meta mono">
                 {partMeta(part)}
                 <Show when={part.origin === 'config'}>
-                  <span class="mark mark-origin" title="The prompt the agent configured.">
-                    from config
+                  <span class="mark mark-origin" title="The prompt your agent sets.">
+                    your prompt
                   </span>
                 </Show>
                 <Show when={part.origin === 'assembly'}>
                   <span
                     class="mark mark-origin"
-                    title="Assembly added this: the skill catalog, the date line, or the notice on reading slot content and tool results."
+                    title="Whorl added this: the skill catalog, the date line, or the notice on reading slot content and tool results."
                   >
-                    added by assembly
+                    added by Whorl
                   </span>
                 </Show>
                 <Show when={part.kind === 'data' && props.drifted.has(part.source ?? '')}>
                   <span
                     class="mark mark-dev"
-                    title="The record says this member's source had changed when the step ran. See deviations."
+                    title="This text had changed since it was added to the slot. The model read the new text."
                   >
-                    drifted
+                    ▲ changed since it was added
                   </span>
                 </Show>
               </p>
@@ -435,62 +468,38 @@ export function Block(props: {
       >
         {(reasoning) => (
           <div class="blk-part">
-            <p class="blk-part-meta mono">
-              stored reasoning · sent back to {reasoning.provider} ·{' '}
-              {formatExactBytes(reasoning.content.bytes)} · tagged{' '}
-              {reasoning.content.tags.join(', ') || 'none'}
-            </p>
-            <ExactParts parts={[reasoning.content]} />
+            <Payload
+              parts={[reasoning.content]}
+              label={`kept for ${reasoning.provider}`}
+              hint="the model's stored reasoning, sent back to it"
+            />
           </div>
         )}
       </Show>
-    </article>
+    </details>
   )
 }
 
-/** A bar as wide as the request's blocks, one segment per block, coloured by region. */
-function SizeBar(props: { readonly blocks: readonly RequestBlock[] }) {
-  const total = () => props.blocks.reduce((sum, block) => sum + block.bytes, 0)
-  const regions = (['system', 'slots', 'transcript', 'notes'] as const).map((region) => ({
-    region,
-    blocks: () => props.blocks.filter((block) => block.region === region),
-  }))
-  return (
-    <div class="sizebar-wrap">
-      <div class="sizebar" aria-hidden="true">
-        <For each={props.blocks}>
-          {(block, at) => (
-            <span
-              class={`sizebar-seg sizebar-${block.region}`}
-              style={{ 'flex-grow': String(Math.max(block.bytes, 1)) }}
-              title={`${at() + 1} · ${block.region} · ${block.role} · ${formatExactBytes(block.bytes)}`}
-            />
-          )}
-        </For>
-      </div>
-      <p class="sizebar-legend mono">
-        <For each={regions}>
-          {(each) => {
-            const bytes = () => each.blocks().reduce((sum, block) => sum + block.bytes, 0)
-            return (
-              <Show when={each.blocks().length > 0}>
-                <span class="sizebar-key">
-                  <span class={`sizebar-dot sizebar-${each.region}`} />
-                  {each.region} {formatExactBytes(bytes())} · {formatShare(bytes(), total())}
-                </span>
-              </Show>
-            )
-          }}
-        </For>
-      </p>
-    </div>
-  )
+const REGION_WORDS: Readonly<Record<RequestBlock['region'], string>> = {
+  system: 'system prompt',
+  slots: 'slots',
+  transcript: 'messages',
+  notes: 'guardrail notes',
 }
 
-/** One deviation as recorded: its kind, then every other field it carries. */
-function deviationRest(deviation: StepRecord['deviations'][number]): string {
-  const { kind: _kind, ...rest } = deviation
-  return Object.keys(rest).length === 0 ? '' : JSON.stringify(rest)
+/** What the request's bytes went on, by the part of the request. Nothing to say when there is one part. */
+function sizeLine(blocks: readonly RequestBlock[]): string {
+  const whole = blocks.reduce((sum, block) => sum + block.bytes, 0)
+  const regions = [...new Set(blocks.map((block) => block.region))]
+  if (regions.length < 2) return ''
+  return regions
+    .map((region) => {
+      const bytes = blocks
+        .filter((block) => block.region === region)
+        .reduce((sum, block) => sum + block.bytes, 0)
+      return `${REGION_WORDS[region]} ${formatShare(bytes, whole)}`
+    })
+    .join(' · ')
 }
 
 /**
@@ -522,30 +531,88 @@ export function GuardrailNotes(props: { readonly record: StepRecord }) {
   )
 }
 
-function Deviations(props: { readonly record: StepRecord }) {
+/** The words of a message, or of the tool calls it asked for, on as many lines as they take. */
+function MessageText(props: { readonly node: Node }) {
   return (
-    <div class="req-group">
-      <p class="mono req-group-title">
-        deviations · {props.record.deviations.length}
-        <span class="dim"> · contextIntegrity {props.record.contextIntegrity}</span>
-      </p>
-      <Show
-        when={props.record.deviations.length > 0}
-        fallback={
-          <p class="rail-hint">
-            None. Assembly did nothing here that the conversation tree does not imply.
-          </p>
-        }
-      >
-        <For each={props.record.deviations}>
-          {(deviation) => (
-            <p class="req-deviation mono">
-              <span class="mark mark-dev">{deviation.kind}</span> {deviationRest(deviation)}
-            </p>
-          )}
+    <div class="ctx-msg">
+      <span class="ctx-role mono">{props.node.role}</span>
+      <div class="ctx-body">
+        <Show when={props.node.parts.length > 0 || props.node.toolCalls === undefined}>
+          <Show
+            when={textsOf(props.node)}
+            keyed
+            fallback={<ContentParts parts={props.node.parts} />}
+          >
+            {(words) => <For each={words}>{(text) => <Exact text={text} class="ctx-text" />}</For>}
+          </Show>
+        </Show>
+        <For each={props.node.toolCalls}>
+          {(asked) => <p class="ctx-text mono">{callPreview(asked)}</p>}
         </For>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * One thing Whorl did to the request that the conversation alone does not
+ * explain, at the place it did it. The messages it is about open under it.
+ */
+function LeftOut(props: { readonly deviation: Deviation; readonly nodes: readonly Node[] }) {
+  const [shown, setShown] = createSignal(false)
+  const about = createMemo(() => {
+    const ids = props.deviation['nodeIds']
+    if (!Array.isArray(ids)) return []
+    const wanted = new Set(ids.map(String))
+    return props.nodes.filter((node) => wanted.has(node.nodeId))
+  })
+  const estimate = () => props.deviation['estimatedTokens']
+  return (
+    <div class="left-out" classList={{ quiet: !isNotable(props.deviation) }}>
+      <p>
+        <span class="left-out-words">
+          {isNotable(props.deviation) ? '▲ ' : ''}
+          {deviationWords(props.deviation)}
+        </span>
+        <Show when={deviationReason(props.deviation)} keyed>
+          {(reason) => <span class="dim">, {reason}</span>}
+        </Show>
+        <Show when={typeof estimate() === 'number'}>
+          <span class="dim"> · about {formatInt(Number(estimate()))} tokens</span>
+        </Show>
+        <Show when={about().length > 0}>
+          {' '}
+          <button type="button" class="link-button" onClick={() => setShown((was) => !was)}>
+            {shown() ? 'hide them' : 'show them'}
+          </button>
+        </Show>
+      </p>
+      <Show when={shown()}>
+        <For each={about()}>{(node) => <MessageText node={node} />}</For>
       </Show>
     </div>
+  )
+}
+
+/** Where in the request a deviation belongs: beside the slots, in front of the messages, or at the top. */
+function placeOf(deviation: Deviation): 'slots' | 'messages' | 'top' {
+  if (deviation.kind.startsWith('slot-')) return 'slots'
+  if (Array.isArray(deviation['nodeIds']) || typeof deviation['toolCallId'] === 'string') {
+    return 'messages'
+  }
+  return 'top'
+}
+
+/** The deviations that belong at one place, in the order Whorl recorded them. */
+function LeftOutAt(props: {
+  readonly at: 'slots' | 'messages' | 'top'
+  readonly record: StepRecord | undefined
+  readonly nodes: readonly Node[]
+}) {
+  return (
+    <For each={(props.record?.deviations ?? []).filter((each) => placeOf(each) === props.at)}>
+      {(deviation) => <LeftOut deviation={deviation} nodes={props.nodes} />}
+    </For>
   )
 }
 
@@ -631,6 +698,10 @@ export function settingRows(
     { label: 'headNodeId', value: record.headNodeId },
     { label: 'assembledAt', value: new Date(record.assembledAt).toISOString() },
     { label: 'renderedHash', value: record.renderedHash },
+    {
+      label: 'deviations',
+      value: record.deviations.length === 0 ? 'none' : JSON.stringify(record.deviations),
+    },
   )
   return rows
 }
@@ -638,12 +709,26 @@ export function settingRows(
 function Settings(props: { readonly record: StepRecord }) {
   return (
     <details class="ctx-fold">
-      <summary class="mono">settings · read off context.assembled</summary>
+      <summary>settings this request was built with</summary>
       <For each={settingRows(props.record)}>
-        {(row) => <Fact label={row.label}>{row.value}</Fact>}
+        {(row) => <Fact field={row.label}>{row.value}</Fact>}
       </For>
     </details>
   )
+}
+
+/**
+ * The block each kind of left-out line goes in front of: the first slot block
+ * and the first message. With no slot block, both go in front of the messages.
+ */
+function spots(blocks: readonly RequestBlock[]): {
+  readonly slots: number
+  readonly messages: number
+} {
+  const message = blocks.findIndex((block) => block.region === 'transcript')
+  const messages = message < 0 ? blocks.length - 1 : message
+  const slot = blocks.findIndex((block) => block.region === 'slots')
+  return { slots: slot < 0 ? messages : slot, messages }
 }
 
 /** The slot sources the record says had changed when the step ran. */
@@ -746,7 +831,7 @@ function Body(props: { readonly request: RebuiltRequest }) {
         </For>
       </pre>
       <Fact
-        label="renderedHash"
+        field="renderedHash"
         hint="The hash context.assembled recorded for the bytes that were sent."
       >
         {props.request.record.renderedHash}
@@ -772,11 +857,12 @@ export function RequestTab(props: {
   /** What the record alone says the call was sent, for when nothing was rebuilt. */
   readonly context: Context
   readonly slots: StepSlots | undefined
-  /** The size of the request body, off `model.request.started`. */
-  readonly renderedBytes: number | undefined
+  /** The conversation's messages, so the ones a request left out can be read. */
+  readonly nodes: readonly Node[]
   readonly onInspect: (thing: Thing) => void
 }) {
   const [view, setView] = createSignal<'parts' | 'body'>('parts')
+  const [allOpen, setAllOpen] = createSignal(false)
   const rebuilt = createMemo((): RebuiltRequest | undefined => {
     const request = props.request
     return request !== undefined && 'body' in request ? request : undefined
@@ -792,17 +878,13 @@ export function RequestTab(props: {
           <Callout kind="note">
             {isNotConfigured(props.error)
               ? 'The server has no renderer, so it cannot rebuild the request.'
-              : `The request could not be rebuilt: ${errorMessage(props.error)}.`}{' '}
-            What follows is read from the record alone.
+              : `The rest could not be read back: ${errorMessage(props.error)}.`}{' '}
+            This is only the part the record holds.
           </Callout>
         </Match>
         <Match when={props.request?.status === 'match'}>
-          <p class="rebuilt-line">
-            <Badge kind="match">match</Badge>
-            <span>
-              Rebuilt from the record. Its hash is the recorded <code>renderedHash</code>, so this
-              is byte for byte what was sent.
-            </span>
+          <p class="rail-hint">
+            Matches the recorded hash, so this is byte for byte what was sent.
           </p>
         </Match>
         <Match when={props.request?.status === 'mismatch' ? props.request : undefined} keyed>
@@ -826,9 +908,8 @@ export function RequestTab(props: {
         >
           {(missing) => (
             <Callout kind="warn">
-              <Badge kind={missing.status}>{missing.status}</Badge> The request could not be
-              rebuilt: {'reason' in missing ? missing.reason : ''}. What follows is read from the
-              record alone.
+              This is only part of the request. The rest could not be read back:{' '}
+              {'reason' in missing ? missing.reason : ''}.
             </Callout>
           )}
         </Match>
@@ -847,13 +928,14 @@ export function RequestTab(props: {
                   ? props.request.systemBlock
                   : undefined
               }
+              record={record()}
+              nodes={props.nodes}
               onInspect={props.onInspect}
             />
             <Show when={record()} keyed>
               {(found) => (
                 <>
                   <GuardrailNotes record={found} />
-                  <Deviations record={found} />
                   <Settings record={found} />
                 </>
               )}
@@ -881,29 +963,40 @@ export function RequestTab(props: {
                 </button>
               </span>
               <span class="mono dim">
-                {request.blocks.length} {request.blocks.length === 1 ? 'block' : 'blocks'}
-                {' · '}
-                {request.tools.length} {request.tools.length === 1 ? 'tool' : 'tools'}
-                <Show when={props.renderedBytes !== undefined}>
-                  {` · renderedBytes ${formatExactBytes(props.renderedBytes ?? 0)}`}
+                {request.blocks.length} {request.blocks.length === 1 ? 'part' : 'parts'}
+                <Show when={sizeLine(request.blocks)} keyed>
+                  {(line) => ` · ${line}`}
                 </Show>
               </span>
+              <Show when={view() === 'parts'}>
+                <button type="button" class="link-button" onClick={() => setAllOpen((was) => !was)}>
+                  {allOpen() ? 'close all' : 'open all'}
+                </button>
+              </Show>
             </div>
             <Show when={view() === 'parts'} fallback={<Body request={request} />}>
-              <SizeBar blocks={request.blocks} />
+              <LeftOutAt at="top" record={request.record} nodes={props.nodes} />
               <For each={request.blocks}>
                 {(block, at) => (
-                  <Block
-                    block={block}
-                    index={at()}
-                    drifted={driftedSources(request.record)}
-                    substitutions={request.record.substitutions}
-                    onInspect={props.onInspect}
-                  />
+                  <>
+                    <Show when={at() === spots(request.blocks).slots}>
+                      <LeftOutAt at="slots" record={request.record} nodes={props.nodes} />
+                    </Show>
+                    <Show when={at() === spots(request.blocks).messages}>
+                      <LeftOutAt at="messages" record={request.record} nodes={props.nodes} />
+                    </Show>
+                    <Block
+                      block={block}
+                      index={at()}
+                      drifted={driftedSources(request.record)}
+                      substitutions={request.record.substitutions}
+                      open={allOpen()}
+                      onInspect={props.onInspect}
+                    />
+                  </>
                 )}
               </For>
               <ToolsOffered tools={request.tools} held={request.heldTools ?? []} />
-              <Deviations record={request.record} />
               <Settings record={request.record} />
             </Show>
           </>

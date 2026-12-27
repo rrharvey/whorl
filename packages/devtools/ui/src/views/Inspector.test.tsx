@@ -162,6 +162,9 @@ const requestFor = (stepIndex: number) => {
   }
 }
 
+/** What the verify route answers with. A test swaps it to make a request differ. */
+let verify: unknown = VERIFY
+
 /** What the request route answers with. A test swaps it to try the other outcomes. */
 let request: (stepIndex: number) => unknown = requestFor
 
@@ -179,7 +182,7 @@ function answer(url: string): Response {
     : step !== undefined
       ? request(Number(step))
       : url.includes('/verify')
-        ? VERIFY
+        ? verify
         : url.includes('/slots')
           ? SLOTS
           : { scores: [] }
@@ -539,6 +542,7 @@ function open(place?: Place) {
 beforeEach(() => {
   history.replaceState(null, '', '/')
   request = requestFor
+  verify = VERIFY
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL) => Promise.resolve(answer(urlOf(input)))),
@@ -548,7 +552,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the inspector', () => {
-  it('opens with every run shut, and asks nothing until a row needs it', () => {
+  it('opens with every run shut, and asks nothing until a run is opened', () => {
     const { container } = open()
     expect(container.querySelector('.outline')).not.toBeNull()
     const top = [...container.querySelectorAll<HTMLElement>('.ol-tree > [data-depth] > [data-row]')]
@@ -558,10 +562,11 @@ describe('the inspector', () => {
       'run:r2',
     ])
     expect(top.every((each) => each.getAttribute('aria-expanded') === 'false')).toBe(true)
-    // Opening a run lists what it did. Its figures came with the timeline.
-    openRows(container, 'run:r1')
     expect(asked('/verify')).toBe(0)
-    expect(asked('/score')).toBe(0)
+    // Opening a run checks its requests. Its figures came with the timeline.
+    openRows(container, 'run:r1')
+    expect(asked('/verify')).toBe(1)
+    expect(asked('/cost')).toBe(0)
     expect(asked('/request')).toBe(0)
   })
 
@@ -570,160 +575,184 @@ describe('the inspector', () => {
     openRows(container, 'run:r1')
     const rows = childRows(container, 'run:r1')
     expect(rows.map((each) => each.dataset['row'])).toStrictEqual([
-      'before:r1:0',
       'call:r1:0',
       'tool:t1',
-      'before:r1:1',
       'call:r1:1',
       'run:r1/facts',
       'run:r1/time',
       'run:r1/cost',
-      'run:r1/deviations',
-      'run:r1/check',
-      'run:r1/scores',
-      'run:r1/try',
     ])
-    const [, first, tool, , second] = rows
-    // A model call shows its stop reason, its retries and its tokens in full.
-    expect(first?.textContent).toContain('nimbus-large')
-    expect(first?.textContent).toContain('tool-use')
-    expect(first?.textContent).toContain('↻1')
-    expect(first?.textContent).toContain('900')
+    const [first, tool, second] = rows
+    // Each row says what kind of thing it is.
+    expect(first?.querySelector('.kind')?.textContent).toBe('model')
+    expect(tool?.querySelector('.kind')?.textContent).toBe('tool')
     expect(tool?.textContent).toContain('pantry')
-    expect(second?.textContent).toContain('1,200')
-    expect(second?.textContent).toContain('0.002440')
+    // The tokens sent include what the cache covered, and the hover splits them.
+    const sent = first?.querySelector<HTMLElement>('.ol-tok')
+    expect(sent?.textContent).toBe('1,200')
+    expect(sent?.title).toContain('new tokens: 900')
+    expect(second?.textContent).toContain('$0.0024')
+    // A status shows only when it is worth reading, such as a request sent twice.
+    expect(first?.querySelector('.ol-status')?.textContent).toBe('retried')
+    expect(tool?.querySelector('.ol-status')?.textContent).toBe('')
+    expect(second?.querySelector('.ol-status')?.textContent).toBe('')
     // A call with tokens and no price says so, and the run's total says it left one out.
-    expect(first?.textContent).toContain('unpriced')
+    expect(first?.textContent).toContain('no price')
     const total = [...row(container, 'run:r1').querySelectorAll<HTMLElement>('.ol-num')].find(
-      (cell) => cell.textContent === '0.002440 +',
+      (cell) => cell.title.includes('1 model call with no price'),
     )
-    expect(total?.title).toContain('1 model call with no price')
+    expect(total?.textContent).toMatch(/^\$0\.0024 ?\+$/)
     // The planned wait between retries is told in the bar's hover.
-    expect(first?.querySelector<HTMLElement>('.ol-lane')?.title).toContain(
-      '100 ms of it planned as waits between retries',
-    )
+    expect(first?.querySelector<HTMLElement>('.ol-lane')?.title).toContain('100 ms')
   })
 
-  it('says what each shut section holds, so the reader can tell which to open', () => {
+  it('warns on the model row and the run row when a request left something out', async () => {
+    const { container } = open()
+    const mark = row(container, 'run:r1').querySelector<HTMLElement>('.ol-warn')
+    expect(mark?.textContent).toBe('▲ 1')
+    expect(mark?.title).toBe('left out 1 item from pinned-note')
+    openRows(container, 'run:r1')
+    expect(row(container, 'call:r1:0').querySelector('.ol-warn')).toBeNull()
+    expect(row(container, 'call:r1:1').querySelector('.ol-warn')?.textContent).toBe(
+      '▲ left out 1 item from pinned-note',
+    )
+    // Every request matched its hash, so the check adds no warning.
+    await settle()
+    expect(row(container, 'run:r1').querySelector('.ol-warn')?.textContent).toBe('▲ 1')
+  })
+
+  it('warns once a run is opened when a rebuilt request does not match its hash', async () => {
+    verify = {
+      ...VERIFY,
+      status: 'mismatch',
+      steps: [
+        { stepIndex: 0, status: 'mismatch', recordedHash: 'a', rebuiltHash: 'b' },
+        VERIFY.steps[1],
+      ],
+    }
+    const { container } = open()
+    openRows(container, 'run:r1')
+    await settle()
+    expect(row(container, 'call:r1:0').querySelector('.ol-warn')?.textContent).toContain(
+      'may differ from what was sent',
+    )
+    expect(row(container, 'run:r1').querySelector('.ol-warn')?.textContent).toBe('▲ 2')
+  })
+
+  it('shows the lines about the whole run as soon as the run is open', () => {
+    const { container } = open()
+    fireEvent.click(row(container, 'run:r1'))
+    expect(row(container, 'run:r1/facts').textContent).toContain('started by')
+    expect(row(container, 'run:r1/time').textContent).toContain('model calls 570 ms')
+    expect(row(container, 'run:r1/cost').textContent).toContain('model calls $0.0024')
+    // No row above them has to be opened, and the exact figures are one click in.
+    expect(container.querySelector('[data-row="run:r1/about"]')).toBeNull()
+    openRows(container, 'run:r1/time')
+    expect(rowBody(container, 'run:r1/time').textContent).toContain('570')
+  })
+
+  it('offers a replay on an open run only, without shutting it', () => {
+    const { container } = open()
+    openRows(container, 'run:r1')
+    fireEvent.click(button(row(container, 'run:r1'), 'replay'))
+    expect(row(container, 'run:r1').getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('.try-panel')?.textContent).toContain('replay run 1')
+  })
+
+  it('says what each shut row holds, so the reader can tell which to open', () => {
     const { container } = open()
     openRows(container, 'run:r1')
     expect(row(container, 'run:r1/time').textContent).toContain('model calls 570 ms')
-    expect(row(container, 'run:r1/cost').textContent).toContain(
-      'at least 0.0024 USD · left out: 1 model call with no price',
-    )
-    expect(row(container, 'run:r1/deviations').textContent).toContain('1 · slot-budget-evicted')
+    expect(row(container, 'run:r1/cost').textContent).toContain('1 model call with no price')
     openRows(container, 'call:r1:1')
-    expect(row(container, 'call:r1:1/request').textContent).toContain('renderedBytes 640 B')
-    expect(row(container, 'call:r1:1/response').textContent).toContain('stopReason end')
-    expect(row(container, 'call:r1:1/usage').textContent).toContain(
-      'cacheReadTokens 1,200 of 1,500 sent (80.0%)',
-    )
-    expect(row(container, 'call:r1:1/diff').textContent).toContain('vs run 1 · step 0')
+    expect(row(container, 'call:r1:1/request').textContent).toContain('640 B')
+    const shut = row(container, 'call:r1:1/usage').textContent
+    expect(shut).toContain('cost $0.0024, $0.0008 for input and $0.0016 for output')
+    expect(shut).toContain('80.0% of the input came from the cache')
+    // The model's rates wait in the table inside. The shut row is about this call.
+    expect(shut).not.toContain('million')
+    expect(row(container, 'call:r1:1/diff').textContent).toContain('the model call before it')
   })
 
-  it('reports the money at once, and the context check once it is opened', async () => {
+  it('reports the money without asking the server for it', () => {
     const { container } = open()
     openRows(container, 'run:r1', 'run:r1/cost')
-    // The money comes with the timeline, so the screen never asks for it.
     expect(rowBody(container, 'run:r1/cost').textContent).toContain('at least 0.0024 USD')
     expect(asked('/cost')).toBe(0)
-    expect(asked('/verify')).toBe(0)
-    openRows(container, 'run:r1/check')
-    await settle()
-    expect(rowBody(container, 'run:r1/check').textContent).toContain('clean')
-    expect(asked('/verify')).toBe(1)
   })
 
-  it('splits the time as the server measured it, and lists what assembly did', () => {
+  it('splits the time as the server measured it', () => {
     const { container } = open()
-    openRows(container, 'run:r1', 'run:r1/time', 'run:r1/deviations')
+    openRows(container, 'run:r1', 'run:r1/time')
     // The buckets add up to the run's 710 ms, and an empty one is left out.
     const lines = [...rowBody(container, 'run:r1/time').querySelectorAll('.ptable tr')].map(
       (each) => each.textContent,
     )
-    expect(lines).toContain('before request40 ms5.6%')
+    expect(lines).toContain('getting requests ready40 ms5.6%')
     expect(lines).toContain('model calls570 ms80.3%')
     expect(lines).toContain('tool calls50 ms7.0%')
     expect(rowBody(container, 'run:r1/time').textContent).not.toContain('reply checks')
-    expect(rowBody(container, 'run:r1/deviations').textContent).toContain('slot-budget-evicted')
   })
 
-  it('puts the money on the run line beside the tokens', () => {
+  it('keeps totals in the inspector, and out of the chat and the header', () => {
     const { container } = open()
     const lines = [...container.querySelectorAll<HTMLElement>('.chat-run-head')]
-    expect(lines[0]?.textContent).toContain('at least 0.0024 USD')
-    // Tokens in full, cache reads and writes counted with what was sent.
-    expect(lines[0]?.textContent).toContain('2,700 in')
-    expect(lines[0]?.textContent).toContain('300 out')
-    // Run 2 made no model call, so it has nothing to price and says nothing.
-    expect(lines[1]?.textContent).not.toContain('USD')
+    expect(lines[0]?.textContent).toContain('run 1')
+    expect(container.querySelector('.chat-view')?.textContent).not.toMatch(/USD|\$/)
+    expect(container.querySelector('.page-header')?.textContent).not.toMatch(/USD|\$/)
   })
 
-  it('shows what the whole conversation spent in the header', () => {
+  it("adds the runs' own rows up in the conversation's row", () => {
     const { container } = open()
-    const header = container.querySelector('.page-spend')?.textContent ?? ''
-    expect(header).toContain('1,200 in')
-    expect(header).toContain('300 out')
-    // The root reports added up. One of them is a floor, so the sum is too.
-    expect(header).toContain('at least 0.0024 USD')
-    expect(header).toContain('720 ms')
+    const cells = [...row(container, 'conversation').querySelectorAll('.ol-num')].map(
+      (each) => each.textContent,
+    )
+    // 1,200 new tokens, 1,200 read from the cache and 300 written to it.
+    expect(cells[0]).toBe('2,700')
+    expect(cells[1]).toBe('300')
+    // One of the reports is a floor, so the sum is too.
+    expect(cells[2]).toMatch(/^\$0\.0024 ?\+$/)
+    expect(cells[3]).toBe('720 ms')
   })
 
-  it('opens the whole conversation from the header, run by run and by model, tool and kind', () => {
+  it('opens the conversation to its cost by model, tool and kind of outside call', () => {
     const { container } = open()
-    const spend = container.querySelector<HTMLElement>('.page-spend')
-    if (spend === null) throw new Error('no spend in the header')
-    fireEvent.click(spend)
-    expect(row(container, 'conversation').getAttribute('aria-expanded')).toBe('true')
+    openRows(container, 'conversation')
     const shown = rowBody(container, 'conversation')
     const text = shown.textContent
     expect(text).toContain('900 ms')
-    const rows = [...(shown.querySelector('.ptable')?.querySelectorAll('tbody tr') ?? [])]
-    expect(rows.map((each) => each.textContent)).toStrictEqual([
-      expect.stringContaining('run 1'),
-      expect.stringContaining('run 2'),
-    ])
-    // Run 1 left a call unpriced, so its figure and the whole are floors.
-    expect(rows[0]?.querySelector('.cost-floor')?.textContent).toBe('at least 0.0024 USD')
+    // Run 1 left a call unpriced, so the whole is a floor.
+    expect(shown.querySelector('.cost-floor')?.textContent).toBe('at least 0.0024 USD')
     expect(text).toContain('fake/nimbus-large')
     expect(text).toContain('0.002440 +')
-    expect(text).toContain('fake/nimbus-small · host')
+    expect(text).toContain('fake/nimbus-small · outside call')
     expect(text).toContain('by tool')
-    expect(text).toContain('by kind of host record')
+    expect(text).toContain('by kind of outside call')
     expect(text).toContain('whorl conversations report c1')
-
-    // A row of the table opens its run in the outline.
-    const second = rows[1]
-    if (second === undefined) throw new Error('no second row')
-    fireEvent.click(second)
-    expect(row(container, 'run:r2').getAttribute('aria-expanded')).toBe('true')
-    expect(location.hash).toContain('row=run%3Ar2')
+    // The runs are the rows right under it, so it does not list them again.
+    expect(shown.querySelector('[aria-label="Each run\'s cost and time"]')).toBeNull()
   })
 
   it('asks once for a run, however many of its rows are opened', async () => {
     const { container } = open()
-    openRows(container, 'run:r1', 'run:r1/check', 'run:r1/scores')
-    await settle()
-    expect(asked('/verify')).toBe(1)
-    expect(asked('/score')).toBe(1)
-
-    // Both steps belong to run 1, so neither is a new question.
     openSection(container, 0, 'request')
     openSection(container, 1, 'request')
-    openRows(container, 'call:r1:1/usage', 'call:r1:1/timing')
+    openRows(container, 'call:r1:1/usage', 'run:r1/cost')
+    await settle()
+    fireEvent.click(row(container, 'run:r1'))
+    fireEvent.click(row(container, 'run:r1'))
     await settle()
     expect(asked('/verify')).toBe(1)
-    expect(asked('/score')).toBe(1)
     expect(asked('/cost')).toBe(0)
-    // One request per step opened, and the slots once for the run.
+    // One request per step opened.
     expect(asked('/request')).toBe(2)
   })
 
   it('asks again when a different run is opened', async () => {
     const { container } = open()
-    openRows(container, 'run:r1', 'run:r1/check')
+    openRows(container, 'run:r1')
     await settle()
-    openRows(container, 'run:r2', 'run:r2/check')
+    openRows(container, 'run:r2')
     await settle()
     expect(asked('/verify')).toBe(2)
   })
@@ -744,7 +773,7 @@ describe('the inspector', () => {
     const { container } = open()
     fireEvent.click(row(container, 'run:r1'), { altKey: true })
     expect(row(container, 'call:r1:1/request').getAttribute('aria-expanded')).toBe('true')
-    expect(row(container, 'tool:t1/timing').getAttribute('aria-expanded')).toBe('true')
+    expect(row(container, 'tool:t1/details').getAttribute('aria-expanded')).toBe('true')
     expect(row(container, 'run:r1/time').getAttribute('aria-expanded')).toBe('true')
   })
 
@@ -789,8 +818,8 @@ describe('the inspector', () => {
 
   it('keeps the open row in the link, and opens on it', async () => {
     const { container } = open()
-    openSection(container, 1, 'timing')
-    expect(location.hash).toContain('row=call%3Ar1%3A1%2Ftiming')
+    openSection(container, 1, 'usage')
+    expect(location.hash).toContain('row=call%3Ar1%3A1%2Fusage')
 
     const again = open({
       picks: new Map(),
@@ -802,10 +831,20 @@ describe('the inspector', () => {
     expect(row(again.container, 'call:r1:0/usage').getAttribute('aria-expanded')).toBe('true')
     expect(rowBody(again.container, 'call:r1:0/usage').textContent).toContain('missing-rate')
   })
+
+  it('opens a link an older version wrote at the row that holds the same thing now', () => {
+    const { container } = open({
+      picks: new Map(),
+      lenses: [],
+      wide: false,
+      row: 'tool:t1/timing',
+    })
+    expect(row(container, 'tool:t1/details').getAttribute('aria-expanded')).toBe('true')
+  })
 })
 
 describe("a model call's sections", () => {
-  it('lists the blocks of the request in order, each with its region, size and full text', async () => {
+  it('lists the blocks of the request in order, one line each until opened', async () => {
     const { container } = open()
     openSection(container, 1, 'request')
     await settle()
@@ -817,15 +856,20 @@ describe("a model call's sections", () => {
       'slots',
       'transcript',
     ])
+    const opened = () => blocks.map((each) => each.hasAttribute('open'))
+    expect(opened()).toStrictEqual([false, false, false])
+    expect(blocks[2]?.querySelector('.blk-preview')?.textContent).toBe('what do I need?')
+    fireEvent.click(button(shown, 'open all'))
+    expect(opened()).toStrictEqual([true, true, true])
     expect(blocks[1]?.textContent).toContain(NOTE)
     expect(blocks[1]?.textContent).toContain('slot · pinned-note · external')
     expect(blocks[2]?.textContent).toContain('what do I need?')
-    expect(blocks[2]?.textContent).toContain('15 B · 4 tok est.')
+    expect(blocks[2]?.textContent).toContain('15 B · about 4 tokens')
     expect(blocks[2]?.textContent).toContain('cache breakpoint')
     expect(shown.textContent).toContain('whorl runs request r1 --step 1 --conversation c1')
   })
 
-  it('shows the system section as sent, and says which part assembly added', async () => {
+  it('shows the system section as sent, and says which part Whorl added', async () => {
     const { container } = open()
     openSection(container, 1, 'request')
     await settle()
@@ -838,7 +882,7 @@ describe("a model call's sections", () => {
     const marks = [...(system?.querySelectorAll('.mark-origin') ?? [])].map(
       (each) => each.textContent,
     )
-    expect(marks).toStrictEqual(['from config', 'added by assembly'])
+    expect(marks).toStrictEqual(['your prompt', 'added by Whorl'])
     // `as configured` is kept for text that came from the record alone.
     expect(inspector(container)).not.toContain('as configured')
   })
@@ -849,14 +893,14 @@ describe("a model call's sections", () => {
     await settle()
     const text = rowBody(container, 'call:r1:1/request').textContent
     for (const field of [
-      'reducerVersion',
-      'resolverVersions',
-      'toolSchemaVersions',
-      'placementPolicy',
-      'slotOrderingVersions',
-      'restatementSteps',
-      'includeInterrupted',
-      'substitutions',
+      'conversation reader version',
+      'slot resolver versions',
+      'tool versions',
+      'slot placement',
+      'slot order versions',
+      'steps between repeats',
+      'keeps cut-off messages',
+      'summaries used',
     ]) {
       expect(text).toContain(field)
     }
@@ -876,10 +920,24 @@ describe("a model call's sections", () => {
     openSection(container, 0, 'request')
     await settle()
     expect(asked('/request')).toBe(2)
-    // The run's own sections ask for no request, because a run is not one call.
-    openRows(container, 'run:r1/check')
+    // The run's own rows ask for no request, because a run is not one call.
+    openRows(container, 'run:r1/time')
     await settle()
     expect(asked('/request')).toBe(2)
+  })
+
+  it('leaves keys pressed in a search box or on a button inside a row to them', async () => {
+    const { container } = open()
+    openSection(container, 1, 'request')
+    await settle()
+    fireEvent.click(button(container, 'body'))
+    const id = 'call:r1:1/request'
+    const search = rowBody(container, id).querySelector('input')
+    if (search === null) throw new Error('no search box')
+    // `fireEvent` answers false when a handler stopped the key.
+    expect(fireEvent.keyDown(search, { key: 'j' })).toBe(true)
+    expect(fireEvent.keyDown(button(container, 'parts'), { key: 'Enter' })).toBe(true)
+    expect(row(container, id).getAttribute('aria-expanded')).toBe('true')
   })
 
   it('shows a rebuild with the wrong hash under a warning, and still shows it', async () => {
@@ -923,7 +981,7 @@ describe("a model call's sections", () => {
     expect(text).toContain('ref groceries @ v1')
     expect(text).toContain('1 slot member')
     // The settings are on the record, so they still read.
-    expect(text).toContain('rendererVersion')
+    expect(text).toContain('request writer version')
     expect(text).toContain('nimbus/json@1')
 
     // Step 0 recorded no slots, so none show there.
@@ -951,7 +1009,7 @@ describe("a model call's sections", () => {
     expect(blocks.map((each) => each.dataset['region'])).toStrictEqual(['system'])
     const texts = [...(blocks[0]?.querySelectorAll('.exact') ?? [])].map((each) => each.textContent)
     expect(texts).toStrictEqual(['Answer about groceries.', NOTICE])
-    expect(blocks[0]?.textContent).toContain('added by assembly')
+    expect(blocks[0]?.textContent).toContain('added by Whorl')
     // The configured prompt is not shown a second time.
     expect(shown.textContent).not.toContain('systemPrompt · as configured')
     // The slot text and messages still come from the record alone.
@@ -962,19 +1020,25 @@ describe("a model call's sections", () => {
     const { container } = open()
     openSection(container, 1, 'response')
 
-    const text = rowBody(container, 'call:r1:1/response').textContent
-    expect(text).toContain('stopReason')
-    expect(text).toContain('deltaCount')
-    // The reply, exactly as the message recorded it, with each part's facts.
-    expect(text).toContain('said by assistant')
-    expect(text).toContain('message.appended · n2')
-    // The provider's own usage object, as it sent it.
-    expect(text).toContain('usage.provider')
-    expect(text).toContain('prompt_tokens')
+    const shown = rowBody(container, 'call:r1:1/response')
+    const text = shown.textContent
+    // The reply is open from the start, above everything folded away.
+    const reply = shown.querySelector('.payload-label')
+    expect(reply?.textContent).toContain('reply')
+    expect(reply?.getAttribute('aria-expanded')).toBe('true')
+    const folds = [...shown.querySelectorAll('details')]
+    expect(folds.map((each) => each.open)).not.toContain(true)
+    const details = folds.at(-1)?.textContent
+    expect(details).toContain('response details')
+    expect(details).toContain('why it stopped')
+    expect(details).toContain('pieces it arrived in')
+    expect(details).toContain('n2')
+    // The provider's token counts are under Usage and timing.
+    expect(text).not.toContain('prompt_tokens')
     expect(text).toContain('whorl runs trace r1 --step 1 --conversation c1')
   })
 
-  it('prices each usage field under Usage, and says which the provider left out', () => {
+  it('prices each usage field under Usage and timing, and says which the provider left out', () => {
     const { container } = open()
     openSection(container, 1, 'usage')
 
@@ -983,14 +1047,24 @@ describe("a model call's sections", () => {
       (each) => each.textContent,
     )
     expect(rows).toStrictEqual([
-      'inputTokens3002 USD / 1M0.000600',
-      'cacheReadTokens1,2000.2 USD / 1M0.000240',
-      'cacheWriteTokensnot reported——',
-      'outputTokens2008 USD / 1M0.001600',
+      'new input3000.0006002 USD / 1M',
+      'input read from cache1,2000.0002400.2 USD / 1M',
+      'input written to cachenot reported——',
+      'output2000.0016008 USD / 1M',
     ])
     const text = shown.textContent
+    // The provider's own usage object, as it sent it, stays shut at the end.
+    const raw = shown.querySelector('details')
+    expect(raw?.open).toBe(false)
+    expect(raw?.textContent).toContain('token details')
+    expect(raw?.textContent).toContain('token counts as the model provider sent them')
+    expect(raw?.textContent).toContain('prompt_tokens')
     expect(text).toContain('0.002440 USD')
-    expect(text).toContain('priceSheetVersion')
+    expect(text).toContain('price list version')
+    // The recorded name is in the hover, so a reader can still search for it.
+    expect([...shown.querySelectorAll<HTMLElement>('.fact')].map((each) => each.title)).toContain(
+      'The price sheet the rates and the cost came from. Recorded as priceSheetVersion.',
+    )
     // 1,200 of the 1,500 tokens the request sent came from the cache.
     expect(text).toContain('80.0%')
   })
@@ -999,25 +1073,26 @@ describe("a model call's sections", () => {
     const { container } = open()
     openSection(container, 0, 'usage')
     expect(rowBody(container, 'call:r1:0/usage').textContent).toContain(
-      'unpriced · missing-rate · cacheWriteTokens',
+      'no price · missing-rate · input written to cache',
     )
   })
 
-  it('splits the time under Timing, retries and their waits included', () => {
+  it('splits the time under Usage and timing, retries and their waits included', () => {
     const { container } = open()
-    openSection(container, 0, 'timing')
+    openSection(container, 0, 'usage')
 
-    const [phases, retries, stepEvents] = [
-      ...rowBody(container, 'call:r1:0/timing').querySelectorAll<HTMLElement>('.ptable'),
+    // The prices are the first table, and the time's three follow it.
+    const [, phases, retries, stepEvents] = [
+      ...rowBody(container, 'call:r1:0/usage').querySelectorAll<HTMLElement>('.ptable'),
     ]
     const rows = [...(phases?.querySelectorAll('tbody tr') ?? [])].map((each) => each.textContent)
     expect(rows).toStrictEqual([
-      'assembly206.9%step.started → model.request.started',
-      'attempt 1, rate-limited5017.2%model.request.started → model.request.retried',
-      'wait before attempt 210034.5%delayMs',
-      'to first token4013.8%end of the last wait → firstTokenAt',
-      'streaming7024.1%firstTokenAt → lastTokenAt',
-      'after last token103.4%lastTokenAt → model.response.completed',
+      'getting the request ready206.9%step start → request sent',
+      'attempt 1, rate-limited5017.2%request sent → failed',
+      'wait before attempt 210034.5%the planned wait',
+      'to first token4013.8%end of the last wait → first token',
+      'streaming7024.1%first token → last token',
+      'after last token103.4%last token → end of the answer',
     ])
     expect(retries?.textContent).toContain('rate-limited')
     expect(retries?.textContent).toContain('429')
@@ -1029,7 +1104,7 @@ describe("a model call's sections", () => {
     expect(stepEvents?.textContent).toContain('+220')
   })
 
-  it('compares with the request before under Diff, asking for it only then', async () => {
+  it('compares with the request before under its own row, asking for it only then', async () => {
     const { container } = open()
     openSection(container, 1, 'request')
     await settle()
@@ -1039,8 +1114,7 @@ describe("a model call's sections", () => {
     await settle()
     expect(asked('/steps/0/request')).toBe(1)
     const shown = rowBody(container, 'call:r1:1/diff')
-    expect(shown.textContent).toContain('Compared with run 1 · step 0')
-    expect(shown.textContent).toContain('first changed byte')
+    expect(shown.textContent).toContain('the first difference is at byte')
     // The slot block is new, and the system section and the message are not.
     const changes = [...shown.querySelectorAll<HTMLElement>('.dblk')].map((each) =>
       each.className.replace('dblk dblk-', ''),
@@ -1049,31 +1123,36 @@ describe("a model call's sections", () => {
     expect(shown.querySelector('.dblk-added')?.textContent).toContain(NOTE)
   })
 
-  it('says there is nothing to compare with on the first model call', async () => {
+  it('has no row to compare the first request, which has none before it', () => {
     const { container } = open()
-    openSection(container, 0, 'diff')
-    await settle()
-    expect(rowBody(container, 'call:r1:0/diff').textContent).toContain(
-      'first model call on this path',
-    )
-    expect(asked('/request')).toBe(1)
+    openRows(container, 'run:r1', 'call:r1:0')
+    expect(container.querySelector('[data-row="call:r1:0/usage"]')).not.toBeNull()
+    expect(container.querySelector('[data-row="call:r1:0/diff"]')).toBeNull()
   })
 })
 
-describe("a tool call's sections", () => {
-  it('shows the call under Input, Output and Timing', () => {
+describe('a tool call', () => {
+  it('opens to its arguments and result, and keeps the rest under its details', () => {
     const { container } = open()
-    openRows(container, 'run:r1', 'tool:t1', 'tool:t1/input', 'tool:t1/output', 'tool:t1/timing')
+    openRows(container, 'run:r1', 'tool:t1')
+    // This record holds no text for the call, and the row says so.
+    const body = rowBody(container, 'tool:t1').textContent
+    expect(body).toContain('no arguments')
+    expect(body).not.toContain('call id')
 
-    expect(rowBody(container, 'tool:t1/input').textContent).toContain('toolCallIdt1')
-    expect(rowBody(container, 'tool:t1/output').textContent).toContain('50 msdurationMs')
-    const timing = rowBody(container, 'tool:t1/timing')
-    expect(timing.textContent).toContain('whorl runs trace r1 --tool-call t1 --conversation c1')
-    const types = [...timing.querySelectorAll('.ptable tbody tr')].map(
+    openRows(container, 'tool:t1/details')
+    const details = rowBody(container, 'tool:t1/details')
+    expect(details.textContent).toContain('call idt1')
+    expect(details.textContent).toContain('took50 ms')
+    // No label is a field's name run together.
+    const labels = [...details.querySelectorAll('.fact-label')].map((each) => each.textContent)
+    expect(labels.filter((each) => /[a-z][A-Z]/.test(each))).toStrictEqual([])
+    expect(details.textContent).toContain('whorl runs trace r1 --tool-call t1 --conversation c1')
+    const types = [...details.querySelectorAll('.ptable tbody tr')].map(
       (each) => each.querySelectorAll('td')[2]?.textContent,
     )
     expect(types).toStrictEqual(['tool.call.requested', 'tool.call.started', 'tool.call.completed'])
-    expect(location.hash).toContain('row=tool%3At1%2Ftiming')
+    expect(location.hash).toContain('row=tool%3At1%2Fdetails')
   })
 })
 

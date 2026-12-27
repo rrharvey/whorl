@@ -68,7 +68,7 @@ A scorer that throws is counted apart, so a missing score never looks like a zer
 ## Replay one run
 
 `replayRun` copies the conversation, up to the message, into a new one and runs it there with the
-settings you pass. The original isn't touched. In `whorl-dev`, "try again" on a run does this.
+settings you pass. The original isn't touched. In `whorl-dev`, "replay" on an open run does this.
 
 **How a tool call finds its recorded result.** It needs the same tool with the same arguments. If a
 changed prompt words arguments a little differently, tell Whorl what matters in the tool's eval

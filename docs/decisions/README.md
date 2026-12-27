@@ -112,3 +112,4 @@ below. Link the record from the page that describes the behavior.
 | [0076](./0076-diagnostics-keeps-back-error-messages.md)                          | Diagnostics keeps back an error's message unless the host asks for it            |
 | [0077](./0077-whorl-dev-runs-several-agents.md)                                  | One `whorl-dev` runs several agents over one database                            |
 | [0078](./0078-agent-rules-live-in-shared-files.md)                               | Rules and skills for coding agents live in shared files                          |
+| [0079](./0079-a-closed-row-says-what-happened.md)                                | A closed row of the inspector says what happened, and each fact has one home     |

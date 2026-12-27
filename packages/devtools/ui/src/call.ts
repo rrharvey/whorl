@@ -48,7 +48,14 @@ export interface Retry {
  * stretch runs between.
  */
 export interface Phase {
-  readonly kind: 'assembly' | 'attempt' | 'wait' | 'first-token' | 'streaming' | 'closing'
+  readonly kind:
+    | 'assembly'
+    | 'attempt'
+    | 'response'
+    | 'wait'
+    | 'first-token'
+    | 'streaming'
+    | 'closing'
   readonly label: string
   readonly from: string
   readonly startTs: number
@@ -298,7 +305,13 @@ function phasesOf(
 
   const stepStarted = own.find((event) => event.type === 'step.started')
   if (stepStarted !== undefined && request !== undefined) {
-    add('assembly', 'assembly', 'step.started → model.request.started', stepStarted.ts, request.ts)
+    add(
+      'assembly',
+      'getting the request ready',
+      'step start → request sent',
+      stepStarted.ts,
+      request.ts,
+    )
   }
   if (request === undefined) return phases
 
@@ -308,35 +321,40 @@ function phasesOf(
     add(
       'attempt',
       `attempt ${number}, ${retry.code ?? 'failed'}`,
-      index === 0
-        ? 'model.request.started → model.request.retried'
-        : 'end of the wait → model.request.retried',
+      index === 0 ? 'request sent → failed' : 'end of the wait → failed',
       attemptStart,
       retry.ts,
     )
     const delay = retry.delayMs ?? 0
     if (delay > 0) {
-      add('wait', `wait before attempt ${number + 1}`, 'delayMs', retry.ts, retry.ts + delay)
+      add(
+        'wait',
+        `wait before attempt ${number + 1}`,
+        'the planned wait',
+        retry.ts,
+        retry.ts + delay,
+      )
     }
     attemptStart = retry.ts + delay
   }
   if (response === undefined) return phases
 
-  const sent = retries.length === 0 ? 'model.request.started' : 'end of the last wait'
-  const closed = response.type
+  const sent = retries.length === 0 ? 'request sent' : 'end of the last wait'
+  const closed = response.type === 'model.response.completed' ? 'end of the answer' : 'failure'
   const inside = (at: number | undefined): at is number =>
     at !== undefined && at >= attemptStart && at <= response.ts
   if (inside(firstTokenAt)) {
-    add('first-token', 'to first token', `${sent} → firstTokenAt`, attemptStart, firstTokenAt)
+    add('first-token', 'to first token', `${sent} → first token`, attemptStart, firstTokenAt)
     if (inside(lastTokenAt) && lastTokenAt >= firstTokenAt) {
-      add('streaming', 'streaming', 'firstTokenAt → lastTokenAt', firstTokenAt, lastTokenAt)
-      add('closing', 'after last token', `lastTokenAt → ${closed}`, lastTokenAt, response.ts)
+      add('streaming', 'streaming', 'first token → last token', firstTokenAt, lastTokenAt)
+      add('closing', 'after last token', `last token → ${closed}`, lastTokenAt, response.ts)
     } else {
-      add('streaming', 'streaming', `firstTokenAt → ${closed}`, firstTokenAt, response.ts)
+      add('streaming', 'streaming', `first token → ${closed}`, firstTokenAt, response.ts)
     }
   } else {
     add(
-      'attempt',
+      // An attempt is drawn as a failure, so one that was answered is not one.
+      response.type === 'model.response.completed' ? 'response' : 'attempt',
       retries.length === 0 ? 'request to response' : `attempt ${retries.length + 1}`,
       `${sent} → ${closed}`,
       attemptStart,

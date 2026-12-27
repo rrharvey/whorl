@@ -3,10 +3,21 @@
  * from the thing it describes.
  */
 
-import type { ConversationTreeView, TimelineEvent } from '../../../dist/advanced.js'
+import type {
+  ConversationTimeline,
+  ConversationTreeView,
+  TimelineEvent,
+} from '../../../dist/advanced.js'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, HEALTH_CLEAN, node, timelineOf } from '../fixtures.test-support.js'
+import {
+  event,
+  HEALTH_CLEAN,
+  modelNode,
+  node,
+  report,
+  timelineOf,
+} from '../fixtures.test-support.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 const REPLY = '## Forecast\n\nClear until **two**.\n\n- gloves\n- lamp\n\n<script>alert(1)</script>'
@@ -109,18 +120,27 @@ const checkedEvents: readonly TimelineEvent[] = [
   event(7, 190, 'run.completed', { runId: 'r1' }),
 ]
 
-function open(shown: readonly TimelineEvent[] = events) {
+function open(shown: readonly TimelineEvent[] = events, more: Partial<ConversationTimeline> = {}) {
   const { container } = render(() => (
     <StreamWorkspace
       scope={{ conversationId: 'c1' }}
       conversationId="c1"
       tree={tree}
-      timeline={timelineOf(shown)}
+      timeline={{ ...timelineOf(shown), ...more }}
       place={undefined}
     />
   ))
   return container
 }
+
+/** A check as a run's report holds it. */
+const checkNode = (guardrailId: string, verdict: 'replace' | 'allow', at: number) => ({
+  kind: 'guardrail' as const,
+  span: { startTs: at, endTs: at + 1, tookMs: 1 },
+  guardrailId,
+  verdict,
+  children: [],
+})
 
 /** What an open row of the inspector shows above its children. */
 function rowBody(container: HTMLElement, id: string): string {
@@ -200,48 +220,42 @@ describe('the conversation screen', () => {
     expect(container.querySelector('.chat-msg-assistant .chat-plain')?.textContent).toBe(REPLY)
   })
 
-  it('puts the tool call in the chat and opens it in place', () => {
+  it('gives a tool call one line in the chat: what it was asked and how it answered', () => {
     const container = open()
-    const card = container.querySelector<HTMLElement>('.chat-card-head')
-    expect(card?.textContent).toContain('forecast')
-    expect(card?.textContent).toContain('place: Cedar Ridge')
-    expect(container.querySelector('.chat-card-body')).toBeNull()
-
-    if (card === null) throw new Error('no tool card')
-    fireEvent.click(card)
-    const body = container.querySelector('.chat-card-body')
-    expect(body?.textContent).toContain('"Cedar Ridge"')
-    expect(body?.textContent).toContain('"clear"')
-    // Opening in place leaves the inspector as it was.
-    expect(container.querySelector('[data-row="tool:t1"]')).toBeNull()
+    const line = container.querySelector<HTMLElement>('.chat-tool')
+    expect(line?.textContent).toContain('forecast')
+    expect(line?.textContent).toContain('place: Cedar Ridge')
+    expect(line?.textContent).toContain('{"sky":"clear"}')
   })
 
-  it('reveals the thing asked about in the inspector', () => {
+  it('opens the tool call in the inspector from its line', () => {
     const container = open()
-    const card = container.querySelector<HTMLElement>('.chat-card-head')
-    if (card === null) throw new Error('no tool card')
-    fireEvent.click(card)
-    const inspect = container.querySelector<HTMLElement>('.chat-card-body .link-button')
-    if (inspect === null) throw new Error('no inspect link')
-    fireEvent.click(inspect)
+    const line = container.querySelector<HTMLElement>('.chat-tool')
+    if (line === null) throw new Error('no tool line')
+    fireEvent.click(line)
 
     const row = container.querySelector<HTMLElement>('[data-row="tool:t1"]')
     expect(row?.getAttribute('aria-expanded')).toBe('true')
     expect(row?.classList.contains('focus')).toBe(true)
-    expect(container.querySelector('.chat-card.selected')).not.toBeNull()
-    // The call's events are under its Timing.
-    const timing = container.querySelector<HTMLElement>('[data-row="tool:t1/timing"]')
-    if (timing === null) throw new Error('no Timing row')
-    fireEvent.click(timing)
-    expect(rowBody(container, 'tool:t1/timing')).toContain('tool.call.completed')
+    expect(container.querySelector('.chat-tool.selected')).not.toBeNull()
+    expect(rowBody(container, 'tool:t1')).toContain('"Cedar Ridge"')
+    expect(rowBody(container, 'tool:t1')).toContain('"clear"')
+    // The call's events are under its details.
+    const details = container.querySelector<HTMLElement>('[data-row="tool:t1/details"]')
+    if (details === null) throw new Error('no details row')
+    fireEvent.click(details)
+    expect(rowBody(container, 'tool:t1/details')).toContain('tool.call.completed')
   })
 
   it('goes from a tool call to its own rows in the event stream', () => {
     const container = open()
-    const card = container.querySelector<HTMLElement>('.chat-card-head')
-    if (card === null) throw new Error('no tool card')
-    fireEvent.click(card)
-    fireEvent.click(button(container, 'show events'))
+    const line = container.querySelector<HTMLElement>('.chat-tool')
+    if (line === null) throw new Error('no tool line')
+    fireEvent.click(line)
+    const details = container.querySelector<HTMLElement>('[data-row="tool:t1/details"]')
+    if (details === null) throw new Error('no details row')
+    fireEvent.click(details)
+    fireEvent.click(button(container, 'show in Events'))
 
     expect(container.querySelector('.chat-view')).toBeNull()
     expect(container.querySelector('.ev.selected')?.textContent).toContain('tool.call.requested')
@@ -264,7 +278,7 @@ describe('the conversation screen', () => {
     expect(container.querySelector('.rail')?.textContent).toContain('as of this event')
 
     fireEvent.click(button(container, 'run 1'))
-    expect(container.querySelector('.rail')?.textContent).toContain('context check')
+    expect(container.querySelector('.rail')?.textContent).toContain('started by')
   })
 
   it('marks a reply a guardrail changed, and opens the check from the mark', () => {
@@ -277,7 +291,7 @@ describe('the conversation screen', () => {
     // The mark opens what came back, which is where the checks are.
     fireEvent.click(mark)
     const response = rowBody(container, 'call:r1:1/response')
-    expect(response).toContain('guardrail.evaluated · no-links v2')
+    expect(response).toContain('check · no-links v2')
     expect(response).toContain('See example.com.')
     expect(response).toContain('step_1')
   })
@@ -330,6 +344,39 @@ describe('the conversation screen', () => {
     const response = rowBody(container, 'call:r1:1/response')
     expect(response).toContain('no-links v2 · check 1 of 2')
     expect(response).toContain('polite v1 · check 2 of 2')
+  })
+
+  it("opens a check's own row to that check in full", () => {
+    const second: TimelineEvent = {
+      ...event(6, 176, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1, stepId: 'step_1' }),
+      payload: { guardrailId: 'polite', guardrailVersion: '1', verdict: 'allow', durationMs: 2 },
+    }
+    const container = open([...checkedEvents.slice(0, 8), second, ...checkedEvents.slice(8)], {
+      reports: [
+        report('r1', 100, 190, [
+          [modelNode(110, 120)],
+          [
+            modelNode(150, 174),
+            checkNode('no-links', 'replace', 174),
+            checkNode('polite', 'allow', 175),
+          ],
+        ]),
+      ],
+    })
+    const click = (id: string) => {
+      const found = [...container.querySelectorAll<HTMLElement>('[data-row]')].find(
+        (each) => each.dataset['row'] === id,
+      )
+      if (found === undefined) throw new Error(`no row "${id}"`)
+      fireEvent.click(found)
+    }
+    click('run:r1')
+    click('check:r1:1:1')
+    click('check:r1:1:2')
+    expect(rowBody(container, 'check:r1:1:1')).toContain('no-links v2')
+    expect(rowBody(container, 'check:r1:1:1')).toContain('See example.com.')
+    expect(rowBody(container, 'check:r1:1:2')).toContain('polite v1')
+    expect(rowBody(container, 'check:r1:1:2')).not.toContain('See example.com.')
   })
 })
 

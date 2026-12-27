@@ -2,55 +2,37 @@
  * The inspector's outline: every run of the conversation as a tree a reader
  * opens one row at a time.
  *
- * A run holds its steps and tool calls in the order they happened, and then the
- * rows about the run as a whole. A step holds its model call's sections, a tool
- * call holds its own sections and the work it started, such as host records and
- * runs beneath. Each row has an id that names it on every rebuild, so a row
- * stays open when a new event arrives and a link can name it.
+ * A run holds its model calls and tool calls in the order they happened, and
+ * then one row about the run as a whole. A model call holds its sections. A
+ * tool call holds the work it started, such as outside calls and runs beneath,
+ * and then its details. Each row has an id that names it on every rebuild, so
+ * a row stays open when a new event arrives and a link can name it.
  *
  * Ids are written as the kind, then the encoded ids, with `:` between them. A
- * section adds `/` and its name to its parent's id.
+ * section adds `/` and its name to the id of the call or run it is about. A
+ * link may name a row that an earlier version of this screen had, and
+ * `currentRowId` finds the row that now shows the same thing.
  */
 
 import type { RunReport } from '../../dist/advanced.js'
 import type { Thing } from './chat.js'
 import { buildTrace, runRow, type TraceRow } from './trace.js'
 
-export type CallSection = 'request' | 'response' | 'usage' | 'timing' | 'diff'
-export type ToolSection = 'input' | 'output' | 'timing'
-export type RunSection =
-  | 'facts'
-  | 'waiting'
-  | 'time'
-  | 'cost'
-  | 'deviations'
-  | 'check'
-  | 'scores'
-  | 'try'
+export type CallSection = 'request' | 'response' | 'usage' | 'diff'
+export type RunSection = 'facts' | 'waiting' | 'time' | 'cost'
 
 export const CALL_SECTIONS: readonly { readonly id: CallSection; readonly label: string }[] = [
   { id: 'request', label: 'Request' },
   { id: 'response', label: 'Response' },
-  { id: 'usage', label: 'Usage' },
-  { id: 'timing', label: 'Timing' },
-  { id: 'diff', label: 'Diff' },
-]
-
-export const TOOL_SECTIONS: readonly { readonly id: ToolSection; readonly label: string }[] = [
-  { id: 'input', label: 'Input' },
-  { id: 'output', label: 'Output' },
-  { id: 'timing', label: 'Timing' },
+  { id: 'usage', label: 'Usage and timing' },
+  { id: 'diff', label: 'Changes since the last request' },
 ]
 
 const RUN_SECTION_LABELS: Readonly<Record<RunSection, string>> = {
-  facts: 'start and end',
-  waiting: 'waiting on',
-  time: 'time',
-  cost: 'cost',
-  deviations: 'deviations',
-  check: 'context check',
-  scores: 'scores',
-  try: 'try again',
+  facts: 'Who and when',
+  waiting: 'Waiting for an answer',
+  time: 'Time',
+  cost: 'Cost',
 }
 
 export type OutlineNode =
@@ -73,7 +55,7 @@ export type OutlineNode =
       readonly children: readonly OutlineNode[]
     }
   | {
-      /** A step's model call, or the work around one: its reply checks and the work before its request. */
+      /** A step's model call. */
       readonly kind: 'model'
       readonly id: string
       readonly depth: number
@@ -93,8 +75,10 @@ export type OutlineNode =
       readonly children: readonly OutlineNode[]
     }
   | {
-      /** A trace row whose detail is a body of its own: a check, the work before a request, a host record, a cancelled request. */
-      readonly kind: 'guardrail' | 'before' | 'record' | 'cancelled'
+      /** A trace row whose detail is a body of its own: a check, an outside call, a cancelled request. */
+      readonly kind: 'guardrail' | 'record' | 'cancelled'
+      /** A check's place among the checks that read its step. */
+      readonly checkAt?: number
       readonly id: string
       readonly depth: number
       readonly row: TraceRow
@@ -112,12 +96,11 @@ export type OutlineNode =
       readonly children: readonly OutlineNode[]
     }
   | {
-      readonly kind: 'tool-section'
+      /** A tool call's ids, events and settings, right after its arguments and result. */
+      readonly kind: 'tool-details'
       readonly id: string
       readonly depth: number
       readonly toolCallId: string
-      readonly section: ToolSection
-      readonly label: string
       readonly children: readonly OutlineNode[]
     }
   | {
@@ -160,6 +143,27 @@ export function toolRowId(toolCallId: string): string {
 
 export function recordRowId(recordId: string): string {
   return `record:${enc(recordId)}`
+}
+
+/** What a section of an earlier version of this screen is shown under now, by its old id's end. */
+const MOVED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  call: { '/timing': '/usage' },
+  tool: { '/input': '', '/output': '', '/timing': '/details' },
+  run: { '/deviations': '', '/check': '', '/scores': '', '/try': '', '/about': '/facts' },
+}
+
+/**
+ * The id of the row that shows what `id` named in a saved link. An id this
+ * version still uses comes back as it is.
+ */
+export function currentRowId(id: string): string {
+  const colon = id.indexOf(':')
+  const kind = id.slice(0, colon)
+  if (kind === 'before') return `call${id.slice(colon)}`
+  const slash = id.lastIndexOf('/')
+  if (slash < 0) return id
+  const moved = MOVED[kind]?.[id.slice(slash)]
+  return moved === undefined ? id : `${id.slice(0, slash)}${moved}`
 }
 
 /** The row a thing opens in the outline. A message has none: it opens in the chat. */
@@ -207,11 +211,14 @@ export function buildOutline(input: {
 
   if (input.conversation)
     roots.push({ kind: 'conversation', id: CONVERSATION_ROW, depth: 0, children: [] })
+  let first = true
   for (const run of input.runs) {
     // A run beneath another already sits under the row that started it.
     if (byId.has(runRowId(run.runId))) continue
-    const node =
+    const built =
       run.report === undefined ? bareRun(run) : reportedRun(run.report, 0, `run`, undefined)
+    const node: OutlineNode = first ? withoutFirstDiff(built) : built
+    first &&= node === built
     roots.push(node)
     index(node, undefined)
   }
@@ -219,23 +226,35 @@ export function buildOutline(input: {
   return { roots, byId, parentOf }
 }
 
-function runSections(
+/**
+ * A run without the last section of its first model call, which compares a
+ * request with the one before it. The conversation's first request has none.
+ */
+function withoutFirstDiff(run: OutlineNode): OutlineNode {
+  const at = run.children.findIndex((child) => child.kind === 'model')
+  if (at < 0) return run
+  return {
+    ...run,
+    children: run.children.map((child, index) =>
+      index === at
+        ? {
+            ...child,
+            children: child.children.filter(
+              (each) => each.kind !== 'call-section' || each.section !== 'diff',
+            ),
+          }
+        : child,
+    ),
+  }
+}
+
+function runSection(
   runId: string,
   parent: string,
   depth: number,
-  waiting: boolean,
-): OutlineNode[] {
-  const keys: RunSection[] = [
-    'facts',
-    ...(waiting ? (['waiting'] as const) : []),
-    'time',
-    'cost',
-    'deviations',
-    'check',
-    'scores',
-    'try',
-  ]
-  return keys.map((section) => ({
+  section: RunSection,
+): OutlineNode {
+  return {
     kind: 'run-section',
     id: `${parent}/${section}`,
     depth,
@@ -243,7 +262,19 @@ function runSections(
     section,
     label: RUN_SECTION_LABELS[section],
     children: [],
-  }))
+  }
+}
+
+/**
+ * What is true of a run as a whole: a line each for who and when, the time and
+ * the cost. Before them is the row that asks for an answer, when the run waits
+ * for one.
+ */
+function runTail(runId: string, parent: string, depth: number, waiting: boolean): OutlineNode[] {
+  const sections: readonly RunSection[] = ['facts', 'time', 'cost']
+  return (waiting ? ['waiting' as const, ...sections] : sections).map((section) =>
+    runSection(runId, parent, depth, section),
+  )
 }
 
 function callSections(runId: string, stepIndex: number, parent: string, depth: number) {
@@ -261,18 +292,8 @@ function callSections(runId: string, stepIndex: number, parent: string, depth: n
   )
 }
 
-function toolSections(toolCallId: string, parent: string, depth: number) {
-  return TOOL_SECTIONS.map(
-    (section): OutlineNode => ({
-      kind: 'tool-section',
-      id: `${parent}/${section.id}`,
-      depth,
-      toolCallId,
-      section: section.id,
-      label: section.label,
-      children: [],
-    }),
-  )
+function toolDetails(toolCallId: string, parent: string, depth: number): OutlineNode {
+  return { kind: 'tool-details', id: `${parent}/details`, depth, toolCallId, children: [] }
 }
 
 /** A run the server sent no report for: the steps and tool calls the chat saw, without figures. */
@@ -302,10 +323,10 @@ function bareRun(run: OutlineRun): OutlineNode {
           id: toolId,
           depth: 1,
           toolCallId,
-          children: toolSections(toolCallId, toolId, 2),
+          children: [toolDetails(toolCallId, toolId, 2)],
         }
       }),
-      ...runSections(run.runId, id, 1, false),
+      ...runTail(run.runId, id, 1, false),
     ],
   }
 }
@@ -334,7 +355,7 @@ function reportedRun(
     axis: ownAxis,
     children: [
       ...children,
-      ...runSections(runId, id, depth + 1, report.waitingOnToolCallId !== undefined),
+      ...runTail(runId, id, depth + 1, report.waitingOnToolCallId !== undefined),
     ],
   }
 }
@@ -350,6 +371,7 @@ function nest(
   const out: OutlineNode[] = []
   let at = from
   let checks = 0
+  const checksOfStep = new Map<number | undefined, number>()
   while (at < to) {
     const row = rows[at]
     if (row === undefined) break
@@ -382,7 +404,9 @@ function nest(
           toolCallId,
           row,
           axis,
-          children: [...toolSections(toolCallId, id, depth + 1), ...beneath()],
+          // Before the outside calls and runs beneath, so it reads as this
+          // tool call's own and not as the last of theirs.
+          children: [toolDetails(toolCallId, id, depth + 1), ...beneath()],
         })
         break
       }
@@ -397,7 +421,7 @@ function nest(
           runId: row.runId,
           row: { ...row, depth },
           axis,
-          children: [...beneath(), ...runSections(row.runId, id, depth + 1, false)],
+          children: [...beneath(), ...runTail(row.runId, id, depth + 1, false)],
         })
         break
       }
@@ -413,19 +437,11 @@ function nest(
         break
       case 'guardrail':
         checks += 1
+        checksOfStep.set(row.stepIndex, (checksOfStep.get(row.stepIndex) ?? -1) + 1)
         out.push({
           kind: 'guardrail',
+          checkAt: checksOfStep.get(row.stepIndex) ?? 0,
           id: `check:${enc(row.runId)}:${row.stepIndex ?? ''}:${checks}`,
-          depth,
-          row,
-          axis,
-          children: beneath(),
-        })
-        break
-      case 'before':
-        out.push({
-          kind: 'before',
-          id: `before:${enc(row.runId)}:${row.stepIndex ?? ''}`,
           depth,
           row,
           axis,

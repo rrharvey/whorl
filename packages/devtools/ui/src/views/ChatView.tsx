@@ -2,13 +2,15 @@
  * The conversation as a chat, and the first thing a reader sees.
  *
  * Replies are drawn as Markdown, one block per recorded part. Tool calls sit in
- * the same column as the messages, each as a one-line card. Under each run's
- * last message is one quiet line that sums the run up.
+ * the same column as the messages, one line each: the tool, what it was asked
+ * and how its answer began. Under each run's last message is one quiet line
+ * with the run's number and how it came out.
  *
- * A message opens in place to what was recorded about it. A tool card opens in
- * place to its arguments and result. A fork marker opens to the other ways the
- * conversation went. A run line, and "inspect" on a tool card, reveal their
- * rows in the inspector beside the chat, which shows each run in full.
+ * The chat holds what was said and done, and the inspector beside it holds the
+ * detail and every total. So a tool line and a run line both reveal their row
+ * there, and neither opens here. A message opens in place to what was recorded
+ * about it, because the inspector has no row for one. A fork marker opens to
+ * the other ways the conversation went.
  *
  * Trouble is marked here and never left for a deeper level: a failed tool, a
  * model request sent again, a run still waiting. A reply a guardrail checked
@@ -35,14 +37,12 @@ import {
   type Thing,
 } from '../chat.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
-import { ContentParts, nodePreview } from '../components/ContentParts.jsx'
+import { ContentParts, nodePreview, partPreview } from '../components/ContentParts.jsx'
 import { Markdown } from '../components/Markdown.jsx'
-import { spendUpTo } from '../folds.js'
-import { formatExactMs, formatRollup, formatSpend, formatTokens } from '../format.js'
+import { formatExactMs, formatTook } from '../format.js'
 import { findReport } from '../run-report.js'
 import type { BranchOption, StreamItem } from '../stream.js'
-import { HostRecordLine, Recorded, toolBadge, toolWord } from './pieces.jsx'
-import { runElapsed } from './RunSections.jsx'
+import { HostRecordLine } from './pieces.jsx'
 import { MessageDetail } from './MessageDetail.jsx'
 
 type Node = ConversationTreeView['nodes'][number]
@@ -234,71 +234,59 @@ export function ChatView(props: {
 
   const Tool = (item: { readonly call: ChatToolCall<TimelineEvent> }) => {
     const call = (): ChatToolCall<TimelineEvent> => item.call
-    const key = `tool:${item.call.toolCallId}`
     const thing: Thing = { kind: 'tool', toolCallId: item.call.toolCallId }
-    const records = () =>
-      props.hostRecords.filter((record) => record.toolCallId === call().toolCallId)
+    const answer = (): string | undefined => {
+      const { result, status, problem } = call()
+      if (problem !== undefined) return problem
+      const text = result === undefined ? undefined : partPreview(result.parts)
+      return status === 'open' || text === undefined ? undefined : text.replaceAll(/\s+/g, ' ')
+    }
+    // A word only when something is worth reading. A call that worked says so
+    // by its answer.
+    const trouble = (): string | undefined =>
+      call().status === 'completed'
+        ? call().isError
+          ? 'error result'
+          : undefined
+        : call().status === 'open'
+          ? undefined
+          : call().status
     return (
-      <div
-        class="chat-card"
-        classList={{
-          open: opened().has(key),
-          troubled: toolBadge(call()) === 'error',
-          selected: isSelected(thing),
-        }}
+      <button
+        type="button"
+        class="chat-tool"
+        classList={{ troubled: trouble() !== undefined, selected: isSelected(thing) }}
+        title="Show this call in the inspector"
+        onClick={() => props.onInspect(thing)}
       >
-        <button
-          type="button"
-          class="chat-card-head"
-          aria-expanded={opened().has(key)}
-          onClick={() => toggle(key)}
-        >
-          <span class="chat-chevron" aria-hidden="true">
-            ›
-          </span>
-          <span class="chat-tool-name mono">{call().name}</span>
-          <span class="chat-tool-args mono">{argumentsLine(call().arguments)}</span>
-          <Badge kind={toolBadge(call())}>{toolWord(call())}</Badge>
-          <Show when={call().durationMs !== undefined}>
-            <span class="mono dim">{formatExactMs(call().durationMs)}</span>
+        <span class="kind-mark" data-kind="tool" aria-hidden="true" />
+        <span class="chat-tool-name mono">{call().name}</span>
+        <span class="chat-tool-says">
+          {argumentsLine(call().arguments)}
+          <Show when={answer()} keyed>
+            {(words) => (
+              <>
+                {' '}
+                <span class="chat-tool-arrow" aria-label="answered">
+                  →
+                </span>{' '}
+                {words}
+              </>
+            )}
           </Show>
-        </button>
-        <Show when={opened().has(key)}>
-          <div class="chat-card-body">
-            <Show when={call().arguments} keyed>
-              {(asked) => <Recorded parts={[asked]} label="arguments" />}
-            </Show>
-            <Show when={call().problem} keyed>
-              {(problem) => <p class="chat-problem">{problem}</p>}
-            </Show>
-            <Show
-              when={call().result}
-              keyed
-              fallback={
-                <Show when={call().status === 'open'}>
-                  <p class="rail-hint">Nothing has answered this call yet.</p>
-                </Show>
-              }
-            >
-              {(result) => <Recorded parts={result.parts} label="result" />}
-            </Show>
-            <Show when={records().length > 0}>
-              <p class="micro-label">host records</p>
-              <For each={records()}>
-                {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
-              </For>
-            </Show>
-            <div class="chat-links">
-              <button type="button" class="link-button" onClick={() => props.onInspect(thing)}>
-                inspect
-              </button>
-              <button type="button" class="link-button" onClick={() => props.onShowEvents(thing)}>
-                show events
-              </button>
-            </div>
-          </div>
+        </span>
+        <Show when={trouble()} keyed>
+          {(word) => <span class="tone-bad mono">{word}</span>}
         </Show>
-      </div>
+        <Show when={call().status === 'open'}>
+          <span class="dim mono">no answer yet</span>
+        </Show>
+        <Show when={call().durationMs !== undefined}>
+          <span class="mono dim" title={formatExactMs(call().durationMs)}>
+            {formatTook(call().durationMs ?? 0)}
+          </span>
+        </Show>
+      </button>
     )
   }
 
@@ -306,8 +294,8 @@ export function ChatView(props: {
     const run = (): ChatRun => item.run
     const thing: Thing = { kind: 'run', runId: item.run.runId }
     const recorded = () => runOf(run().runId)
-    const totals = () => spendUpTo(props.events, run().lastIndex).run
     const report = () => findReport(props.timeline.reports, run().runId)
+    const waiting = () => report()?.waitingOnToolCallId !== undefined
     // Checks that changed or blocked a reply. An allow is already on the reply.
     const intervened = () =>
       run().steps.filter(
@@ -320,57 +308,11 @@ export function ChatView(props: {
     const askedAgain = () =>
       run().steps.filter((step) => step.guardrail?.verdict === 'retry').length
     const checkFailed = () => run().steps.some((step) => step.guardrail?.verdict === 'error')
-    // Records the host made under this run outside any tool call. A record
-    // made inside a call shows in that call's card.
+    // Outside calls recorded under this run and outside any tool call.
     const loose = () =>
       props.hostRecords.filter(
         (record) => String(record.runId) === run().runId && record.toolCallId === undefined,
       )
-    const summary = (): string => {
-      const parts = [`${run().steps.length} ${run().steps.length === 1 ? 'step' : 'steps'}`]
-      const found = recorded()
-      const built = report()
-      const elapsed =
-        built === undefined
-          ? found === undefined
-            ? undefined
-            : runElapsed(found)
-          : built.time.elapsedMs
-      if (elapsed !== undefined) parts.push(formatExactMs(elapsed))
-      // Everything the run's requests sent, cache reads and writes included,
-      // so the figure does not shrink when the cache is warm. The report's
-      // counts take in the runs beneath and the model calls the host recorded.
-      const tokens = (() => {
-        const reported = report()
-        if (reported === undefined) return undefined
-        const { modelCalls, hostRecords } = reported.tokens
-        return {
-          inputTokens: modelCalls.inputTokens + hostRecords.inputTokens,
-          outputTokens: modelCalls.outputTokens + hostRecords.outputTokens,
-          cacheReadTokens: modelCalls.cacheReadTokens + hostRecords.cacheReadTokens,
-          cacheWriteTokens: modelCalls.cacheWriteTokens + hostRecords.cacheWriteTokens,
-        }
-      })()
-      const counted = totals()
-      if (tokens !== undefined && tokens.inputTokens + tokens.outputTokens > 0) {
-        const sent = tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens
-        parts.push(`${formatTokens(sent)} in`, `${formatTokens(tokens.outputTokens)} out`)
-      } else if (tokens === undefined && counted !== undefined && counted.modelCalls > 0) {
-        const sent = counted.inputTokens + counted.cachedTokens + counted.cacheWriteTokens
-        parts.push(`${formatTokens(sent)} in`, `${formatTokens(counted.outputTokens)} out`)
-      }
-      // The money comes from the server. The report's figure is the whole
-      // run: its model calls, the host's records and every run beneath. A
-      // figure that leaves something out reads "at least".
-      const spend =
-        built === undefined
-          ? found === undefined
-            ? undefined
-            : formatSpend(found.metrics)
-          : formatRollup(built.cost)
-      if (spend !== undefined) parts.push(spend)
-      return parts.join(' · ')
-    }
     return (
       <div class="chat-run" classList={{ selected: isSelected(thing) }}>
         <button
@@ -381,9 +323,19 @@ export function ChatView(props: {
         >
           <span class="mono">run {recorded()?.sequence ?? run().runId}</span>
           <Show when={recorded()} keyed>
-            {(found) => <Badge kind={outcomeKind(found.outcome)}>{found.outcome}</Badge>}
+            {(found) => (
+              <Show
+                when={waiting()}
+                fallback={
+                  <span class={outcomeKind(found.outcome) === 'error' ? 'tone-bad' : 'dim'}>
+                    {found.outcome}
+                  </span>
+                }
+              >
+                <span class="tone-warn">waiting for an answer</span>
+              </Show>
+            )}
           </Show>
-          <span>{summary()}</span>
           <Show when={recorded()?.parentRunId !== undefined}>
             <Badge kind="muted">
               inside run {runOf(String(recorded()?.parentRunId))?.sequence ?? '?'}
@@ -412,10 +364,10 @@ export function ChatView(props: {
             </Badge>
           </Show>
         </button>
-        {/* With no report, the inspector has no row for a record made
-            outside a tool call, so it is listed here. */}
+        {/* With no report, the inspector has no row for an outside call made
+            outside a tool, so it is listed here. */}
         <Show when={report() === undefined && loose().length > 0}>
-          <div class="chat-steps">
+          <div>
             <For each={loose()}>
               {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
             </For>

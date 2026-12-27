@@ -29,10 +29,10 @@ tools as it happens. [Watch your app in the dev tools](./devtools-beside-your-ap
 
 | Question                             | Where to look                                                     |
 | ------------------------------------ | ----------------------------------------------------------------- |
-| What did the model see on this step? | A step's Request in the inspector, or `whorl runs request`        |
+| What did the model see on this step? | A model call's Request in the inspector, or `whorl runs request`  |
 | Does the record match what was sent? | The same place, or `whorl runs verify`                            |
-| What did this message cost?          | The run's cost row, or `whorl runs report`                        |
-| Where did the time go?               | The run's time row                                                |
+| What did this message cost?          | The run's row in the inspector, or `whorl runs report`            |
+| Where did the time go?               | The bars in the inspector, and the Time line at the end of a run  |
 | How did it fit in the whole request? | Your tracing service, through [OpenTelemetry](./opentelemetry.md) |
 | Why did a run fail?                  | The run's row in the inspector                                    |
 | Is anything stuck?                   | `whorl health`                                                    |
@@ -47,7 +47,7 @@ Your conversations are on the left, the chat is in the middle, and the inspector
   box empty and it makes a name up. With
   [several agents](./serving-several-agents.md#several-agents-in-whorl-dev), you pick one here.
 - **Reply from an old message** with "Reply here". This starts a new branch, and the old one stays.
-- **Answer a waiting tool** in the inspector, under "waiting on". A tool that needs
+- **Answer a waiting tool** in the inspector, under "Waiting for an answer". A tool that needs
   [approval](./approving-tool-calls.md) shows Approve and Decline.
 - **Find an old conversation** with the search box, which looks through every message. The list
   shows the 50 newest, and "Show more" adds 50.
@@ -56,8 +56,8 @@ Your conversations are on the left, the chat is in the middle, and the inspector
   still reading it, "Finish erasing" tries again
   ([Deleting a conversation](./deleting-a-conversation.md)).
 
-Under each answer is a line with the run's time, tokens and cost. "At least" means the cost is
-missing something. A reply that a [check](./checking-a-reply.md) looked at has a badge, such as
+In the chat, each tool call is one line, and each answer ends with a line for its run. Click either to
+see its detail in the inspector, which also has the time, tokens and cost. A reply that a [check](./checking-a-reply.md) looked at has a badge, such as
 `checked` or `replaced`.
 
 `whorl-dev` also tests your code as it runs. A [step settings](./step-settings.md) function or a

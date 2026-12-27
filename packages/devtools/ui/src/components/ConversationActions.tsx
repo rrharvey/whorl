@@ -122,8 +122,8 @@ export function ConversationActions(props: {
       <Show when={confirming()}>
         <div class="convo-confirm" role="alertdialog" aria-label="Delete this conversation">
           <p>
-            Delete “{props.title}”? This erases the conversation, its runs and the host's records of
-            it. It cannot be undone. Archive hides it and keeps it instead.
+            Delete “{props.title}”? This erases the conversation, its runs and the outside calls
+            your code recorded for it. It cannot be undone. Archive hides it and keeps it instead.
           </p>
           <div class="convo-confirm-buttons">
             <button

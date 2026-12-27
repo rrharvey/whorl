@@ -1,24 +1,19 @@
 /**
- * The conversation row of the inspector, opened: what it cost and how long it
- * took, run by run, and where the money went by model, by tool and by kind of
- * host record.
+ * The conversation row of the inspector, opened: how long the conversation
+ * took, and where its money went by model, by tool and by kind of outside
+ * call.
  *
- * The server adds the conversation up and sends it with the timeline, so the
- * panel makes no request of its own. It has a row for each run that no other
- * run started. A run that another run started, such as a compaction, is inside
- * its parent's row. That way each run's cost is counted once.
+ * The runs sit in the outline right under this row, with their costs and
+ * times, so nothing here lists them again. The server adds the conversation up
+ * and sends it with the timeline, so the panel makes no request of its own.
  *
- * A row reveals its run in the outline. The body ends with the `whorl` command
- * that prints the same report as JSON. Everything here is log content and
- * reaches the DOM as text nodes only.
+ * The body ends with the `whorl` command that prints the same report as JSON.
+ * Everything here is log content and reaches the DOM as text nodes only.
  */
 
 import type { ConversationReport } from '../../../dist/advanced.js'
 import { For, Show } from 'solid-js'
-import type { Thing } from '../chat.js'
-import { Badge, outcomeKind } from '../components/Badge.jsx'
-import { formatExactMs, formatInt, formatRollup, formatTokens } from '../format.js'
-import { costGaps } from '../run-report.js'
+import { formatExactMs, formatInt, formatTokens } from '../format.js'
 import { CliFoot, Strip, type StripCell } from './pieces.jsx'
 import { CostSection, Section } from './RunSections.jsx'
 
@@ -45,46 +40,26 @@ function requestTokens(row: Breakdown['byModel'][number]): number {
 export function ConversationPanel(props: {
   readonly conversationId: string
   readonly report: ConversationReport
-  readonly onInspect: (thing: Thing) => void
 }) {
   const currency = () => props.report.cost.total?.currency
   const strip = (): readonly StripCell[] => {
     const report = props.report
-    const cells: StripCell[] = [
-      {
-        label: 'runs',
-        value: String(report.runs.length),
-        hint: 'Runs no other run started. A run another run started is inside its row.',
-      },
-    ]
-    const spent = formatRollup(report.cost)
-    if (spent !== undefined) {
-      const gaps = costGaps(report.cost)
-      cells.push({
-        label: 'cost',
-        value: spent,
-        hint:
-          gaps.length === 0
-            ? "Every run, the host's records and every run beneath, priced by the server's price sheet."
-            : `A floor, not the bill. Left out: ${gaps.join(', ')}.`,
-        bad: !report.cost.complete,
-      })
-    }
+    const cells: StripCell[] = []
     cells.push(
       {
-        label: 'wall',
+        label: 'first event to last',
         value: formatExactMs(report.wallMs),
         hint: "The conversation's first event to its last, the time between runs included.",
       },
       {
-        label: 'in runs',
+        label: 'time in runs',
         value: formatExactMs(report.runMs),
         hint: "Each run's first event to its last, added up.",
       },
     )
     if (report.activeMs !== report.runMs) {
       cells.push({
-        label: 'active',
+        label: 'less waiting for answers',
         value: formatExactMs(report.activeMs),
         hint: 'The time in runs less the waits on a client-side tool.',
       })
@@ -95,52 +70,6 @@ export function ConversationPanel(props: {
   return (
     <>
       <Strip cells={strip()} />
-      <Show when={props.report.runs.length > 0}>
-        <Section title="runs">
-          <table class="ptable" aria-label="Each run's cost and time">
-            <thead>
-              <tr>
-                <th>run</th>
-                <th>outcome</th>
-                <th class="num" title="The run and every run beneath it.">
-                  cost
-                </th>
-                <th class="num" title="The run's first event to its last.">
-                  elapsed
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={props.report.runs}>
-                {(row) => (
-                  <tr
-                    class="ptable-pick"
-                    title={String(row.runId)}
-                    onClick={() => props.onInspect({ kind: 'run', runId: String(row.runId) })}
-                  >
-                    <td class="mono">run {row.sequence}</td>
-                    <td>
-                      <Badge kind={outcomeKind(row.outcome)}>{row.outcome}</Badge>
-                    </td>
-                    <td
-                      class="num mono"
-                      classList={{ 'cost-floor': !row.cost.complete }}
-                      title={
-                        costGaps(row.cost).length === 0
-                          ? undefined
-                          : `A floor. Left out: ${costGaps(row.cost).join(', ')}`
-                      }
-                    >
-                      {formatRollup(row.cost) ?? '—'}
-                    </td>
-                    <td class="num mono">{formatExactMs(row.elapsedMs)}</td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </Section>
-      </Show>
       <CostSection
         cost={props.report.cost}
         hostRecordsState={props.report.hostRecords}
@@ -170,9 +99,9 @@ export function ConversationPanel(props: {
                     <td class="mono">
                       {row.providerId}/{row.model}
                       <Show when={row.source === 'host-record'}>
-                        <span class="dim" title="Calls the host recorded from inside its tools.">
+                        <span class="dim" title="Calls your code made itself and recorded.">
                           {' '}
-                          · host
+                          · outside call
                         </span>
                       </Show>
                     </td>
@@ -209,8 +138,8 @@ export function ConversationPanel(props: {
                 <th class="num" title="Each call's duration, added up.">
                   ms
                 </th>
-                <th class="num" title="The host's records under these calls.">
-                  records
+                <th class="num" title="Outside calls recorded under these calls.">
+                  outside calls
                 </th>
                 <th class="num">{currency() ?? 'cost'}</th>
               </tr>
@@ -234,7 +163,7 @@ export function ConversationPanel(props: {
             <tfoot>
               <tr>
                 <td colSpan={6}>
-                  A tool call's cost holds its host records and any run it started. That run's own
+                  A tool call's cost holds its outside calls and any run it started. That run's own
                   tool calls have rows here too, so these amounts can add up to more than the total.
                 </td>
               </tr>
@@ -243,13 +172,13 @@ export function ConversationPanel(props: {
         </Section>
       </Show>
       <Show when={props.report.breakdown.byHostRecordKind.length > 0}>
-        <Section title="by kind of host record">
-          <table class="ptable" aria-label="Cost and time by kind of host record">
+        <Section title="by kind of outside call">
+          <table class="ptable" aria-label="Cost and time by kind of outside call">
             <thead>
               <tr>
                 <th>kind</th>
-                <th class="num">records</th>
-                <th class="num" title="Each record's start to its end, added up.">
+                <th class="num">calls</th>
+                <th class="num" title="Each call's start to its end, added up.">
                   ms
                 </th>
                 <th class="num">{currency() ?? 'cost'}</th>
@@ -266,7 +195,7 @@ export function ConversationPanel(props: {
                       class="num mono"
                       title={
                         row.unpriced > 0
-                          ? `${row.unpriced} of these records had no price on the sheet`
+                          ? `${row.unpriced} of these calls had no price on the sheet`
                           : undefined
                       }
                     >

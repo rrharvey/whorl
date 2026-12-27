@@ -2,10 +2,10 @@
  * The conversation screen: the chat or the event stream on the left, and the
  * inspector on the right, always open.
  *
- * The chat shows messages, tool calls and one line per run. A message opens in
- * place. A run line or a tool card reveals its row in the inspector, which
- * shows the whole conversation as one outline of runs, steps, tool calls and
- * their sections. The event stream shows every recorded event, and it is the
+ * The chat shows messages, one line per tool call and one line per run. A
+ * message opens in place. A tool line or a run line reveals its row in the
+ * inspector, which shows the whole conversation as one outline of runs, model
+ * calls and tool calls, with every total. The event stream shows every recorded event, and it is the
  * only level where a single event is selected. While one is, the inspector's
  * place shows that event.
  *
@@ -33,8 +33,7 @@ import {
 } from 'solid-js'
 import type { Scope } from '../api.js'
 import { fetchHealth, resumeRun } from '../api.js'
-import { formatExactMs, formatRollup, formatSpend, formatTokens } from '../format.js'
-import { findReport, recordsOf } from '../run-report.js'
+import { findReport, recordCost, recordsOf } from '../run-report.js'
 import { Badge } from '../components/Badge.jsx'
 import { BlobScope } from '../components/blob-scope.js'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
@@ -59,6 +58,7 @@ import { conversationAgent } from '../state.js'
 import { buildChat, firstEventOf, type Thing } from '../chat.js'
 import {
   buildOutline,
+  currentRowId,
   openAllUnder,
   pathTo,
   recordRowId,
@@ -265,32 +265,6 @@ export function StreamWorkspace(props: {
   // The run being tried again, if the reader opened the panel. Held here so it
   // outlives the rail, and so the cursor can move underneath it.
   const [trying, setTrying] = createSignal<string | undefined>()
-  /**
-   * The header's total: every token the conversation sent and got back, and
-   * what that cost. It counts every branch, because a branch nobody is looking
-   * at was still paid for.
-   */
-  const conversationSpend = (): string => {
-    const totals = props.timeline.metrics
-    const parts = [
-      // Everything the requests sent, cache reads and writes included.
-      `${formatTokens(totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens)} in`,
-      `${formatTokens(totals.outputTokens)} out`,
-    ]
-    const report = props.timeline.report
-    if (report === undefined) {
-      const spend = formatSpend(totals)
-      if (spend !== undefined) parts.push(spend)
-      return parts.join(' · ')
-    }
-    // The server added up the runs no other run started. Each of their
-    // figures already holds the runs beneath it and the host's records.
-    const cost = formatRollup(report.cost)
-    if (cost !== undefined) parts.push(cost)
-    if (report.runMs > 0) parts.push(formatExactMs(report.runMs))
-    return parts.join(' · ')
-  }
-
   /** "run 3" where the run is one of this conversation's, the raw id otherwise. */
   const runLabelOf = (id: string): string =>
     String(props.timeline.runs.find((run) => String(run.runId) === id)?.sequence ?? id)
@@ -388,7 +362,7 @@ export function StreamWorkspace(props: {
     revealed = true
     const named =
       opening?.row ?? (opening?.thing === undefined ? undefined : rowOfThing(opening.thing))
-    if (named !== undefined) reveal(named, true)
+    if (named !== undefined) reveal(currentRowId(named), true)
   })
 
   /** The inspector's focused row and its size, in the shape the URL takes. */
@@ -706,17 +680,6 @@ export function StreamWorkspace(props: {
                 deleted={props.tree.deleted}
                 empty={props.tree.nodes.length === 0}
               />
-              <Show when={props.timeline.metrics.modelCalls > 0 || records().length > 0}>
-                <button
-                  type="button"
-                  class="page-spend mono"
-                  disabled={props.timeline.report === undefined}
-                  title="Every run in this conversation, on every branch, including runs inside runs such as compactions and the host's records of outside calls. The time is each run's first event to its last, added up. Click to see it run by run in the inspector."
-                  onClick={() => inspect({ kind: 'conversation' })}
-                >
-                  {conversationSpend()}
-                </button>
-              </Show>
               <Show
                 when={
                   props.timeline.hostRecords?.state === 'failed'
@@ -727,9 +690,9 @@ export function StreamWorkspace(props: {
               >
                 {(message) => (
                   <span
-                    title={`The server could not read the host's records, so every cost leaves them out: ${message}`}
+                    title={`The server could not read the records of outside calls, so every cost leaves them out: ${message}`}
                   >
-                    <Badge kind="error">host records unread</Badge>
+                    <Badge kind="error">outside calls unread</Badge>
                   </span>
                 )}
               </Show>
@@ -913,7 +876,9 @@ export function StreamWorkspace(props: {
                     back to the inspector
                   </button>
                   <HostRecordDetail
+                    named
                     record={record}
+                    cost={recordCost(props.timeline.reports, record.id)}
                     runs={props.timeline.runs}
                     events={props.timeline.events}
                   />
@@ -956,7 +921,7 @@ export function StreamWorkspace(props: {
         {(tryingRunId) => (
           <div class="try-panel">
             <header class="try-head">
-              <h2 class="micro-label">trying run {runLabelOf(tryingRunId)} again</h2>
+              <h2 class="micro-label">replay run {runLabelOf(tryingRunId)}</h2>
               <button type="button" class="try-close" onClick={() => setTrying(undefined)}>
                 close
               </button>

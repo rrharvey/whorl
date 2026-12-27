@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelNode, recordNode, report, rollup, tokens, toolNode } from './fixtures.test-support.js'
-import { buildTrace, spanOn } from './trace.js'
+import { buildTrace, runRow, spanOn } from './trace.js'
 
 // A run of two steps. Step 0 sends its request twice and asks for a forecast.
 // The forecast tool makes two outside calls the host recorded, and starts a
@@ -110,21 +110,19 @@ describe('buildTrace', () => {
     expect(
       trace.rows.map((row) => `${'  '.repeat(row.depth)}${row.kind} ${row.name}`),
     ).toStrictEqual([
-      'before before request',
       'model nimbus-large',
       'tool forecast',
       '  record forecast search',
       '  record map tile',
-      '  run run beneath',
+      '  run started by this run',
       '    model nimbus-large',
       'model nimbus-large',
-      'guardrail reply check · tone',
+      'guardrail tone',
     ])
   })
 
   it('opens each row on its call, its tool call or its run, and a record by its id', () => {
     expect(trace.rows.map((row) => row.thing ?? row.recordId)).toStrictEqual([
-      { kind: 'call', runId: 'r1', stepIndex: 0 },
       { kind: 'call', runId: 'r1', stepIndex: 0 },
       { kind: 'tool', toolCallId: 't1' },
       'rec-search',
@@ -142,7 +140,6 @@ describe('buildTrace', () => {
 
   it("shows each row's outcome in the record's own word", () => {
     expect(trace.rows.map((row) => row.outcome)).toStrictEqual([
-      '1 deviation',
       'tool-use',
       'ok',
       'completed',
@@ -155,12 +152,12 @@ describe('buildTrace', () => {
   })
 
   it('carries the retries and the wait the adapter planned', () => {
-    const first = trace.rows[1]
+    const first = trace.rows[0]
     expect([first?.retries, first?.retryWaitMs, first?.tookMs]).toStrictEqual([1, 40, 180])
   })
 
   it('gives a tool call its outside time, its own time and everything under it', () => {
-    const tool = trace.rows[2]
+    const tool = trace.rows[1]
     expect([tool?.outsideMs, tool?.ownMs]).toStrictEqual([15, 15])
     expect(tool?.cost?.kind === 'rollup' ? tool.cost.cost.total?.amount : undefined).toBe(0.0045)
   })
@@ -201,6 +198,70 @@ describe('buildTrace', () => {
       ['tides', 'error result', true],
       ['send', 'denied', true],
     ])
+  })
+
+  it('says a call and its run are waiting when the run stopped for an answer', () => {
+    const waiting = report(
+      'r6',
+      0,
+      undefined,
+      [[toolNode('t1', 'send', 10, 20, { outcome: 'open', span: { startTs: 10 } })]],
+      { waitingOnToolCallId: 't1' },
+    )
+    expect(buildTrace(waiting).rows[0]?.outcome).toBe('waiting')
+    expect(runRow(waiting, 0, 'run').outcome).toBe('waiting')
+  })
+
+  it('puts work done before a request in front of its model call', () => {
+    const compaction = report('r7-child', 5, 20, [[modelNode(6, 19)]], { runKind: 'compaction' })
+    const rows = buildTrace(
+      report('r7', 0, 60, [
+        [
+          {
+            kind: 'before-request',
+            span: { startTs: 0, endTs: 25, tookMs: 25 },
+            deviations: 0,
+            children: [{ kind: 'sub-run', report: compaction }],
+          },
+          modelNode(25, 60),
+        ],
+      ]),
+    ).rows
+    expect(rows.map((row) => [row.kind, row.name, row.depth])).toStrictEqual([
+      ['run', 'compaction', 0],
+      ['model', 'nimbus-large', 1],
+      ['model', 'nimbus-large', 0],
+    ])
+  })
+
+  it('keeps a row for a step that never sent its request', () => {
+    const rows = buildTrace(
+      report('r8', 0, 10, [
+        [
+          {
+            kind: 'before-request',
+            span: { startTs: 0, endTs: 10, tookMs: 10 },
+            deviations: 0,
+            children: [],
+          },
+        ],
+      ]),
+    ).rows
+    expect(rows.map((row) => [row.kind, row.name, row.outcome])).toStrictEqual([
+      ['model', 'model call', 'not sent'],
+    ])
+    expect(rows[0]?.thing).toStrictEqual({ kind: 'call', runId: 'r8', stepIndex: 0 })
+  })
+
+  it('marks a model call that used the same model as the one before it in its run', () => {
+    const rows = buildTrace(
+      report('r9', 0, 90, [
+        [modelNode(0, 10)],
+        [modelNode(20, 30)],
+        [modelNode(40, 50, { model: 'nimbus-small' })],
+      ]),
+    ).rows
+    expect(rows.map((row) => row.sameModel)).toStrictEqual([undefined, true, undefined])
   })
 
   it('says a tool call a replay answered ran no handler', () => {
