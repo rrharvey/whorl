@@ -251,6 +251,16 @@ describe('host records on the conversation screen', () => {
       if (row === null) throw new Error(`no row ${id}`)
       fireEvent.click(row)
     }
+    // The details carry the tool's name and come before the outside call, so
+    // nobody reads them as the outside call's.
+    const under = [...container.querySelectorAll<HTMLElement>('[data-row]')].map(
+      (each) => each.dataset['row'],
+    )
+    expect(under.indexOf('tool:c1/details')).toBe(under.indexOf('tool:c1') + 1)
+    expect(under.indexOf('record:summary_1')).toBeGreaterThan(under.indexOf('tool:c1/details'))
+    expect(container.querySelector('[data-row="tool:c1/details"]')?.textContent).toContain(
+      'forecast details',
+    )
     const outline = container.querySelector('.outline')?.textContent ?? ''
     expect(outline).toContain('in outside calls100 ms')
     expect(outline).toContain('in the tool itself90 ms')

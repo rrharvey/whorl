@@ -59,7 +59,7 @@ describe('the outline of a conversation', () => {
     ])
   })
 
-  it('gives a model call its four parts, and a tool call the run it started and its details', () => {
+  it('gives a model call its four parts, and a tool call its details and the run it started', () => {
     expect(ids(outline.byId.get('call:r1:0')?.children ?? [])).toStrictEqual([
       'call:r1:0/request',
       'call:r1:0/response',
@@ -67,8 +67,8 @@ describe('the outline of a conversation', () => {
       'call:r1:0/diff',
     ])
     expect(ids(outline.byId.get('tool:t%201')?.children ?? [])).toStrictEqual([
-      'run:r2',
       'tool:t%201/details',
+      'run:r2',
     ])
     const sub = outline.byId.get('run:r2')
     expect(sub?.depth).toBe(2)

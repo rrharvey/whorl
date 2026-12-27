@@ -53,8 +53,9 @@ The row opens to the **arguments** the model wrote and the **result** it read. J
 line breaks to make it easier to read. Press **exact** to see it as it was recorded. The copy button
 always copies the exact text.
 
-**Call details**, under the outside calls, holds the rest: how long the tool itself took, who allowed
-the call, its ids and its events. When calls ran at the same time, it names the others.
+The **details** row comes next, named after the tool. It holds how long the tool itself took, who
+allowed the call, its ids and its events. When calls ran at the same time, it names the others. The
+outside calls the tool made come after it.
 
 ## A model call
 

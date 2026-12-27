@@ -711,7 +711,7 @@ function RowName(props: {
     case 'tool-details':
       return (
         <>
-          <span class="ol-label">call details</span>
+          <span class="ol-label">{toolOf(env, node.toolCallId)?.name ?? 'tool call'} details</span>
           <span class="ol-says">ids, events and how the tool ran</span>
         </>
       )

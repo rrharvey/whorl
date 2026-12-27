@@ -94,7 +94,7 @@ export type OutlineNode =
       readonly children: readonly OutlineNode[]
     }
   | {
-      /** A tool call's ids, events and settings, under its arguments and result. */
+      /** A tool call's ids, events and settings, right after its arguments and result. */
       readonly kind: 'tool-details'
       readonly id: string
       readonly depth: number
@@ -376,7 +376,9 @@ function nest(
           toolCallId,
           row,
           axis,
-          children: [...beneath(), toolDetails(toolCallId, id, depth + 1)],
+          // Before the outside calls and runs beneath, so it reads as this
+          // tool call's own and not as the last of theirs.
+          children: [toolDetails(toolCallId, id, depth + 1), ...beneath()],
         })
         break
       }

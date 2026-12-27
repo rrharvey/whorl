@@ -111,7 +111,7 @@ export function ToolBody(props: {
           {refused() === 1
             ? 'One slot write this tool asked for was denied.'
             : `${refused()} slot writes this tool asked for were denied.`}{' '}
-          The call details say why.
+          The details below say why.
         </Callout>
       </Show>
       <Show
@@ -151,7 +151,7 @@ export function ToolBody(props: {
   )
 }
 
-/** One titled group of the call details. */
+/** One titled group of a tool call's details. */
 function Group(props: { readonly title: string; readonly children: JSX.Element }) {
   return (
     <div class="req-group">

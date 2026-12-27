@@ -1100,7 +1100,7 @@ describe("a model call's sections", () => {
 })
 
 describe('a tool call', () => {
-  it('opens to its arguments and result, and keeps the rest under call details', () => {
+  it('opens to its arguments and result, and keeps the rest under its details', () => {
     const { container } = open()
     openRows(container, 'run:r1', 'tool:t1')
     // This record holds no text for the call, and the row says so.
