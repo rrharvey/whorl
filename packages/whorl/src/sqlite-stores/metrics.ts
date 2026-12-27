@@ -76,8 +76,8 @@ export class SqliteMetricsStore implements MetricsStore {
   /**
    * Takes the driver rather than a connection, so this shares the one the driver
    * already holds. SQLite allows a single writer per file, and a second
-   * connection opened on the same path would sit behind the driver's write lock
-   * with no busy timeout to wait it out.
+   * connection opened on the same path would only wait for the
+   * driver's.
    *
    * Writing through the driver's connection skips the epoch check, which is why
    * the driver warns against it. Nothing written here needs the check: these are

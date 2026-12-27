@@ -7,7 +7,8 @@ import {
   listConversations,
   type ClientState,
 } from '@rharvey/whorl/browser'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createDevtoolsServer, openDriver } from '@rharvey/whorl-devtools'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { scripted } from './agent.js'
 import { placeholderIdentity } from './identity.js'
 import { startServer, type RunningServer } from './server.js'
@@ -113,5 +114,56 @@ describe('the web host example', () => {
     expect(lib.headers.get('content-type')).toContain('javascript')
     expect((await fetch(`${server.url}/lib/../../package.json`)).status).toBe(404)
     expect((await fetch(`${server.url}/lib/%2e%2e/%2e%2e/package.json`)).status).toBe(404)
+  })
+})
+
+describe('the dev tools beside the server', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('shows a conversation held on the page, and can rebuild what the model was sent', async () => {
+    vi.stubEnv('WHORL_SECRET_HASH_KEY', '07'.repeat(32))
+    vi.stubEnv('WHORL_POSTGRES_URL', '')
+    const { default: config } = await import('./devtools-config.js')
+    // A second connection to the server's file, as `whorl-dev` has.
+    const driver = openDriver({ path: join(dir, 'log.db') })
+    const devtools = createDevtoolsServer({ driver, host: config.hostOptions })
+    const listening = await devtools.listen(0)
+    const address = listening.address()
+    if (typeof address !== 'object' || address === null) throw new Error('expected a port')
+    const read = async (path: string): Promise<unknown> => {
+      const response = await fetch(`http://127.0.0.1:${address.port}${path}`)
+      expect(response.status).toBe(200)
+      return response.json()
+    }
+
+    const client = createConversationClient({
+      baseUrl: `${server.url}/whorl`,
+      conversationId: 'conv_test',
+      headers: { authorization: 'Bearer ada' },
+    })
+    try {
+      await until(client, (state) => state.connectionStatus === 'live')
+      await client.sendMessage('buy oat milk')
+      const state = await until(client, (each) => each.activeRun?.finished === true)
+
+      expect(await read('/conversations?tenant=demo')).toMatchObject({
+        conversations: [{ conversationId: 'conv_test', preview: 'buy oat milk' }],
+      })
+      expect(
+        await read(`/runs/${state.activeRun?.runId}/verify?tenant=demo&conversation=conv_test`),
+      ).toMatchObject({ status: 'clean' })
+    } finally {
+      client.close()
+      await devtools.close()
+      await driver.close()
+    }
+  })
+
+  it('refuses to open an empty file when the server uses Postgres', async () => {
+    vi.stubEnv('WHORL_POSTGRES_URL', 'postgres://localhost/notes')
+    await expect(import('./devtools-config.js')).rejects.toThrow('whorl-dev reads SQLite')
   })
 })

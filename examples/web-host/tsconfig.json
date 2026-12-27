@@ -10,6 +10,7 @@
   "references": [
     { "path": "../../packages/whorl" },
     { "path": "../../packages/anthropic" },
-    { "path": "../../packages/postgres" }
+    { "path": "../../packages/postgres" },
+    { "path": "../../packages/devtools" }
   ]
 }

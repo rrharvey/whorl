@@ -53,8 +53,8 @@ new SqliteAuditStore(driver): SqliteAuditStore;
 
 Takes the driver rather than a connection, so this shares the one the driver
 already holds. SQLite allows a single writer per file, and a second
-connection opened on the same path would sit behind the driver's write lock
-with no busy timeout to wait it out.
+connection opened on the same path would only wait for the
+driver's.
 
 Writing through the driver's connection skips the epoch check, which is why
 the driver warns against it. Nothing written here needs the check: these are
@@ -199,8 +199,8 @@ new SqliteDatasetStore(driver): SqliteDatasetStore;
 
 Takes the driver rather than a connection, so this shares the one the
 driver already holds. SQLite allows a single writer per file, and a second
-connection on the same path would sit behind the driver's write lock with
-no busy timeout to wait it out.
+connection on the same path would only wait for the
+driver's.
 
 ###### Parameters
 
@@ -519,8 +519,8 @@ new SqliteEvalStore(driver): SqliteEvalStore;
 
 Takes the driver rather than a connection, so this shares the one the driver
 already holds. SQLite allows a single writer per file, and a second
-connection opened on the same path would sit behind the driver's write lock
-with no busy timeout to wait it out.
+connection opened on the same path would only wait for the
+driver's.
 
 Writing through the driver's connection skips the epoch check, which is why
 the driver warns against it. Nothing written here needs the check: these are
@@ -913,8 +913,7 @@ new SqliteHostRecordStore(driver): SqliteHostRecordStore;
 ```
 
 Takes the driver, so this shares the one connection the driver holds. A
-second connection on the same file would wait behind the driver's write
-lock with no timeout to wait it out.
+second connection on the same file would only wait for the driver's.
 
 ###### Parameters
 
@@ -1024,8 +1023,8 @@ new SqliteMetricsStore(driver): SqliteMetricsStore;
 
 Takes the driver rather than a connection, so this shares the one the driver
 already holds. SQLite allows a single writer per file, and a second
-connection opened on the same path would sit behind the driver's write lock
-with no busy timeout to wait it out.
+connection opened on the same path would only wait for the
+driver's.
 
 Writing through the driver's connection skips the epoch check, which is why
 the driver warns against it. Nothing written here needs the check: these are

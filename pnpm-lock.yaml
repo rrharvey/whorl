@@ -308,6 +308,9 @@ importers:
         specifier: workspace:^
         version: link:../../packages/postgres
     devDependencies:
+      '@rharvey/whorl-devtools':
+        specifier: workspace:^
+        version: link:../../packages/devtools
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

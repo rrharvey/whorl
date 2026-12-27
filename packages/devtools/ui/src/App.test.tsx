@@ -10,6 +10,7 @@
 import { fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.jsx'
+import { BACKGROUND_INTERVAL_MS } from './background.js'
 import { setServer } from './state.js'
 
 const TENANTS = { tenants: [{ tenantId: 't1' }] }
@@ -67,6 +68,27 @@ describe('route dispatch', () => {
 
     expect(container.querySelector('.main')?.textContent).toContain('Name one in the sidebar')
     expect(container.querySelector('.tenant-input')).not.toBeNull()
+  })
+
+  it('finds the first tenant when an app writes to an empty database', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const fetched = vi.fn<() => Promise<Response>>(() => Promise.resolve(answer({ tenants: [] })))
+      vi.stubGlobal('fetch', fetched)
+      const { container } = at('#/')
+      await settle()
+      expect(container.querySelector('.tenant-input')).not.toBeNull()
+
+      fetched.mockImplementation(() =>
+        Promise.resolve(answer({ ...TENANTS, conversations: [], matched: 0 })),
+      )
+      vi.advanceTimersByTime(BACKGROUND_INTERVAL_MS)
+      await settle()
+      expect(container.querySelector('.tenant-input')).toBeNull()
+      expect(container.querySelector('input[placeholder="id (optional)"]')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('names the picked agent on a new conversation, and sends it with the first message', async () => {
