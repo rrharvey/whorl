@@ -222,7 +222,9 @@ export function deviationWords(deviation: Deviation): string {
     case 'unpaired-tool-call:dropped':
       return 'left out a tool call nothing answered'
     case 'proposal-hook-skipped':
-      return `skipped the hook ${String(deviation['hookId'] ?? '')}`.trimEnd()
+      return typeof deviation['hookId'] === 'string'
+        ? `skipped the hook ${deviation['hookId']}`
+        : 'skipped a hook'
     case 'kept-through-compaction':
       return `kept ${plural(count(deviation['nodeIds']), 'message')} out of the summary`
     default:

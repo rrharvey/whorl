@@ -31,7 +31,7 @@
 The agent above refunded a broken mug. The dev tools show why it did that, how long it took
 and what it cost:
 
-- **Why.** Open any step to read the exact request the model was sent. Here it includes the
+- **Why.** Open any model call to read the exact request it was sent. Here it includes the
   shop's refund rule and the order the agent looked up.
 - **How long.** The model took 2.7 seconds, and waiting for a person to approve the refund
   took 3.8.
@@ -108,7 +108,7 @@ OpenRouter ([`docs/openai.md`](./docs/openai.md)).
 
 ## What you get
 
-- **[Dev tools](./docs/devtools.md).** Chat with your agent and open any step to see its
+- **[Dev tools](./docs/devtools.md).** Chat with your agent and open any model call to see its
   request, tokens, cost and timing.
 - **[Approvals](./docs/approving-tool-calls.md).** Mark a tool as needing approval, and the
   run waits for a person.

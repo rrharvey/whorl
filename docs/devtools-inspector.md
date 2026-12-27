@@ -28,7 +28,7 @@ The **status** column is blank when all went well, so a word there is worth read
 means the model was sent something you might not expect, such as a conversation with old messages
 left out. The row says what, and Request shows where.
 
-**in** and **out** are tokens. **took** is how long the row lasted, and the bar shows when.
+**in** and **out** are tokens, shown when there is room for them. **took** is how long the row lasted, and the bar shows when.
 
 These figures are rounded. Hover over one, or open the row, for the exact number. A number that
 wasn't recorded shows a dash or `not reported`, and a call with no known price says `no price`. A
@@ -74,8 +74,8 @@ tools and settings. Marks point out what isn't obvious:
 - `▲ changed since it was added`: the source of this slot value is different now.
 - `summary of`: this text stands in for older messages.
 
-When Whorl left something out, an orange line marks the spot. For old
-messages, "show them" shows what the model didn't see.
+When Whorl left something out, an orange line marks the spot. For old messages, "show them" shows
+what the model didn't see.
 
 **Body** shows the raw request, with search and a copy button.
 

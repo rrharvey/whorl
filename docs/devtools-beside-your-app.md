@@ -6,8 +6,8 @@ You type a message into your own app, and the answer looks wrong. What did the m
 tools ran? You can find out without adding a single log line.
 
 Run the dev tools next to your app while you work on it. Use the app the way a user would, and
-each message, model call and tool call appears in the dev tools as it happens. Open any step to
-read the exact request the model was sent.
+each message, model call and tool call appears in the dev tools as it happens. Open any
+model call to read the exact request it was sent.
 
 This works because your app already saves every step in its database, and the dev tools read the
 same database. Your app needs no extra code and never talks to them.
