@@ -1,270 +1,154 @@
+import { EVENT_TYPES } from '@rharvey/whorl/events'
 import { describe, expect, it } from 'vitest'
-import { clockTime, describeEvent, eventFacts, eventOwner, formatGap } from './event-detail.js'
+import {
+  clockTime,
+  describeEvent,
+  eventOwner,
+  eventSentence,
+  fieldHint,
+  formatGap,
+} from './event-detail.js'
 
-const nameNode = (nodeId: string): string | undefined =>
-  nodeId === 'n1' ? 'user · Plan two days in Kyoto' : undefined
+const nodeLabel = (nodeId: string): string | undefined =>
+  nodeId === 'n1' ? 'user: Plan two days in Kyoto' : undefined
 
 describe('describeEvent', () => {
-  it('reads the facts that matter out of each payload', () => {
-    expect(describeEvent('run.started', { runKind: 'turn' })).toBe('turn')
-    expect(describeEvent('run.started', { runKind: 'conversation', agent: 'weather' })).toBe(
-      'conversation · weather',
+  // Each row is a type, its payload and what its row in the stream says.
+  it.each<[string, unknown, string]>([
+    ['run.started', { runKind: 'turn' }, 'turn'],
+    ['run.started', { runKind: 'conversation', agent: 'weather' }, 'conversation · weather'],
+    ['run.completed', { stepCount: 1 }, '1 step'],
+    ['run.completed', { stepCount: 3 }, '3 steps'],
+    ['run.failed', { code: 'timeout', message: 'took too long' }, 'took too long'],
+    ['run.recovered', { action: 'ended', calls: [{}, {}] }, 'ended · 2 unfinished calls'],
+    ['run.recovered', { action: 'carried-on', calls: [] }, 'carried-on'],
+    ['conversation.agent.bound', { agent: 'weather' }, 'weather'],
+    ['guardrail.evaluated', { verdict: 'allow' }, 'allow'],
+    [
+      'guardrail.evaluated',
+      { verdict: 'replace', reasons: ['link', 'phone'] },
+      'replace · link, phone',
+    ],
+    [
+      'guardrail.evaluated',
+      { verdict: 'error', durationMs: 40 },
+      'error · the check threw · 40 ms',
+    ],
+    ['context.assembled', { model: 'fake-model' }, 'built the request for fake-model'],
+    [
+      'model.request.started',
+      { model: 'fake-model', renderedBytes: 1244 },
+      'sent 1,244 B to fake-model',
+    ],
+    [
+      'model.request.retried',
+      { code: 'overloaded_error', attempt: 1, delayMs: 500 },
+      'overloaded_error · attempt 1 · waited 500 ms to send it again',
+    ],
+    [
+      'model.response.completed',
+      { stopReason: 'tool-use', usage: { normalized: { inputTokens: 1800, outputTokens: 96 } } },
+      'called a tool · 1,800 tokens in, 96 out',
+    ],
+    ['model.response.completed', { stopReason: 'end' }, 'finished'],
+    [
+      'tool.call.requested',
+      { name: 'forecast', arguments: { kind: 'inline', data: '{"place":"Kyoto","days":2}' } },
+      'forecast · place: Kyoto, days: 2',
+    ],
+    [
+      'tool.call.started',
+      { name: 'forecast', batch: { toolCallIds: ['a', 'b'] } },
+      'forecast · with 1 more',
+    ],
+    ['tool.call.completed', { name: 'clock', isError: true }, 'clock · answered with an error'],
+    ['context.state.appended', { op: 'set', slot: 'notes', key: 'k1' }, 'set notes · k1'],
+  ])('%s %j reads "%s"', (type, payload, said) => {
+    expect(describeEvent(type, payload)).toBe(said)
+  })
+
+  it('names the tool where only the request recorded it', () => {
+    const known = { tool: 'send_note' }
+    expect(describeEvent('tool.call.authorized', { decidedBy: 'human' }, known)).toBe(
+      'a person approved send_note',
     )
-    expect(describeEvent('conversation.agent.bound', { agent: 'weather' })).toBe('weather')
-    expect(describeEvent('guardrail.evaluated', { verdict: 'allow' })).toBe('allow')
-    expect(
-      describeEvent('guardrail.evaluated', { verdict: 'replace', reasons: ['link', 'phone'] }),
-    ).toBe('replace · link, phone')
-    expect(describeEvent('guardrail.evaluated', { verdict: 'error', durationMs: 40 })).toBe(
-      'error · the check threw · 40ms',
+    expect(describeEvent('tool.call.authorized', { decidedBy: 'policy' }, known)).toBe(
+      'send_note needed no approval',
     )
-    expect(describeEvent('run.completed', { stepCount: 3 })).toBe('3 steps')
-    expect(describeEvent('step.started', { stepIndex: 0 })).toBe('step 0')
-    expect(describeEvent('context.assembled', { model: 'fake-model', headNodeId: 'n1' })).toBe(
-      'fake-model · from n1',
+    expect(describeEvent('run.paused', { waitingFor: 'approval' }, known)).toBe(
+      'waiting for approval of send_note',
     )
-    expect(
-      describeEvent('model.request.retried', {
-        code: 'overloaded_error',
-        attempt: 1,
-        delayMs: 500,
-      }),
-    ).toBe('overloaded_error · attempt 1 · waiting 500ms')
-    expect(describeEvent('model.request.started', { model: 'm', renderedBytes: 2048 })).toBe(
-      'm · 2.0KB sent',
-    )
-    expect(
-      describeEvent('model.response.completed', {
-        stopReason: 'end',
-        usage: { normalized: { inputTokens: 1800, outputTokens: 96 } },
-      }),
-    ).toBe('end · 1,800 in, 96 out')
-    expect(describeEvent('tool.call.completed', { name: 'clock', isError: true })).toBe(
-      'clock · error',
-    )
-    expect(describeEvent('branch.created', { fromNodeId: 'n2', reason: 'edit' })).toBe(
-      'edit · from n2',
-    )
+    expect(describeEvent('run.paused', {}, known)).toBe('waiting for the answer of send_note')
+  })
+
+  it('names the message a branch was cut after, or its id when it is not loaded', () => {
+    const branch = (fromNodeId: string) =>
+      describeEvent('branch.created', { fromNodeId, reason: 'edit' }, { nodeLabel })
+    expect(branch('n1')).toBe('edit · after user: Plan two days in Kyoto')
+    expect(branch('n9')).toBe('edit · after n9')
   })
 
   it('says nothing rather than guessing when the payload is not what it expected', () => {
     expect(describeEvent('run.started', undefined)).toBe('')
-    expect(describeEvent('model.response.completed', { stopReason: 'end' })).toBe('end')
     expect(describeEvent('something.new', { anything: 1 })).toBe('')
   })
 })
 
-/** The label and value of each fact, without the hover text. */
-const rows = (type: string, payload: unknown): { label: string; value: string }[] =>
-  eventFacts(type, payload, nameNode).map(({ label, value }) => ({ label, value }))
-
-describe('eventFacts', () => {
-  it('says what recovery did with a run and with each unfinished call', () => {
-    const payload = {
-      action: 'ended',
-      stepIndex: 2,
-      calls: [
-        {
-          toolCallId: 'call_1',
-          name: 'send_note',
-          reconciliation: 'unknown-outcome',
-          action: 'failed',
-        },
-        { toolCallId: 'call_2', name: 'forecast', reconciliation: 're-execute', action: 'failed' },
-      ],
-    }
-    expect(describeEvent('run.recovered', payload)).toBe('ended · 2 unfinished calls')
-    expect(describeEvent('run.recovered', { action: 'carried-on', calls: [] })).toBe('carried-on')
-    expect(rows('run.recovered', payload)).toEqual([
-      { label: 'action', value: 'ended' },
-      { label: 'stepIndex', value: '2' },
-      {
-        label: 'calls',
-        value: 'send_note: unknown-outcome, failed · forecast: re-execute, failed',
-      },
-    ])
-  })
-
-  it('names the calls a started call ran beside, and how many could run at once', () => {
-    const payload = {
-      name: 'forecast',
-      effectful: false,
-      honorsIdempotencyKey: false,
-      batch: { toolCallIds: ['call_1', 'call_2'], concurrency: 4 },
-    }
-    expect(describeEvent('tool.call.started', payload)).toBe('forecast · with 1 more')
-    expect(rows('tool.call.started', payload).slice(-2)).toEqual([
-      { label: 'batch', value: 'call_1, call_2' },
-      { label: 'concurrency', value: '4' },
-    ])
-  })
-
-  it('labels each line with the field it was read from', () => {
-    expect(rows('context.assembled', { headNodeId: 'n1', model: 'fake-model' })).toEqual([
-      { label: 'headNodeId', value: 'user · Plan two days in Kyoto' },
-      { label: 'model', value: 'fake-model' },
-    ])
-  })
-
-  it('falls back to the id when the node is not on the loaded tree', () => {
-    expect(rows('branch.created', { fromNodeId: 'n9', reason: 'edit' })).toEqual([
-      { label: 'reason', value: 'edit' },
-      { label: 'fromNodeId', value: 'n9' },
-    ])
-  })
-
-  it('shows the stop reason as recorded and the token counts in full', () => {
+describe('eventSentence', () => {
+  it('has a sentence for every type Whorl defines', () => {
     expect(
-      rows('model.response.completed', {
-        stopReason: 'tool-use',
-        usage: {
-          normalized: {
-            inputTokens: 1800,
-            outputTokens: 96,
-            cacheReadTokens: 12_400,
-            cacheWriteTokens: 0,
-          },
-        },
-        deltaCount: 4,
-      }),
-    ).toEqual([
-      { label: 'stopReason', value: 'tool-use' },
-      { label: 'usage.normalized.inputTokens', value: '1,800' },
-      { label: 'usage.normalized.outputTokens', value: '96' },
-      { label: 'usage.normalized.cacheReadTokens', value: '12,400' },
-      { label: 'usage.normalized.cacheWriteTokens', value: '0' },
-      { label: 'deltaCount', value: '4' },
-    ])
+      EVENT_TYPES.filter(({ type }) => eventSentence(type, {}) === '').map(({ type }) => type),
+    ).toEqual([])
   })
 
-  it('keeps the plain sentence for the hover', () => {
-    const [stop] = eventFacts('model.response.completed', { stopReason: 'tool-use' }, nameNode)
-    expect(stop?.hint).toBe('The model stopped because it called a tool.')
+  it('adds why the model stopped, where that is not simply the end', () => {
+    expect(eventSentence('model.response.completed', { stopReason: 'tool-use' })).toBe(
+      'The model finished answering. It stopped to call a tool.',
+    )
+    expect(eventSentence('model.response.completed', { stopReason: 'end' })).toBe(
+      'The model finished answering.',
+    )
+    expect(eventSentence('model.response.completed', { stopReason: 'odd' })).toBe(
+      'The model finished answering. It stopped with odd.',
+    )
   })
 
-  it('reads a tool result out of its content part', () => {
+  it('is empty for a type this build does not know', () => {
+    expect(eventSentence('something.new', {})).toBe('')
+  })
+})
+
+describe('fieldHint', () => {
+  it('explains a field by its path, however deep it sits', () => {
     expect(
-      rows('tool.call.completed', {
-        name: 'weather',
-        isError: false,
-        result: { kind: 'inline', data: '18C and clear', mediaType: 'text/plain', bytes: 13 },
-        durationMs: 1204,
-        fulfilledBy: { kind: 'tool' },
-      }),
-    ).toEqual([
-      { label: 'name', value: 'weather' },
-      { label: 'isError', value: 'false' },
-      { label: 'result', value: '18C and clear' },
-      { label: 'durationMs', value: '1,204 ms' },
-      { label: 'fulfilledBy', value: 'tool' },
-    ])
+      fieldHint('model.response.completed', 'usage.normalized.outputTokens', 48, nodeLabel),
+    ).toBe('Tokens the model wrote.')
+    expect(fieldHint('model.response.completed', 'outputTokens', 48, nodeLabel)).toBeUndefined()
   })
 
-  it('says where a restated field lives when the step only pointed at it', () => {
-    const pointed = rows('context.assembled', {
-      model: 'm',
-      systemPrompt: { hash: 'sha256:abc', seq: 4 },
-      toolSchemaVersions: [],
-    })
-    expect(pointed).toContainEqual({
-      label: 'systemPrompt',
-      value: 'unchanged since an earlier step of this run',
-    })
-    const blob = rows('context.assembled', {
-      model: 'm',
-      systemPrompt: { hash: 'sha256:abc', uri: 'blob:1' },
-    })
-    expect(blob).toContainEqual({
-      label: 'systemPrompt',
-      value: 'kept outside the log, beside this event',
-    })
+  it('explains a name two types share by its own type', () => {
+    const status = (type: string) => fieldHint(type, 'status', 'paused', nodeLabel)
+    expect(status('run.status.changed')).toBe('The state the run is in now.')
+    expect(status('model.request.retried')).toBe("The provider's HTTP status.")
   })
 
-  it('reads a failure the same way wherever it was written', () => {
-    expect(
-      rows('step.failed', {
-        stepIndex: 2,
-        code: 'stale-head',
-        message: 'the head moved',
-        retriable: true,
-      }),
-    ).toEqual([
-      { label: 'stepIndex', value: '2' },
-      { label: 'code', value: 'stale-head' },
-      { label: 'message', value: 'the head moved' },
-      { label: 'retriable', value: 'true' },
-    ])
-    expect(
-      rows('tool.call.failed', { name: 'weather', code: 'timeout', message: 'took too long' }),
-    ).toEqual([
-      { label: 'name', value: 'weather' },
-      { label: 'code', value: 'timeout' },
-      { label: 'message', value: 'took too long' },
-    ])
-  })
-
-  it('leaves out anything the event did not record', () => {
-    expect(rows('run.completed', {})).toEqual([])
-    expect(rows('something.new', { anything: 1 })).toEqual([])
-    expect(rows('run.started', undefined)).toEqual([])
-  })
-
-  it('says what a retry saw and how long it waited', () => {
-    expect(
-      rows('model.request.retried', {
-        attempt: 1,
-        code: 'rate_limit_error',
-        message: 'rate limited',
-        status: 429,
-        retryAfterMs: 1200,
-        delayMs: 1200,
-      }),
-    ).toEqual([
-      { label: 'attempt', value: '1' },
-      { label: 'code', value: 'rate_limit_error' },
-      { label: 'message', value: 'rate limited' },
-      { label: 'status', value: '429' },
-      { label: 'retryAfterMs', value: '1,200 ms' },
-      { label: 'delayMs', value: '1,200 ms' },
-    ])
-    // A failure with no HTTP response has no status and no wait the provider
-    // asked for, so neither line appears.
-    expect(
-      rows('model.request.retried', {
-        attempt: 2,
-        code: 'connection-error',
-        message: 'connection lost',
-        delayMs: 500,
-      }),
-    ).toEqual([
-      { label: 'attempt', value: '2' },
-      { label: 'code', value: 'connection-error' },
-      { label: 'message', value: 'connection lost' },
-      { label: 'delayMs', value: '500 ms' },
-    ])
-  })
-
-  it('counts the retries a response survived', () => {
-    expect(
-      rows('model.response.completed', { stopReason: 'end', deltaCount: 2, retries: 2 }),
-    ).toContainEqual({ label: 'retries', value: '2' })
+  it('names the message an id stands for', () => {
+    expect(fieldHint('context.assembled', 'headNodeId', 'n1', nodeLabel)).toBe(
+      'The message the request was built from. It is “user: Plan two days in Kyoto”.',
+    )
+    expect(fieldHint('context.assembled', 'headNodeId', 'n9', nodeLabel)).toBe(
+      'The message the request was built from.',
+    )
   })
 })
 
 describe('eventOwner', () => {
-  const runs = new Map([
-    ['r1', { sequence: 1, modelCalls: 3 }],
-    ['r2', { sequence: 2, modelCalls: 1 }],
-  ])
+  const runs = new Map([['r1', { sequence: 1 }]])
 
   it('names the run and the step inside it', () => {
     expect(eventOwner({ type: 'model.request.started', runId: 'r1', stepIndex: 2 }, runs)).toBe(
-      'run 1 s2',
+      'run 1, step 2',
     )
-  })
-
-  it('leaves the step off a run that only called the model once', () => {
-    expect(eventOwner({ type: 'step.started', runId: 'r2', stepIndex: 0 }, runs)).toBe('run 2')
   })
 
   it('leaves the step off an event that brackets the whole run', () => {
@@ -277,7 +161,7 @@ describe('eventOwner', () => {
   })
 
   it('falls back to the run id when the run is not in the listing', () => {
-    expect(eventOwner({ type: 'run.started', runId: 'r9' }, runs)).toBe('r9')
+    expect(eventOwner({ type: 'run.started', runId: 'r9' }, runs)).toBe('run r9')
   })
 })
 

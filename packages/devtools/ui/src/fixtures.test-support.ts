@@ -61,9 +61,7 @@ export function event(
   seq: number,
   ts: number,
   type: string,
-  extra: Partial<
-    Omit<TimelineEvent, 'seq' | 'ts' | 'type' | 'payload' | 'runId' | 'causedByRunId'>
-  > & {
+  extra: Partial<Omit<TimelineEvent, 'seq' | 'ts' | 'type' | 'runId' | 'causedByRunId'>> & {
     readonly runId?: string
     /** The run whose work produced a conversation event, such as a reply it appended. */
     readonly causedByRunId?: string
@@ -390,4 +388,4 @@ export const HEALTH_CLEAN = {
  * A link that opens the screen on the event stream. The screen opens on the
  * chat otherwise, so a test about stream rows asks for the stream this way.
  */
-export const ON_EVENTS: Place = { picks: new Map(), lenses: [], wide: false, events: true }
+export const ON_EVENTS: Place = { picks: new Map(), lenses: [], events: true }

@@ -71,7 +71,7 @@ Costs read `no price` until you give `whorl-dev` a price list, because Whorl shi
 
 ## Look at the log
 
-Press **Events** above the chat. This is the log itself, one entry for each thing that
+Press **Events** above the chat. This is the log itself, one row for each thing that
 happened. For your turn, these are the ones to notice:
 
 | Event                      | What it says                                 |

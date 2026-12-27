@@ -20,7 +20,19 @@ const asObject = (value: unknown): readonly (readonly [string, unknown])[] | und
     ? Object.entries(value)
     : undefined
 
-function JsonNode(props: { readonly value: unknown; readonly depth: number }) {
+const under = (path: string | undefined, key: string): string =>
+  path === undefined || path === '' ? key : `${path}.${key}`
+
+/** What a field means, looked up by its path from the top, such as `usage.normalized`. */
+export type JsonHint = (path: string, value: unknown) => string | undefined
+
+function JsonNode(props: {
+  readonly value: unknown
+  readonly depth: number
+  /** The path to this value. Empty at the top. */
+  readonly path?: string | undefined
+  readonly hint?: JsonHint | undefined
+}) {
   const innerPad = () => '\n' + '  '.repeat(props.depth + 1)
   const closePad = () => '\n' + '  '.repeat(props.depth)
   return (
@@ -62,9 +74,22 @@ function JsonNode(props: { readonly value: unknown; readonly depth: number }) {
               {([key, value], index) => (
                 <>
                   {innerPad()}
-                  <span class="json-key">{JSON.stringify(key)}</span>
+                  <span
+                    class="json-key"
+                    classList={{
+                      'json-hinted': props.hint?.(under(props.path, key), value) !== undefined,
+                    }}
+                    title={props.hint?.(under(props.path, key), value)}
+                  >
+                    {JSON.stringify(key)}
+                  </span>
                   <span class="json-punct">: </span>
-                  <JsonNode value={value} depth={props.depth + 1} />
+                  <JsonNode
+                    value={value}
+                    depth={props.depth + 1}
+                    path={under(props.path, key)}
+                    hint={props.hint}
+                  />
                   <Show when={index() < entries.length - 1}>
                     <span class="json-punct">,</span>
                   </Show>
@@ -84,6 +109,8 @@ export function JsonView(props: {
   readonly value: unknown
   /** What the toolbar calls the value. An event's own payload is the usual one. */
   readonly label?: string
+  /** What each field means, for the hover on its name. */
+  readonly hint?: JsonHint
 }) {
   const text = createMemo(() => JSON.stringify(props.value, undefined, 2) ?? 'undefined')
   const [copied, setCopied] = createSignal(false)
@@ -104,7 +131,7 @@ export function JsonView(props: {
       </div>
       <Show when={text().length <= COLOR_LIMIT} fallback={<pre class="json-body">{text()}</pre>}>
         <pre class="json-body">
-          <JsonNode value={props.value} depth={0} />
+          <JsonNode value={props.value} depth={0} hint={props.hint} />
         </pre>
       </Show>
     </div>

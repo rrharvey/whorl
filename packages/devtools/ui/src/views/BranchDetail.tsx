@@ -1,9 +1,7 @@
 /**
  * The rail when the cursor sits on a way forward at a split: what is down that
  * side of the conversation, and how to take it.
- *
- * Unlike the event views, nothing here is folded up to a point in time — a way
- * forward is a whole side of the tree, so every number counts all of it.
+ * Every number here counts all of that side.
  */
 
 import type { ConversationTreeView } from '../../../dist/advanced.js'
@@ -38,7 +36,7 @@ export function BranchDetail(props: {
         way {which()} of {props.options.length}
         <Show when={props.option.chosen}> · the one being followed</Show>
       </p>
-      <p class="view-scope micro-label">everything recorded down this way, not folded to a point</p>
+      <p class="view-scope micro-label">everything recorded down this way</p>
 
       <div class="fact">
         <span class="fact-label micro-label">splits after</span>

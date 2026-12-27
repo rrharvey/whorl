@@ -1,6 +1,6 @@
 /**
  * Where a place in a conversation is named: which event or which thing is
- * open, which way was taken at each split, and which lenses are lit. It rides in the URL so a
+ * open, which way was taken at each split, and which filters are on. It rides in the URL so a
  * reload lands back where it was and a link points at one row rather than at
  * the top of a stream.
  *
@@ -27,9 +27,8 @@ export interface Place {
   readonly option?: { readonly atNodeId: string; readonly nodeId: string }
   /** Which way was taken at each split, as node id to node id. */
   readonly picks: ReadonlyMap<string, string>
-  /** The lit lenses, by name. Checked against the real ones by whoever reads them. */
+  /** The filters that are on, by name. Checked against the real ones by whoever reads them. */
   readonly lenses: readonly string[]
-  readonly wide: boolean
   /**
    * The screen is on the event stream. Absent means the chat, which is where a
    * conversation opens.
@@ -134,7 +133,6 @@ function parsePlace(query: string): Place | undefined {
     ...readOption(params.get('opt')),
     picks,
     lenses,
-    wide: params.get('wide') === '1',
     ...(params.get('view') === 'events' ? { events: true } : {}),
     ...readThing(params.get('sel')),
     ...readRow(params.get('row')),
@@ -145,7 +143,6 @@ function parsePlace(query: string): Place | undefined {
     place.option === undefined &&
     picks.size === 0 &&
     lenses.length === 0 &&
-    !place.wide &&
     place.events !== true &&
     place.thing === undefined &&
     place.row === undefined &&
@@ -221,7 +218,6 @@ function placeQuery(place: Place | undefined): string {
     parts.push(`pick=${picks.join(',')}`)
   }
   if (place.lenses.length > 0) parts.push(`lens=${place.lenses.join(',')}`)
-  if (place.wide) parts.push('wide=1')
   if (place.events === true) parts.push('view=events')
   if (place.thing !== undefined) parts.push(`sel=${thingQuery(place.thing)}`)
   if (place.row !== undefined) parts.push(`row=${encodeURIComponent(place.row)}`)
