@@ -23,8 +23,8 @@ price, or cannot measure at all, stops the experiment as `ceiling-unenforceable`
 - The ceiling is soft. The most an experiment can overshoot is the trial in flight.
 - A meter that stops or falls behind stops the experiment, because a ceiling nobody can
   read cannot be enforced.
-- A summarization inside a trial is not counted yet
-  ([#47](https://github.com/rrharvey/whorl/issues/47)).
+- The spend reading includes the sub-runs the projection has recorded under each trial,
+  such as a summarization.
 
 ## Options rejected
 
