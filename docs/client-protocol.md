@@ -2,27 +2,25 @@
 
 <!-- covers: packages/whorl/src/browser/** packages/whorl/src/client/** -->
 
-A whorl host talks to its clients over one [stream](./glossary.md#stream) per [conversation](./glossary.md#conversation) and a handful of
-HTTP routes. This page is the contract for a client written in any language. It says
-what goes over the wire, how a client rebuilds the conversation from it, how it resumes
-after a dropped connection, and what it may and may not assume. `@rharvey/whorl/browser` is the
-reference client, and the rules here are the ones it follows.
+A whorl host talks to its clients over one [stream](./glossary.md#stream) per
+[conversation](./glossary.md#conversation) and a handful of HTTP routes. This page is the contract
+for a client written in any language. It says what goes over the wire, how a client rebuilds the
+conversation from it, how it resumes after a dropped connection, and what it may and may not assume.
+`@rharvey/whorl/browser` is the reference client, and the rules here are the ones it follows.
 
-The contract has three parts, all in
-[`packages/whorl/protocol/`](../packages/whorl/protocol). A JSON Schema describes
-every [event](./glossary.md#event), frame, and HTTP body. Eight fixtures record whole conversations as a client
-sees them, with the state the reference client is in at chosen points. A fixture schema
-describes the fixture files. A Swift or Kotlin client proves it conforms by replaying
-the fixtures and matching every [checkpoint](./glossary.md#checkpoint).
+The contract has three parts, all in [`packages/whorl/protocol/`](../packages/whorl/protocol). A
+JSON Schema describes every [event](./glossary.md#event), frame, and HTTP body. Eight fixtures
+record whole conversations as a client sees them, with the state the reference client is in at
+chosen points. A fixture schema describes the fixture files. A Swift or Kotlin client proves it
+conforms by replaying the fixtures and matching every [checkpoint](./glossary.md#checkpoint).
 
-The core rules, up front. Every request names protocol version 1 in a `Whorl-Protocol`
-header. The client builds its message tree from durable events alone.
-Token [deltas](./glossary.md#delta) show the answer early, may be dropped, and never replay, so a client throws
-away streamed text on each new connection. The client saves one position per
-stream, read from each event's own `seq`, and sends both when it reconnects. It drops a
-second copy of any event id. Every write names the [head](./glossary.md#head) the client believes is current,
-and a stale one gets a 409 with the real head. Unknown event types and unknown fields
-get ignored.
+The core rules, up front. Every request names protocol version 1 in a `Whorl-Protocol` header. The
+client builds its message tree from durable events alone. Token [deltas](./glossary.md#delta) show
+the answer early, may be dropped, and never replay, so a client throws away streamed text on each
+new connection. The client saves one position per stream, read from each event's own `seq`, and
+sends both when it reconnects. It drops a second copy of any event id. Every write names the
+[head](./glossary.md#head) the client believes is current, and a stale one gets a 409 with the real
+head. Unknown event types and unknown fields get ignored.
 
 ## Where the contract lives
 
@@ -32,55 +30,56 @@ get ignored.
 | `fixture.schema.json`         | The shape of a fixture file                                                    |
 | `fixtures/*.json`             | Eight recorded conversations with checkpoints                                  |
 
-The schema uses JSON Schema draft 2020-12. Its root validates one client event. Every
-other shape sits under `$defs` by name: `SseFrame`, `StreamQuery`, `StaleHead`, and so on.
-The schema describes protocol version 1, and `ProtocolVersion` holds that number.
+The schema uses JSON Schema draft 2020-12. Its root validates one client event. Every other shape
+sits under `$defs` by name: `SseFrame`, `StreamQuery`, `StaleHead`, and so on. The schema describes
+protocol version 1, and `ProtocolVersion` holds that number.
 
-The published schema allows fields and event types it does not list, because a client
-ignores what it does not recognize. The tests in `packages/whorl/src/browser` hold a strict copy of
-it against every event type, every frame and HTTP answer from a real
-[host](./glossary.md#host), and the fixtures, so a field the schema forgot fails the
-build. `WHORL_WRITE_FIXTURES=1` rewrites the fixtures after a deliberate change.
+The published schema allows fields and event types it does not list, because a client ignores what
+it does not recognize. The tests in `packages/whorl/src/browser` hold a strict copy of it against
+every event type, every frame and HTTP answer from a real [host](./glossary.md#host), and the
+fixtures, so a field the schema forgot fails the build. `WHORL_WRITE_FIXTURES=1` rewrites the
+fixtures after a deliberate change.
 
 ## The protocol version
 
 Every request and stream connection sends the header `Whorl-Protocol: 1`, as plain digits. A request
 with no version, or one the host can't speak, gets
-`406 {"error":"unsupported-protocol","supported":[1]}` before the host checks who is calling. No other
-answer uses 406. Retrying can't fix it, so a client stops and tells the user. If every number in
-`supported` is higher than the client's own, the user needs a newer app.
+`406 {"error":"unsupported-protocol","supported":[1]}` before the host checks who is calling. No
+other answer uses 406. Retrying can't fix it, so a client stops and tells the user. If every number
+in `supported` is higher than the client's own, the user needs a newer app.
 
-The number stays the same for a change every client already ignores: a new field, a new event type, or a
-new value in a list that may grow. It goes up when a field is removed or renamed, or when an event comes
-to mean something else.
+The number stays the same for a change every client already ignores: a new field, a new event type,
+or a new value in a list that may grow. It goes up when a field is removed or renamed, or when an
+event comes to mean something else.
 
 ## Connecting
 
-A client opens `GET /conversations/{id}/stream`. The host answers with server-sent events
-(SSE), the web's standard for a one-way stream of text messages over a plain HTTP
-response, with content type `text/event-stream`.
+A client opens `GET /conversations/{id}/stream`. The host answers with server-sent events (SSE), the
+web's standard for a one-way stream of text messages over a plain HTTP response, with content type
+`text/event-stream`.
 
-A client sends whatever credential the host asks for on every request and reconnect.
-The host answers 401 for no identity and 403 for no access, before the route runs. A 403
-with `{"error":"access-denied"}` is about this one conversation. A client stops reconnecting
-its stream, because asking again gets the same answer. The host may also end an open stream
-when it takes a user's access away, and the reconnect then gets that 403. The
-schema leaves identity out of every request shape. The reference host's `identity` function is in [`hosting.md`](./hosting.md).
+A client sends whatever credential the host asks for on every request and reconnect. The host
+answers 401 for no identity and 403 for no access, before the route runs. A 403 with
+`{"error":"access-denied"}` is about this one conversation. A client stops reconnecting its stream,
+because asking again gets the same answer. The host may also end an open stream when it takes a
+user's access away, and the reconnect then gets that 403. The schema leaves identity out of every
+request shape. The reference host's `identity` function is in [`hosting.md`](./hosting.md).
 
 The protocol's own query parameters are three:
 
-- `runId`: one [run](./glossary.md#run) to watch besides the conversation. A connection watches at most one.
+- `runId`: one [run](./glossary.md#run) to watch besides the conversation. A connection watches at
+  most one.
 - `sinceConversationSeq`: the highest `seq` seen on the conversation stream.
 - `sinceRunSeq`: the highest `seq` seen on the watched run's stream.
 
-A client leaves out a position it has never moved. The host replays everything after each
-position, then stays open and sends new events as they land.
+A client leaves out a position it has never moved. The host replays everything after each position,
+then stays open and sends new events as they land.
 
 ## Frames
 
-Each frame is an `event:` line, an `id:` line on durable events, one `data:` line holding
-the event as JSON, and a blank line. The `event:` line repeats the event's `type`, so a
-client may switch on either.
+Each frame is an `event:` line, an `id:` line on durable events, one `data:` line holding the event
+as JSON, and a blank line. The `event:` line repeats the event's `type`, so a client may switch on
+either.
 
 ```
 event: message.appended
@@ -88,27 +87,25 @@ id: 3
 data: {"id":"evt_14","type":"message.appended","durability":"durable",...}
 ```
 
-The `id:` line carries the event's `seq`, and a client never resumes from it. The
-conversation and every run number their events separately from 1, so two frames on one
-connection can carry the same `id:`. For the same reason the protocol does not use the
-`Last-Event-ID` header.
+The `id:` line carries the event's `seq`, and a client never resumes from it. The conversation and
+every run number their events separately from 1, so two frames on one connection can carry the same
+`id:`. For the same reason the protocol does not use the `Last-Event-ID` header.
 
-One frame breaks the pattern. `caught-up`, with `data: {"protocol":1}`, arrives once per
-connection, after the host has replayed everything since the client's positions. Its
-`protocol` is the version the connection speaks. A client may show "live" from that point. Deltas can arrive before it, because they flow from the moment the
-connection opens.
+One frame breaks the pattern. `caught-up`, with `data: {"protocol":1}`, arrives once per connection,
+after the host has replayed everything since the client's positions. Its `protocol` is the version
+the connection speaks. A client may show "live" from that point. Deltas can arrive before it,
+because they flow from the moment the connection opens.
 
 ## The events
 
-Every client event carries an envelope: `id`, `type`, `durability`, `ts`,
-`conversationId`, and `payload`, plus `runId`, `stepId`, `toolCallId`, `seq`, and
-`causedBy` where they apply. `ts` is wall-clock time for display only. `causedBy` may name
-an event the client never receives.
+Every client event carries an envelope: `id`, `type`, `durability`, `ts`, `conversationId`, and
+`payload`, plus `runId`, `stepId`, `toolCallId`, `seq`, and `causedBy` where they apply. `ts` is
+wall-clock time for display only. `causedBy` may name an event the client never receives.
 
-`durability` splits the events in two. A durable event has a `seq` and is a fact. A
-transient event has no `seq`, may be dropped or merged, and repeats something a later
-durable event says. `runId` says which stream a durable event counts on. A durable event
-with a `runId` counts on that run's stream, and one without counts on the conversation's.
+`durability` splits the events in two. A durable event has a `seq` and is a fact. A transient event
+has no `seq`, may be dropped or merged, and repeats something a later durable event says. `runId`
+says which stream a durable event counts on. A durable event with a `runId` counts on that run's
+stream, and one without counts on the conversation's.
 
 <!-- generated: client-events. Run pnpm docs:generate to update it, never edit it by hand. -->
 
@@ -140,140 +137,134 @@ with a `runId` counts on that run's stream, and one without counts on the conver
 
 <!-- end generated -->
 
-`tool.call.expired` names its call in `toolCallId`, so a client drops that pending call
-when the event arrives. Events in older logs carry no `toolCallId`.
+`tool.call.expired` names its call in `toolCallId`, so a client drops that pending call when the
+event arrives. Events in older logs carry no `toolCallId`.
 
-The host's [projection](./glossary.md#projection) drops everything else before it reaches the stream. The prompt
-[recipe](./glossary.md#recipe) (`context.assembled`), the request record (`model.request.started`), provider
-retries, [slot](./glossary.md#slot) writes, and the deletion mark never go out. Neither do reasoning deltas or
-partial tool arguments. Most tools' arguments are withheld, and a delta carries no tags to
-redact by, so `toClientEvent` keeps argument deltas off the stream entirely.
+The host's [projection](./glossary.md#projection) drops everything else before it reaches the
+stream. The prompt [recipe](./glossary.md#recipe) (`context.assembled`), the request record
+(`model.request.started`), provider retries, [slot](./glossary.md#slot) writes, and the deletion
+mark never go out. Neither do reasoning deltas or partial tool arguments. Most tools' arguments are
+withheld, and a delta carries no tags to redact by, so `toClientEvent` keeps argument deltas off the
+stream entirely.
 
-`toClientEvent` builds each payload from a list of named fields, and drops any other
-field whatever tags a host reveals.
+`toClientEvent` builds each payload from a list of named fields, and drops any other field whatever
+tags a host reveals.
 
 The dropped events still took their numbers, so a run's `seq` jumps on the client side.
-`step.started` at 2 and `model.response.completed` at 5 is normal. A client never treats a
-gap in `seq` as loss.
+`step.started` at 2 and `model.response.completed` at 5 is normal. A client never treats a gap in
+`seq` as loss.
 
-Content rides events as a list of parts, and each part's `kind` says where its bytes are.
-An `inline` part holds them in `data`, a `ref` part points at a stored [blob](./glossary.md#blob) by `uri`, and
-a `redacted` part means the host withheld them. All three carry `mediaType`, `bytes`,
-`hash`, and `tags`. By default a client
-sees the user's words and the model's output, and every tool result arrives redacted. A
-call's arguments arrive `inline` when a person has to answer it, or when its tool sets
-`showArguments`, and redacted otherwise. So does the `endTurn` text on `tool.call.completed` while a guardrail
-checks endings, because it is tagged `internal` until the check passes. The tags are `user-content`, `model-output`, `internal`,
-`tool-io` and `secret`, and a client treats a part with no tags as private.
+Content rides events as a list of parts, and each part's `kind` says where its bytes are. An
+`inline` part holds them in `data`, a `ref` part points at a stored [blob](./glossary.md#blob) by
+`uri`, and a `redacted` part means the host withheld them. All three carry `mediaType`, `bytes`,
+`hash`, and `tags`. By default a client sees the user's words and the model's output, and every tool
+result arrives redacted. A call's arguments arrive `inline` when a person has to answer it, or when
+its tool sets `showArguments`, and redacted otherwise. So does the `endTurn` text on
+`tool.call.completed` while a guardrail checks endings, because it is tagged `internal` until the
+check passes. The tags are `user-content`, `model-output`, `internal`, `tool-io` and `secret`, and a
+client treats a part with no tags as private.
 
 ## Building the tree
 
-A fold is a function that reads events in order and builds up a view, like `reduce` over
-an array. The client folds the tree from three durable events and nothing else.
+A fold is a function that reads events in order and builds up a view, like `reduce` over an array.
+The client folds the tree from three durable events and nothing else.
 
-- `message.appended` adds the [node](./glossary.md#node) under `parentNodeId` and moves the head to it. A node
-  already in the tree, or a parent the client has never seen, leaves the tree unchanged.
-- `branch.created` records that the next message starts a [branch](./glossary.md#branch) at `fromNodeId`. It is
-  descriptive, because the fork already shows as a node with two children. Its `reason`
-  is `edit`, `regenerate`, `retry`, or `fork`, and the list may grow.
+- `message.appended` adds the [node](./glossary.md#node) under `parentNodeId` and moves the head to
+  it. A node already in the tree, or a parent the client has never seen, leaves the tree unchanged.
+- `branch.created` records that the next message starts a [branch](./glossary.md#branch) at
+  `fromNodeId`. It is descriptive, because the fork already shows as a node with two children. Its
+  `reason` is `edit`, `regenerate`, `retry`, or `fork`, and the list may grow.
 - `path.moved` moves the head to a node that already exists. It appends nothing.
 
 The current path runs from a root down through parents to the head.
 
-Nothing orders events across streams. The answer's `message.appended` travels on the
-conversation stream and its `model.response.completed` on the run stream, and either can
-arrive first. When it resends history, the reference host sends the conversation's events before the
-run's.
+Nothing orders events across streams. The answer's `message.appended` travels on the conversation
+stream and its `model.response.completed` on the run stream, and either can arrive first. When it
+resends history, the reference host sends the conversation's events before the run's.
 
-An assistant message with `fromToolCall` set has no model response at all. A tool's
-result wrote it, so no deltas come before it and no `model.response.completed` follows.
-The client folds it like any other message.
+An assistant message with `fromToolCall` set has no model response at all. A tool's result wrote it,
+so no deltas come before it and no `model.response.completed` follows. The client folds it like any
+other message.
 
 ## Provisional state
 
 Two things are in flight until a durable event settles them.
 
-**Streamed text.** Each `model.output.delta` carries `anchorId`, `deltaIndex`, and
-`text`. The client joins the text per `anchorId` in arrival order. `anchorId` names an
-event the client never receives, so it is only a grouping key. A gap in `deltaIndex`
-means a delta was dropped or merged, and both are legal. The streamed text for a [step](./glossary.md#step)
-clears when `model.response.completed` or `model.response.failed` arrives with the same
-`runId` and `stepId`.
+**Streamed text.** Each `model.output.delta` carries `anchorId`, `deltaIndex`, and `text`. The
+client joins the text per `anchorId` in arrival order. `anchorId` names an event the client never
+receives, so it is only a grouping key. A gap in `deltaIndex` means a delta was dropped or merged,
+and both are legal. The streamed text for a [step](./glossary.md#step) clears when
+`model.response.completed` or `model.response.failed` arrives with the same `runId` and `stepId`.
 
-Those two events travel on the run stream, so a client watching only the conversation
-never sees them. The reference client watches the run while it is active for that reason.
-Deltas reach every connection to the conversation either way.
+Those two events travel on the run stream, so a client watching only the conversation never sees
+them. The reference client watches the run while it is active for that reason. Deltas reach every
+connection to the conversation either way.
 
-The answer's message often lands before the event that clears its deltas. The reference
-client shows both for that moment, and a client may instead hide the streamed text once
-the message lands.
+The answer's message often lands before the event that clears its deltas. The reference client shows
+both for that moment, and a client may instead hide the streamed text once the message lands.
 
-**Pending tool calls.** A call becomes pending at `tool.call.requested`, and its status
-follows `started` and `completed`. It stays pending until a tool-role message naming its
-`toolCallId` lands in the tree. The assistant message that asked for the call does not
-settle it, because that is exactly when a client shows "waiting for you" on a client-side
-tool, or asks a person to approve a call. `tool.call.authorized` moves a call to
-`authorized`. `tool.call.denied` and `tool.call.failed`
+**Pending tool calls.** A call becomes pending at `tool.call.requested`, and its status follows
+`started` and `completed`. It stays pending until a tool-role message naming its `toolCallId` lands
+in the tree. The assistant message that asked for the call does not settle it, because that is
+exactly when a client shows "waiting for you" on a client-side tool, or asks a person to approve a
+call. `tool.call.authorized` moves a call to `authorized`. `tool.call.denied` and `tool.call.failed`
 settle a call at once, because no result message follows them.
 
 ## Following a run
 
-The 202 from `POST /conversations/{id}/messages` carries the new `runId`, and the client
-reconnects watching it. A client that did not start the run, such as a reloaded page,
-finds it through `run.status.changed` markers on the conversation stream. Each one names a
-run and its status: `running`, `paused`, or `finished`. The reference client reads only
-the last marker before `caught-up`, so a long history does not set off one reconnect per
-old run.
+The 202 from `POST /conversations/{id}/messages` carries the new `runId`, and the client reconnects
+watching it. A client that did not start the run, such as a reloaded page, finds it through
+`run.status.changed` markers on the conversation stream. Each one names a run and its status:
+`running`, `paused`, or `finished`. The reference client reads only the last marker before
+`caught-up`, so a long history does not set off one reconnect per old run.
 
-A run ends with `run.completed` or `run.failed`. A cancelled run ends with `run.failed`
-and code `cancelled`, whether it was working or paused. Once the run ends, the client stops watching it.
+A run ends with `run.completed` or `run.failed`. A cancelled run ends with `run.failed` and code
+`cancelled`, whether it was working or paused. Once the run ends, the client stops watching it.
 
-A client-side tool pauses the run, and so does a call that needs a person's approval.
-`run.paused` names the call, and a `paused` marker names it on the conversation stream.
-Both carry `waitingFor`, which says what the run waits for:
+A client-side tool pauses the run, and so does a call that needs a person's approval. `run.paused`
+names the call, and a `paused` marker names it on the conversation stream. Both carry `waitingFor`,
+which says what the run waits for:
 
-- `result`: a client-side tool's answer. The client sends it with
-  `POST /runs/{runId}/tool-result`.
-- `approval`: a person's yes or no on a call that has not started. The client sends it
-  with `POST /runs/{runId}/tool-decision`, as `decision` with `approved` and an optional
-  `reason`. A yes runs the call on the host. A no writes `tool.call.denied` with code
-  `declined` ([`approving-tool-calls.md`](./approving-tool-calls.md)).
+- `result`: a client-side tool's answer. The client sends it with `POST /runs/{runId}/tool-result`.
+- `approval`: a person's yes or no on a call that has not started. The client sends it with
+  `POST /runs/{runId}/tool-decision`, as `decision` with `approved` and an optional `reason`. A yes
+  runs the call on the host. A no writes `tool.call.denied` with code `declined`
+  ([`approving-tool-calls.md`](./approving-tool-calls.md)).
 
-Someone else may answer first, from another tab or device. The call's
-`tool.call.authorized`, `denied`, `completed` or `failed` then arrives on the run stream
-after `run.paused`, and the run waits for nothing.
+Someone else may answer first, from another tab or device. The call's `tool.call.authorized`,
+`denied`, `completed` or `failed` then arrives on the run stream after `run.paused`, and the run
+waits for nothing.
 
-A user may also stop the run in place of answering, with `POST /runs/{runId}/cancel`. The
-client sends `conversationId`, because the host finds a paused run only through its
-conversation. The waiting call gets a tool message with `isError`, and then
-`tool.call.denied` or `tool.call.failed` with code `cancelled`.
+A user may also stop the run in place of answering, with `POST /runs/{runId}/cancel`. The client
+sends `conversationId`, because the host finds a paused run only through its conversation. The
+waiting call gets a tool message with `isError`, and then `tool.call.denied` or `tool.call.failed`
+with code `cancelled`.
 
-A log written before approvals existed has no `waitingFor`, which means `result`. Either
-way the run resumes on the same stream.
+A log written before approvals existed has no `waitingFor`, which means `result`. Either way the run
+resumes on the same stream.
 
 ## Reconnecting
 
-A dropped connection costs nothing durable. The client reconnects with its two positions,
-and the host sends only what is newer. The rules:
+A dropped connection costs nothing durable. The client reconnects with its two positions, and the
+host sends only what is newer. The rules:
 
-- **One position per stream, from the event's `seq`.** A durable event with no `runId`
-  moves the conversation position. One with the watched run's `runId` moves the run
-  position. An event from any other run moves nothing.
-- **A new run starts its position at zero.** Watching a different run, or none, resets
-  the run position and keeps the conversation one.
-- **Drop the second copy of an id.** Delivery is at-least-once, so a resend is legal.
-  The positions already stop most replays, so the reference client remembers only the
-  last 1,024 ids.
-- **Throw away streamed text on every new connection, the first one included.** Deltas
-  never replay. Text streamed before the drop may have missed pieces, and the pieces sent
-  while the client was away are gone.
-- **Keep the pending tool calls of the run you still watch.** They come from durable
-  events, and the host sends nothing from before the run position again, so a call thrown
-  away would never come back. Throw away the calls of a run you stop watching.
+- **One position per stream, from the event's `seq`.** A durable event with no `runId` moves the
+  conversation position. One with the watched run's `runId` moves the run position. An event from
+  any other run moves nothing.
+- **A new run starts its position at zero.** Watching a different run, or none, resets the run
+  position and keeps the conversation one.
+- **Drop the second copy of an id.** Delivery is at-least-once, so a resend is legal. The positions
+  already stop most replays, so the reference client remembers only the last 1,024 ids.
+- **Throw away streamed text on every new connection, the first one included.** Deltas never replay.
+  Text streamed before the drop may have missed pieces, and the pieces sent while the client was
+  away are gone.
+- **Keep the pending tool calls of the run you still watch.** They come from durable events, and the
+  host sends nothing from before the run position again, so a call thrown away would never come
+  back. Throw away the calls of a run you stop watching.
 
-After a reconnect, streamed text restarts at whatever delta arrives next, so a client may
-show only the end of an answer until the message lands. A `deltaIndex` above 0 on the
-first delta for an anchor tells the client it joined part way.
+After a reconnect, streamed text restarts at whatever delta arrives next, so a client may show only
+the end of an answer until the message lands. A `deltaIndex` above 0 on the first delta for an
+anchor tells the client it joined part way.
 
 ## Writing, and the head guard
 
@@ -294,64 +285,60 @@ first delta for an anchor tells the client it joined part way.
 
 <!-- end generated -->
 
-Every route that moves the head takes `expectedHeadNodeId`: the head the client believes
-is current, or `null` to claim the conversation is empty. The key is required either way.
-When another tab or device moved the head first, the host refuses the write with
-`409 {"error":"stale-head","actualHead":...}`. Nothing was written. The client adopts
-`actualHead` and lets the user decide. It never resends the user's text by itself,
-because the user wrote it against a conversation that has since changed.
+Every route that moves the head takes `expectedHeadNodeId`: the head the client believes is current,
+or `null` to claim the conversation is empty. The key is required either way. When another tab or
+device moved the head first, the host refuses the write with
+`409 {"error":"stale-head","actualHead":...}`. Nothing was written. The client adopts `actualHead`
+and lets the user decide. It never resends the user's text by itself, because the user wrote it
+against a conversation that has since changed.
 
-The 202 from a send carries the new head, so a quick second write need not wait for the
-stream to deliver it.
+The 202 from a send carries the new head, so a quick second write need not wait for the stream to
+deliver it.
 
-A send may carry `agent`, the agent the message is for, on a host that serves several. The
-first message of a new conversation binds the conversation to that agent, and a send that
-leaves it out gets the host's default agent. A send for a conversation of another agent
-gets `409 {"error":"other-agent","agent":...}`, where `agent` names the conversation's
-agent, or `null` for one with no binding. Nothing was written, and resending the same
-request cannot succeed. The branch, path and tool-result routes give the same 409 for a
-conversation of an agent the host does not serve
-([`serving-several-agents.md`](./serving-several-agents.md)).
+A send may carry `agent`, the agent the message is for, on a host that serves several. The first
+message of a new conversation binds the conversation to that agent, and a send that leaves it out
+gets the host's default agent. A send for a conversation of another agent gets
+`409 {"error":"other-agent","agent":...}`, where `agent` names the conversation's agent, or `null`
+for one with no binding. Nothing was written, and resending the same request cannot succeed. The
+branch, path and tool-result routes give the same 409 for a conversation of an agent the host does
+not serve ([`serving-several-agents.md`](./serving-several-agents.md)).
 
-A write to a deleted conversation gets `410 {"error":"deleted"}`, and retrying cannot fix
-it. Other refusals carry a short `error`: `not-running` from a cancel, `no-such-run` from
-`GET /runs/{runId}`, and `already-running` from a tool result sent to a run that is
-still going.
+A write to a deleted conversation gets `410 {"error":"deleted"}`, and retrying cannot fix it. Other
+refusals carry a short `error`: `not-running` from a cancel, `no-such-run` from `GET /runs/{runId}`,
+and `already-running` from a tool result sent to a run that is still going.
 
 ## Listing conversations
 
-`GET /conversations` answers with a page of the conversations the caller may read, most
-recently active first, as `conversations` and an optional `nextCursor`. The client sends
-`nextCursor` back as `cursor`, unchanged, until a page has none. A page may be short, or
-empty, and still have one, because the host skips conversations the caller may not read. A
-conversation that takes a message between two pages moves to the front. So a client asks
-again with no cursor to refresh, and drops a row whose id it already shows. A host whose
-storage cannot page this way answers 501.
+`GET /conversations` answers with a page of the conversations the caller may read, most recently
+active first, as `conversations` and an optional `nextCursor`. The client sends `nextCursor` back as
+`cursor`, unchanged, until a page has none. A page may be short, or empty, and still have one,
+because the host skips conversations the caller may not read. A conversation that takes a message
+between two pages moves to the front. So a client asks again with no cursor to refresh, and drops a
+row whose id it already shows. A host whose storage cannot page this way answers 501.
 
 ## Files
 
-A message carries files in two steps, so the message itself stays small JSON. The
-client first sends each file's raw bytes to `POST /conversations/{id}/blobs`, with the
-media type as its `Content-Type` and an optional `?name=`. The host answers 201 with the
-stored file's `uri`, `mediaType`, `bytes` and `hash`. The message then lists those files
-in `files`, each by `uri`, `mediaType` and `name`, and its `text` may be empty. A type
-the host does not take gets `415 {"error":"unsupported-media"}`. `GET
-/conversations/{id}/blobs?uri=` serves a file back to a caller who can see a message
-that names it, and answers 404 to anyone else. [`images-and-files.md`](./images-and-files.md)
-says what the model receives.
+A message carries files in two steps, so the message itself stays small JSON. The client first sends
+each file's raw bytes to `POST /conversations/{id}/blobs`, with the media type as its `Content-Type`
+and an optional `?name=`. The host answers 201 with the stored file's `uri`, `mediaType`, `bytes`
+and `hash`. The message then lists those files in `files`, each by `uri`, `mediaType` and `name`,
+and its `text` may be empty. A type the host does not take gets `415 {"error":"unsupported-media"}`.
+`GET /conversations/{id}/blobs?uri=` serves a file back to a caller who can see a message that names
+it, and answers 404 to anyone else. [`images-and-files.md`](./images-and-files.md) says what the
+model receives.
 
 ## Deletion
 
-Nothing on the stream says a conversation was deleted. The stream stays open and silent,
-a run that was going fails with code `conversation-deleted`, and the client learns of
-the deletion from the 410 its next write gets.
+Nothing on the stream says a conversation was deleted. The stream stays open and silent, a run that
+was going fails with code `conversation-deleted`, and the client learns of the deletion from the 410
+its next write gets.
 
 ## What a client must and must not assume
 
-A client must follow the rules above: send the version, ignore what it does not know,
-drop duplicate ids, build the tree from durable events, reset streamed text on each
-connection, and handle 409 and 410. It treats `ref` content as something to fetch and
-`redacted` content as present but withheld.
+A client must follow the rules above: send the version, ignore what it does not know, drop duplicate
+ids, build the tree from durable events, reset streamed text on each connection, and handle 409
+and 410. It treats `ref` content as something to fetch and `redacted` content as present but
+withheld.
 
 A client must not assume:
 
@@ -363,11 +350,11 @@ A client must not assume:
 
 ## The fixtures
 
-Each fixture is one conversation as a client sees it, as a list of connections. Each
-connection holds the `request` the client must send, the `frames` in arrival order, and
-`checkpoints` with the state expected after a given number of frames. A conforming client
-replays each connection with its own parser and fold, and compares its state at every
-checkpoint. `protocol-fixtures.test.ts` does this with `@rharvey/whorl/browser`'s own code.
+Each fixture is one conversation as a client sees it, as a list of connections. Each connection
+holds the `request` the client must send, the `frames` in arrival order, and `checkpoints` with the
+state expected after a given number of frames. A conforming client replays each connection with its
+own parser and fold, and compares its state at every checkpoint. `protocol-fixtures.test.ts` does
+this with `@rharvey/whorl/browser`'s own code.
 
 | Fixture              | What it shows                                                                |
 | -------------------- | ---------------------------------------------------------------------------- |

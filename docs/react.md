@@ -1,37 +1,30 @@
-# Using Whorl from React
+# Building a chat page in React
 
 <!-- covers: packages/react/src/** packages/whorl/src/browser/client.ts -->
 
-`useConversation` puts a Whorl [conversation](./glossary.md#conversation) in a React
-component. Give it the address of your [HTTP host](./hosting.md) and a conversation id. It
-returns the messages, the answer as it streams in, and the functions that send a message,
-upload a file, stop a [run](./glossary.md#run) and answer a tool call. The component
-renders again whenever any of that changes. `useConversationList` loads the signed-in user's
-past conversations, for the list beside the chat. The hooks live in their own package,
-`@rharvey/whorl-react`, so an app without React never installs React.
+Two React hooks turn your [server](./hosting.md) into a chat page. `useConversation` gives a
+component the messages, the answer as it is being written, and functions to send, stop and answer.
+`useConversationList` gives it the user's past conversations, for the list beside the chat.
 
-`useConversation` connects when the component mounts and disconnects when it unmounts. Everything
-it shows comes from the server's log, so a page reload or a second tab rebuilds the same
-conversation, and a dropped connection picks up where it stopped. You keep no copy of the
-messages in your own state.
+The hooks draw nothing. You write the page, and the examples here are a starting point to copy.
 
-The hooks draw nothing. You write the markup, and the examples below are a starting point
-to copy. They are a thin layer over the browser client that
-[`hosting.md`](./hosting.md#the-browser-side) describes, so everything that page says
-about the state and the errors holds here too.
+You keep no copy of the messages yourself. Everything comes from the server, so reloading the page
+or opening a second tab shows the same conversation, and a lost connection picks up where it was.
+The component updates by itself whenever something changes.
 
-Read this page to build a chat page with a history list, to answer a tool that waits for the user, and to
-learn what to watch for with sign-in, server rendering and long conversations. You need a
-running host first. [`examples/web-host`](../examples/web-host) is one you can copy, and
-it answers from a scripted model, so you can build the page before you have an API key.
+You need a running server first. [`examples/web-host`](../examples/web-host) is one you can copy. It
+answers from a script and needs no API key, so you can build the page before you have a model.
+
+Three things catch people out. Wait until the hook says `live` before you let the user send. Give
+the page a new `key` when a different user signs in, or they will see the last user's messages. And
+with Next.js, put `'use client'` at the top of the file. The last section explains these and a few
+more.
 
 ## A chat page
 
 ```sh
 pnpm add @rharvey/whorl @rharvey/whorl-react
 ```
-
-The hooks work with React 18 and later.
 
 ```tsx
 import { useState } from 'react'
@@ -95,23 +88,15 @@ function Message({ message }: { message: Conversation['messages'][number] }) {
 }
 ```
 
-- **Wait for `live` before you send.** Until then the hook may not have the latest message
-  yet, and the host refuses a message that does not follow the latest one with a
-  `StaleHeadConflict`.
-- **`sendMessage` settles when the host has saved the message**, not when the answer is
-  done. The answer arrives through `streamingText` and then `messages`.
-- **`cancelActiveRun` stops a run that is working or waiting for the user.** A call that
-  waited gets an error result and never runs, and the next message can follow. It answers
-  `ok: false` when the host could not stop the run, so tell the user when it does.
-- **A new conversation needs no setup call.** Make up an id, such as
-  `crypto.randomUUID()`, and the first message starts it. Keep the id in the page's
-  address or your own database, so the user can come back to it.
+- **Wait for `live`.** Before that, the hook may not know the newest message, and the server refuses
+  one that doesn't follow it.
+- **`sendMessage` finishes when the message is saved,** not when the answer is done. The answer
+  arrives in `streamingText`, then in `messages`.
+- **`cancelActiveRun` stops the answer.** It returns `ok: false` if it couldn't.
+- **To start a conversation, make up an id,** such as `crypto.randomUUID()`, and send a message.
+  Keep the id in the page's address so the user can come back.
 
 ## List past conversations
-
-`useConversationList` loads the first page of the user's conversations when the component
-mounts, most recent first. The host decides which ones the user may see
-([`access-control.md`](./access-control.md#the-history-list)).
 
 ```tsx
 import { useEffect } from 'react'
@@ -152,22 +137,16 @@ export function History({ token, latestRun, onSelect }: HistoryProps) {
 }
 ```
 
-- **The list does not update by itself**, because the host has no stream for it. Call
-  `refresh` when something may have changed. The example does so after each message, so a
-  new conversation appears as soon as its first message is saved.
-- **`refresh` reloads as many rows as the list shows**, so a user who pressed "Show more"
-  keeps their place. The old rows stay on screen until the new ones arrive.
-- **`loadMore` and `refresh` never reject.** A failure goes in `error`, and the rows
-  already loaded stay. The next call clears it.
-- **`agent`, `archived` and `limit` narrow the list.** Archived conversations are left out
-  unless you ask for them, and `limit` sets the rows per page.
+The list doesn't update on its own. Call `refresh` when something may have changed, as this example
+does after each message. `loadMore` and `refresh` never throw. An error goes in `error`, and the
+rows stay. You can pass `agent`, `archived` and `limit` to narrow the list. The server decides
+[which conversations a user may see](./access-control.md#the-history-list).
 
 ## Answer a tool that waits for the user
 
-Two kinds of tool call stop the run until the user acts. A
-[client-side tool](./client-side-tools.md) needs a result from the page, and a tool with
-[`needsApproval`](./approving-tool-calls.md) needs a yes or a no. `pausedToolCall` holds
-the call that waits, and its `waitingFor` says which kind it is.
+Two kinds of tool stop and wait: one that [runs in the browser](./client-side-tools.md) and needs a
+result, and one that needs [approval](./approving-tool-calls.md). `pausedToolCall` is the one that
+is waiting.
 
 ```tsx
 import type { Conversation } from '@rharvey/whorl-react'
@@ -202,41 +181,26 @@ export function WaitingCall({ chat }: { chat: Conversation }) {
 }
 ```
 
-Render one component per client-side tool, chosen by `call.name`. The call's `arguments`
-hold what the model asked for as JSON text in `data`, so parse it to show a question or
-fill in a form. The model wrote that text, so render it as text and never as HTML. A tool
-that sets `showArguments: false` sends `kind: 'redacted'` with no `data`
-([Choose what the person sees](./approving-tool-calls.md#choose-what-the-person-sees)).
+Choose what to show by `call.name`. `call.arguments.data` holds what the model asked for, as JSON
+text. The model wrote it, so never show it as HTML.
 
-A tool that needs no click, such as a location lookup, can answer from an effect. Read the
-`toolCallId` into a variable and list that in the effect's dependencies. The call itself
-is a new object after every update, so listing it would answer again.
+If a tool can answer without the user, such as finding a location, do it in an effect that depends
+on `toolCallId`. The `call` object changes on every update, so an effect that depends on it would
+answer again.
 
 ## What to expect
 
-- **Call `useConversation` once per conversation on a page.** Each call opens its own connection.
-  Pass the result to child components, or put it in a context of your own.
-- **Inline `headers` are fine.** Every request reads the latest ones, so a refreshed token
-  takes effect without a reconnect. `headers` can also be a function that fetches a token.
-- **Give the components a new `key` when another user signs in**, such as
-  `<Chat key={userId} />`. New headers alone do not clear the messages already on the
-  page, so the next user would see the last user's conversation.
-- **A new `conversationId` starts clean.** The old connection closes, and the messages are
-  empty until the new conversation arrives.
-- **`accessDenied` says the host keeps this user out.** The hook sets it, and
-  `connectionStatus` is `closed`. Show a message in place of the chat when it is set,
-  because messages that arrived before the host took access away are still in `messages`.
-  [`access-control.md`](./access-control.md) covers how the host decides.
-- **A server render shows no messages.** With Next.js and similar frameworks, the hook
-  returns `connecting` and an empty list on the server, and connects in the browser. Put
-  `'use client'` at the top of the file that calls it.
-- **The functions keep their identity** while the conversation stays the same. You can
-  list `sendMessage` in an effect's dependencies.
-- **A long conversation renders often while text streams**, because each piece of text is
-  an update. Wrap your message component in `memo`. A message object never changes once
-  it is in `messages`, so only the streaming text renders again.
-- **Strict mode connects twice in development.** React mounts each component a second time
-  to find missing cleanup. The first connection closes, and production connects once.
+- **Call `useConversation` once for each conversation on the page.** Each call opens a connection.
+  Pass the result down to other components.
+- **Change `key` when the user changes,** as in `<Chat key={userId} />`. New `headers` alone don't
+  clear the old messages.
+- **`headers` can be a function** that fetches a fresh token.
+- **When `accessDenied` is set, hide the chat.** Messages that arrived before the user lost access
+  are still in `messages`.
+- **Nothing shows in a server render.** The hook connects once it is in the browser.
+- **Long conversations update often while text streams.** Wrap your message component in `memo`. A
+  finished message never changes.
+- **In development, React's strict mode connects twice.** Production connects once.
 
-[Record 0070](./decisions/0070-the-react-hook-connects-on-subscribe.md) gives the reasons
-behind these choices.
+[Putting your agent on a server](./hosting.md#the-browser-side) covers the client these hooks use.
+The reasons are in [record 0070](./decisions/0070-the-react-hook-connects-on-subscribe.md).

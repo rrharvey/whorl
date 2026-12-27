@@ -2,9 +2,9 @@
 
 <!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts packages/react/src/** examples/web-host/** -->
 
-So far you have talked to your agent in `whorl-dev`, which is for you alone. To let other people use it, you
-run it on a server of your own. Whorl gives you both halves: `createHttpHost` makes the routes a browser
-calls, and a small browser library calls them.
+So far you have talked to your agent in `whorl-dev`, which is for you alone. To let other people use
+it, you run it on a server of your own. Whorl gives you both halves: `createHttpHost` makes the
+routes a browser calls, and a small browser library calls them.
 
 It needs three things that only you can supply:
 
@@ -12,16 +12,17 @@ It needs three things that only you can supply:
 - **Where conversations are saved.** A [database driver](./storage.md).
 - **A [secret key](./secret-key.md),** from wherever you keep secrets.
 
-You also have two jobs that `whorl-dev` did for you: carrying on after a crash, and deciding who may open which
-conversation. **Until you set `canAccess`, every user of a tenant can open every conversation in it.** A tenant
-is one of your customers, or whatever group of people you keep apart from the rest.
-[Who can open a conversation](./access-control.md) covers that, and you should read it before you go live.
+You also have two jobs that `whorl-dev` did for you: carrying on after a crash, and deciding who may
+open which conversation. **Until you set `canAccess`, every user of a tenant can open every
+conversation in it.** A tenant is one of your customers, or whatever group of people you keep apart
+from the rest. [Who can open a conversation](./access-control.md) covers that, and you should read
+it before you go live.
 
-The server itself keeps nothing that matters in memory. You can restart it at any time, and a browser that was
-connected picks up where it was.
+The server itself keeps nothing that matters in memory. You can restart it at any time, and a
+browser that was connected picks up where it was.
 
-[`examples/web-host`](../examples/web-host) is a complete server with a page to chat on. Start from it if you
-can.
+[`examples/web-host`](../examples/web-host) is a complete server with a page to chat on. Start from
+it if you can.
 
 ## A minimal server
 
@@ -58,8 +59,8 @@ createServer(host.requestListener).listen(8080)
 ```
 
 `host.fetch` is the same server for Hono, Bun, Deno and anything else that works with `Request` and
-`Response`. To add the routes to a server you already have, set `basePath: '/whorl'` and pass requests under
-that path to the host.
+`Response`. To add the routes to a server you already have, set `basePath: '/whorl'` and pass
+requests under that path to the host.
 
 ## Who is calling
 
@@ -67,22 +68,24 @@ that path to the host.
 
 - **`tenantId`** keeps customers apart. Everything is stored under it, so one tenant can never reach
   another's conversations, whatever id a request names.
-- **`principal`** is the person. It is saved for good in the log, so use an id from your own database, and
-  never a name or an email address. An email address gets a 500 error, to stop you shipping it.
+- **`principal`** is the person. It is saved for good in the log, so use an id from your own
+  database, and never a name or an email address. An email address gets a 500 error, to stop you
+  shipping it.
 
-`insecureLocalDevIdentity()` treats everyone as the same user. It is only for trying things out on your own
-computer.
+`insecureLocalDevIdentity()` treats everyone as the same user. It is only for trying things out on
+your own computer.
 
 ### Handing tools your own values
 
-A tool often needs more than ids, such as a database connection for the signed-in customer. Return it as
-`hostContext` beside the other two. Every tool, hook and reply check then gets it as `context.host`. It is never
-saved. Use the same type in `defineAgent<NotesHost>(...)` and `tool<NotesHost>(...)`, and TypeScript checks
-that they agree.
+A tool often needs more than ids, such as a database connection for the signed-in customer. Return
+it as `hostContext` beside the other two. Every tool, hook and reply check then gets it as
+`context.host`. It is never saved. Use the same type in `defineAgent<NotesHost>(...)` and
+`tool<NotesHost>(...)`, and TypeScript checks that they agree.
 
 ## What a tool handler is told
 
-One set of tools serves every user, so each call says whose it is. These are on the `context` a tool gets:
+One set of tools serves every user, so each call says whose it is. These are on the `context` a tool
+gets:
 
 | Field            | What it holds                                                              |
 | ---------------- | -------------------------------------------------------------------------- |
@@ -100,8 +103,8 @@ The tenant comes from your `identity` function, so nobody can name another tenan
 
 ## After a crash
 
-A server that dies in the middle of a turn leaves that turn open. `createHttpHost` doesn't close it, so your
-code has to call `recoverRuns` for the conversation before a new turn runs there.
+A server that dies in the middle of a turn leaves that turn open. `createHttpHost` doesn't close it,
+so your code has to call `recoverRuns` for the conversation before a new turn runs there.
 [Recovering after a crash](./crash-recovery.md#recovering-after-a-crash) shows how.
 
 ## Metrics, audit and tracing
@@ -128,14 +131,16 @@ const host = createHttpHost({
 })
 ```
 
-- **Always set `onError`.** A reader that fails never fails a user's request, so this is the only way you
-  hear about it.
-- **Set `idleWriterSweepMs`,** or the server keeps every conversation it has touched in memory until it stops.
-- **[OpenTelemetry](./opentelemetry.md) goes in the same list.** [Diagnostics](./diagnostics.md) doesn't. You
-  start it yourself.
-- **List metrics and audit when you [erase conversations](./deleting-a-conversation.md#the-readers-to-wait-for),**
-  so that nothing is erased before they have read it. `watchReaderLag` in `@rharvey/whorl/diagnostics` tells you
-  when one falls behind.
+- **Always set `onError`.** A reader that fails never fails a user's request, so this is the only
+  way you hear about it.
+- **Set `idleWriterSweepMs`,** or the server keeps every conversation it has touched in memory until
+  it stops.
+- **[OpenTelemetry](./opentelemetry.md) goes in the same list.** [Diagnostics](./diagnostics.md)
+  doesn't. You start it yourself.
+- **List metrics and audit when you
+  [erase conversations](./deleting-a-conversation.md#the-readers-to-wait-for),** so that nothing is
+  erased before they have read it. `watchReaderLag` in `@rharvey/whorl/diagnostics` tells you when
+  one falls behind.
 
 ## Which web pages can call it
 
@@ -144,26 +149,27 @@ By default, only pages from the same address as the server. To allow others, set
 - **A list,** such as `['https://app.example.com']`, lets those pages in with their cookies.
 - **`'*'`** lets any page in, without cookies. Use it only when callers send a token.
 
-A request body may be up to 1 MB. Change it with `maxBodyBytes`. [`SECURITY.md`](../SECURITY.md) lists other
-limits to know about.
+A request body may be up to 1 MB. Change it with `maxBodyBytes`. [`SECURITY.md`](../SECURITY.md)
+lists other limits to know about.
 
 ## The browser side
 
 In React, use [`useConversation`](./react.md). Anywhere else, `createConversationClient` from
-`@rharvey/whorl/browser` gives you an object with `getState`, `subscribe` and a method for each action. Pass it
-`baseUrl`, `conversationId` and `headers`, which can be a function so that a fresh token is used each time.
+`@rharvey/whorl/browser` gives you an object with `getState`, `subscribe` and a method for each
+action. Pass it `baseUrl`, `conversationId` and `headers`, which can be a function so that a fresh
+token is used each time.
 
-Its state holds three things: the messages, the text and tool calls in progress, and whether it is connected.
-It reconnects on its own. It stops when trying again can't help: when the user isn't allowed
-(`accessDenied`), or when the page is too old for the server (`unsupportedProtocol`).
+Its state holds three things: the messages, the text and tool calls in progress, and whether it is
+connected. It reconnects on its own. It stops when trying again can't help: when the user isn't
+allowed (`accessDenied`), or when the page is too old for the server (`unsupportedProtocol`).
 
-If someone else changed the conversation first, a write fails with `StaleHeadConflict`. Show the user the new
-state and let them send again.
+If someone else changed the conversation first, a write fails with `StaleHeadConflict`. Show the
+user the new state and let them send again.
 
 `listConversations` fetches the user's history, a page at a time.
 
-A browser never receives system prompts, tool results or the model's reasoning. It sees a tool's arguments only
-when a person must answer the call, or when the tool sets `showArguments`.
+A browser never receives system prompts, tool results or the model's reasoning. It sees a tool's
+arguments only when a person must answer the call, or when the tool sets `showArguments`.
 
 ## The routes
 
@@ -182,5 +188,6 @@ when a person must answer the call, or when the tool sets `showArguments`.
 | `POST /runs/:id/cancel`            | Stops a turn                                                                     |
 | `GET /runs/:id`                    | Says whether a run has finished                                                  |
 
-A route that starts a turn answers as soon as the message is saved, and the answer arrives on the stream.
-[The client protocol](./client-protocol.md) has every detail, for a client in another language.
+A route that starts a turn answers as soon as the message is saved, and the answer arrives on the
+stream. [The client protocol](./client-protocol.md) has every detail, for a client in another
+language.

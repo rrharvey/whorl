@@ -2,71 +2,55 @@
 
 <!-- covers: packages/whorl/src/eval/** -->
 
-Evals let you try a change to your agent against conversations it already had, before
-the change ships. You can try a new system prompt, a different model, or an agent with a
-tool taken away, and compare the result with what really happened. The eval package,
-`@rharvey/whorl/eval`, gives you four things, and each one builds on the one before:
+You want to change your agent: a better prompt, a cheaper model, one tool fewer. How do you know it
+isn't worse? Evals let you try the change on conversations your agent already had, before your users
+see it.
 
-1. **Score recorded runs.** A scorer reads a finished run and says one thing about it,
-   such as whether it called a tool or how many steps it took. Scoring needs no
-   replay. Point scorers at
-   yesterday's runs and you have a report.
-2. **Replay one [run](./glossary.md#run).** Whorl runs a recorded turn again under a new configuration. The
-   model is called for real. Every tool call is answered from what the tools returned
-   the first time, so no tool runs during a [replay](./glossary.md#replay).
-3. **Keep cases in a dataset.** A case is a copy of one recorded exchange, kept for as
-   long as you need it, so a test suite does not vanish when the [log](./glossary.md#log) ages out.
-4. **Run an [experiment](./glossary.md#experiment).** An experiment replays every case in a dataset under several
-   configurations, several times each, and reports how the scores spread. It refuses to
-   start without a spend limit.
+Whorl takes a recorded message and runs it again with your change. The model is called for real. The
+tools are not. Each tool call gets the result it got the first time, so nothing is sent, bought or
+deleted again, and the only thing that differs is your change.
 
-Model output varies from run to run. A single replay is one sample, and only an
-experiment with several trials gives you an answer you can trust.
+There are four steps, and you can stop after any of them:
 
-## Score recorded runs
+1. **Score** what already happened. A scorer is a small function that says one thing about a run,
+   such as how many steps it took.
+2. **Replay** one message with a change.
+3. **Keep cases.** Save good examples in a dataset, so your test set doesn't disappear with old
+   conversations.
+4. **Run an experiment.** Try several changes on every case, several times each, and compare the
+   scores.
 
-A scorer is an object with an `id`, a `version` and a `score` function. The scoring
-[projection](./glossary.md#projection), `createScoringProjection`, reads each run from the log and hands its summary
-to every scorer. A projection is a view built from the log, the way a checked-out working
-tree in git is a copy you can delete and rebuild from the commit history.
+Models answer differently every time, so one replay proves little. Only an experiment with several
+tries gives you an answer you can trust, and it costs real money, so it won't start without a
+spending limit.
 
-Each result lands as a row in the eval store. Whorl never adds a score to the run's own
-log, because a finished run's stream stays closed. Rescoring with a new scorer version
-writes new rows and keeps the old ones, so a report always names the scorer version
-behind each number.
+To test your own code without a model, see [Testing your agent](./testing.md).
 
-Whorl ships these scorers:
+## Score runs
 
-| Scorer                    | What it reports                                       |
-| ------------------------- | ----------------------------------------------------- |
-| `runCompleted`            | Whether the run finished                              |
-| `toolFailures`            | How many tool calls failed                            |
-| `stepCount`               | How many steps the run took                           |
-| `contextDeviations`       | Whether assembly had to depart from the declared plan |
-| `toolCalled(name)`        | Whether the run called the named tool                 |
-| `toolSucceeded(name)`     | Whether the named tool succeeded                      |
-| `tokensUsed`              | Tokens the run used                                   |
-| `recipeMatches(expected)` | Whether the run used the configuration you expected   |
+`createScoringProjection` in `@rharvey/whorl/eval` scores each run as it finishes. These scorers
+come with Whorl, and the first four are the default:
 
-The first four make up `DEFAULT_SCORERS`.
+| Scorer                    | What it reports                               |
+| ------------------------- | --------------------------------------------- |
+| `runCompleted`            | Whether the run finished                      |
+| `toolFailures`            | How many tool calls failed                    |
+| `stepCount`               | How many steps it took                        |
+| `contextDeviations`       | Whether anything was left out of a request    |
+| `toolCalled(name)`        | Whether it called this tool                   |
+| `toolSucceeded(name)`     | Whether that worked                           |
+| `tokensUsed`              | Tokens used                                   |
+| `recipeMatches(expected)` | Whether it ran with the settings you expected |
 
-`recipeMatches` can check `systemPromptHash`, the hash of the prompt's text. It catches a
-changed prompt even when a version you wrote by hand was never bumped.
-
-### Scorers read structure, not content
-
-A plain scorer sees the shape of a run: its [steps](./glossary.md#step), tool calls, token counts and
-configuration. It never sees message text or tool arguments. A scorer that must judge
-what a tool returned declares which tools it reads and which content tags it may see.
-Content tags label each piece of content, such as `tool-io` on tool arguments and
-results.
+You can write your own. A scorer sees the shape of a run and none of its text. To read a tool's
+results, it has to say which tool:
 
 ```ts
 import type { ToolContentScorer } from '@rharvey/whorl/eval'
 
 const aboveFreezing: ToolContentScorer = {
   id: 'weather/forecast-above-freezing',
-  version: 1,
+  version: 1, // change it when the scorer changes
   toolContent: { tools: ['get_forecast'], revealTags: ['tool-io'] },
   score(run, toolCalls) {
     const result = toolCalls[0]?.result
@@ -77,186 +61,81 @@ const aboveFreezing: ToolContentScorer = {
 }
 ```
 
-The scorer sees only the tools it named. Content whose tags are not in `revealTags`
-arrives as `withheld`. The score row holds the verdict, never the content behind it.
-Changing the tools or tags changes what the scorer computes, so bump its `version`.
-
-A scorer that throws writes a row that says so. Reports leave errored rows out of the
-average and count them separately, so a missing score never looks like a zero.
+A scorer that throws is counted apart, so a missing score never looks like a zero.
 
 ## Replay one run
 
-`replayRun` copies a recorded run's conversation, up to the point the run started, into
-a [conversation](./glossary.md#conversation) you name. It then runs the [turn](./glossary.md#turn) there with the configuration you pass: the
-model, its settings, [renderer](./glossary.md#renderer), [adapter](./glossary.md#adapter), tools and so on. The copy lives in its own
-conversation, so the replay never touches the real user's history. You delete it the
-same way as any conversation. Pass `agent` to bind the copy to a named agent, when
-[several agents](./serving-several-agents.md) share the database.
+`replayRun` copies the conversation, up to the message, into a new one and runs it there with the
+settings you pass. The original isn't touched. In `whorl-dev`, "try again" on a run does this.
 
-**No tool runs during a replay.** Whorl hands every tool call to a stand-in that answers
-from the recorded calls, called fixtures. A fixture is one recorded call and its result,
-failures included. Replaying a recorded timeout is a fair test of whether a new prompt
-recovers from it.
+**How a tool call finds its recorded result.** It needs the same tool with the same arguments. If a
+changed prompt words arguments a little differently, tell Whorl what matters in the tool's eval
+spec. `identityFields` are the ones that must match, such as `path`. `incidentalFields` are the ones
+to ignore.
 
-### How a call finds its recording
+**When there is no match,** the call fails and the model gets to react, as it would in real life.
+For a tool whose answer hardly matters, such as a clock, set the miss policy to `stub` and give a
+fixed answer. Whorl refuses that for a tool that changes something.
 
-The stand-in tries two rules in order and takes the first match. Each fixture answers at
-most once.
+A replay often goes its own way, and that may be just what you hoped for. `taintOf` tells you at
+which step it left the recording. From there on, the recorded results may not fit.
 
-- **`exact`:** the same tool with the same arguments, after sorting keys and dropping
-  fields the tool marked as incidental.
-- **`identity`:** the same tool with the same values in the fields the tool says
-  identify the call, such as `path` for a file read.
+Three limits:
 
-A tool sets `identityFields` and `incidentalFields` in its eval spec, which is optional.
-A tool with no spec matches only on `exact`.
+- [Hooks](./customizing-the-prompt.md#hooks) don't run. What they added the first time is part of
+  the copy.
+- A run that used [slots](./glossary.md#slot) must be saved as a case first.
+- Only one message is replayed. The user's next reply might not fit the new answer.
 
-### When nothing matches
+## Keep cases
 
-The tool's miss policy decides what happens, and a replay can override it per tool.
+`captureCase` saves one message, everything before it, and every tool result. `selectForCapture`
+picks which to save by a rule, such as every failure and one success in a hundred. `replayCase` runs
+one.
 
-- **`fail`** (the default): the call fails the way a live failure would, and the run
-  carries on. The model gets the same chance to recover that it gets in real life.
-- **`stub`:** the call gets the fixed result the spec declares. Use it for tools whose
-  result rarely matters, such as a clock. Whorl refuses a stub for any tool declared
-  `effectful`, meaning it changes something outside Whorl. "It worked" is the wrong
-  answer for something that moves money.
+A case is a copy of somebody's conversation, so take care:
 
-A replay may depart from its recording, and that is often the result you want. Whorl
-marks the first step that departed, and every step after it, as tainted. `taintOf`
-works this out afterwards by comparing the two runs' logs. A step departs when a call
-had no good match, the model's message differs from the recording, or Whorl refused a
-different call than it did the first time.
+- **You must say why you may keep it,** in `basis`, and whether that still holds after the user asks
+  you to delete their data. Get legal advice on what counts.
+- **Run `sweepErasedSources` on a schedule.** It clears cases whose conversation was erased, unless
+  `basis` says they may stay.
 
-### What a replay cannot do
-
-- **Run [hooks](./glossary.md#hook).** A pre-assembly hook does not run in a replay. Its recorded messages
-  come along with the copied conversation.
-- **Rebuild [slot](./glossary.md#slot) content.** A run whose prompt held slot content is refused, because the
-  copy would lose it with no warning. Capture the run as a case and replay the case.
-  A slot is a named piece of state the model sees beside the conversation.
-- **Fix later user turns.** A recorded user reply such as "yes, do that" may not
-  fit a changed answer. So a case is always one exchange.
-
-## Keep cases in a dataset
-
-`captureCase` copies one recorded exchange into a dataset store. A case holds the
-transcript up to where the run started, the slot content the prompt held, the recorded
-tool calls, every message the run added, and the bytes of any stored content they point
-at. The copy keeps the case usable after the log ages out.
-
-- **A case needs a reason to keep it.** You pass a `basis` that says why the copy may be
-  kept, and whether that reason outlives the user erasing the source. Capture refuses
-  without one.
-- **Capture is all or nothing.** If any piece of content cannot be read, capture refuses
-  the case. A hole would come back later as a confusing fixture miss.
-- **Erasure reaches cases.** `sweepErasedSources` finds cases whose source conversation
-  was erased. It destroys their copies unless the basis says they outlive erasure. Run it
-  on a schedule. Whether a given basis is valid needs legal review, not an engineering
-  decision.
-- **Datasets have versions.** Each case added or erased bumps the dataset's version, so a
-  score always names the exact set of cases it ran over.
-
-`selectForCapture` picks runs to capture by a rule, such as every failed run plus one in
-every hundred successful ones. Running the rule twice captures nothing new.
-
-`replayCase` replays a case. You pass the slot declarations, because they are part of
-the configuration under test. Whorl refuses a case whose slot content the declarations
-cannot hold. Whorl does not send a shorter prompt in silence.
-
-A suite sampled from production shrinks as users ask for their data to be erased. Keep
-the stable core of a suite in cases you wrote or have consent for.
+Every change to a dataset gives it a new version, so a score always says which cases it covers.
 
 ## Run an experiment
 
-`runExperiment` takes a declaration with these parts:
+`runExperiment` takes a description of what to try:
 
-| Part                  | What it says                                                      |
-| --------------------- | ----------------------------------------------------------------- |
-| Dataset and version   | The exact cases to run                                            |
-| Baseline              | The configuration to compare against                              |
-| Variants              | Each a change over the baseline                                   |
-| `trials`              | How many times to run each case under each variant. Defaults to 1 |
-| `ceiling`             | The spend limit, in tokens or money. Required                     |
-| `failFastAfter`       | How many failed first trials abandon a variant. Defaults to 3     |
-| Miss-policy overrides | Per tool, for every replay in the experiment                      |
-| Scorers               | What to measure                                                   |
+| Part                | What it says                                                   |
+| ------------------- | -------------------------------------------------------------- |
+| Dataset and version | The cases to use                                               |
+| Baseline            | The settings you have today                                    |
+| Variants            | What each one changes: model, prompt, settings and so on       |
+| `trials`            | How many times to run each case. The default is 1, so raise it |
+| `ceiling`           | The most to spend, in tokens or money. Required                |
+| Scorers             | What to measure                                                |
 
-A declaration never changes. Editing one writes the next version beside it.
+Code can't be saved in a description. If a variant uses its own provider or step settings function,
+give it an id there, and pass the real thing in the catalog.
 
-### Variants
-
-A variant changes fields the run already records: the model, its settings, the system prompt,
-the [assembly policy](./glossary.md#assembly-policy), tool schema versions, the slot block position and the
-restatement cadence. A field the variant sets replaces the baseline's whole value. A
-field it leaves out stays as the baseline has it. Naming a field Whorl cannot vary fails
-when the declaration is read, never halfway through the spend.
-
-Code cannot live in a stored declaration. A variant names its renderer, adapter,
-assembly policy or step settings function by id, and you hand `runExperiment` a catalog
-that maps each id to the real thing. An id missing from the catalog refuses the variant
-before anything runs.
-
-A variant that sets `assembly.systemPrompt` needs only its `text`. Whorl labels it from
-the text, so two variants with different prompts never carry the same automatic label.
-
-### Order and fail-fast
-
-The runner goes through every case at trial 0, then every case at trial 1, and so on. An
-experiment stopped early still covers as much of the dataset as it reached. If a
-variant's first trials all fail, the runner abandons it. A failed trial is a run that
-failed or suspended. A fixture miss, a low score or a scorer error does not count.
+It runs every case once, then every case again, so one that stops early has still covered them all
+evenly. A variant whose first three trials all fail is dropped. Change that with `failFastAfter`.
 
 ### The spend ceiling
 
-The runner reads spend from the metrics projection between trials. It first waits for
-the projection to catch up with the trial that just ended and with every
-[sub-run](./glossary.md#sub-run) under it, because a sub-run's spend is part of the
-trial's bill. The [experiment total](./metrics.md#adding-it-up) then includes those sub-runs.
-The most the runner can overshoot is the one trial in flight.
+Whorl adds up the cost after each trial, so it can go over by one trial at most. If it meets a model
+with no price, it can't check a limit in money, and it stops. It doesn't see what your own code
+spends. Count that in `spend.beforeTrial`, which can also say stop.
 
-The runner looks for sub-runs once, when the trial ends. A sub-run that your own code
-starts or keeps writing after that is outside the reading.
+### Reading the results
 
-- **Spend Whorl cannot price stops the experiment.** If any model call has no price, or
-  a request died before its usage was known, a money ceiling cannot be checked. The
-  experiment stops as `ceiling-unenforceable`.
-- **Your own spend counts too.** Pass `spend.beforeTrial` to count spend Whorl cannot
-  see, such as a tool that calls a paid service. The runner asks it before every trial,
-  with the spend so far. Answer `{ proceed: false, spent }` to stop the experiment.
+Compare only variants that ended as `completed`. The others say why they didn't: `abandoned`,
+`ceiling-truncated`, `refused` or `not-run`.
 
-### Each variant's outcome
+Tool times in a replay mean nothing, because the tools didn't run.
 
-Each variant ends in one state, and only `completed` is fair to compare with another:
-
-- `completed`: every planned trial ran.
-- `abandoned`: its first trials all failed.
-- `ceiling-truncated`: the ceiling stopped the experiment before it finished.
-- `refused`: its configuration cannot run this dataset.
-- `not-run`: the experiment stopped before it began.
-
-## Reading the results
-
-Score summaries group by scorer and version, and never merge two versions into one
-number. Each row carries the case, variant, trial and experiment.
-
-Two numbers mean something else on a replay. A replayed tool call's duration is how long
-the stand-in took. A replayed call's [idempotency key](./glossary.md#idempotency-key) comes from the replay's own run. So
-latency scorers on a replay measure Whorl, not your tools.
-
-## Decisions behind this page
-
-- [0009](./decisions/0009-no-tool-runs-during-a-replay.md): no tool runs during a
-  replay.
-- [0010](./decisions/0010-mark-divergence-after-the-fact.md): a replay's departure is
-  marked afterwards, never policed.
-- [0011](./decisions/0011-scores-are-rows-not-events.md): scores are rows, not [events](./glossary.md#event).
-- [0012](./decisions/0012-cases-copy-content-and-a-sweep-erases-them.md): cases copy
-  content, and a sweep erases them.
-- [0013](./decisions/0013-experiments-need-a-spend-ceiling.md): experiments need a spend
-  ceiling.
-- [0014](./decisions/0014-a-variant-is-a-closed-change-over-the-baseline.md): a variant
-  is a closed change over the baseline.
+The reasons are in records [0009](./decisions/0009-no-tool-runs-during-a-replay.md) to
+[0014](./decisions/0014-a-variant-is-a-closed-change-over-the-baseline.md).
 
 ## Open issues
 

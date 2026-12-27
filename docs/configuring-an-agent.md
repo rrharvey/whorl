@@ -2,25 +2,28 @@
 
 <!-- covers: packages/whorl/src/agent/** packages/devtools/src/serve.ts packages/devtools/src/serve-config.ts packages/devtools/src/config-file.ts -->
 
-An agent needs only two settings: a model and a system prompt. This page lists all the others, so you can look
-one up when you need it. Leave the rest alone until then. Each has a default that suits a new agent.
+An agent needs only two settings: a model and a system prompt. This page lists all the others, so
+you can look one up when you need it. Leave the rest alone until then. Each has a default that suits
+a new agent.
 
-You write the settings once, with `defineAgent` or `createAgent`. `createAgent` is for the config file that
-`whorl-dev` reads. `defineAgent` makes an agent you can use in several places: `whorl-dev`, your own server, a
-script and your [evals](./evals.md). They all run the same agent, so what you test is what your users get.
+You write the settings once, with `defineAgent` or `createAgent`. `createAgent` is for the config
+file that `whorl-dev` reads. `defineAgent` makes an agent you can use in several places:
+`whorl-dev`, your own server, a script and your [evals](./evals.md). They all run the same agent, so
+what you test is what your users get.
 
-Some things aren't part of the agent, because they depend on where it runs: which database to use, how to reach
-the model service, who the user is, and your prices. You give those to whatever runs the agent.
+Some things aren't part of the agent, because they depend on where it runs: which database to use,
+how to reach the model service, who the user is, and your prices. You give those to whatever runs
+the agent.
 
-**Set `modelSettings` before you go live.** The model may write at most 4,096 tokens unless you say otherwise,
-and its thinking counts. An agent that writes long answers needs more, such as
+**Set `modelSettings` before you go live.** The model may write at most 4,096 tokens unless you say
+otherwise, and its thinking counts. An agent that writes long answers needs more, such as
 `{ maxOutputTokens: 16_000, effort: 'medium' }`.
 
-Mistakes show up early. `defineAgent` checks your slots and skills and names the one that is wrong. `whorl-dev`
-stops on any setting it doesn't know, so a typing mistake can't be missed.
+Mistakes show up early. `defineAgent` checks your slots and skills and names the one that is wrong.
+`whorl-dev` stops on any setting it doesn't know, so a typing mistake can't be missed.
 
-After the table come short sections on the settings that need an example, then how to run an agent in `whorl-dev`
-and from a script.
+After the table come short sections on the settings that need an example, then how to run an agent
+in `whorl-dev` and from a script.
 
 ## What a definition holds
 
@@ -51,9 +54,9 @@ and from a script.
 
 ## Slots, resolvers and hooks
 
-A [slot](./context-assembly.md) is a named piece of state the model sees on every step. A hook usually fills it.
-This notes app has two: the user's settings, held as text, and the open note, held as a reference that a resolver
-reads.
+A [slot](./context-assembly.md) is a named piece of state the model sees on every step. A hook
+usually fills it. This notes app has two: the user's settings, held as text, and the open note, held
+as a reference that a resolver reads.
 
 ```js
 import { defineAgent, inlineText } from '@rharvey/whorl'
@@ -117,14 +120,14 @@ export const notesAgent = defineAgent({
 })
 ```
 
-Use a `ref` only when you keep every version of the text, because the log saves a hash of it and not the text
-itself. [The conversation](./conversation.md#declaring-a-slot) explains each field, and
+Use a `ref` only when you keep every version of the text, because the log saves a hash of it and not
+the text itself. [The conversation](./conversation.md#declaring-a-slot) explains each field, and
 [Changing how the prompt is built](./customizing-the-prompt.md) explains hooks and resolvers.
 
 ### A tool that writes a slot
 
-A tool can change a slot by returning `slots` with its result. The slot's `addBy` must include `model`, because
-the model chose what to write:
+A tool can change a slot by returning `slots` with its result. The slot's `addBy` must include
+`model`, because the model chose what to write:
 
 ```js
 const saveDraft = tool({
@@ -142,8 +145,8 @@ The model sees the change on its next step.
 
 ## Typed tool arguments
 
-Pass a [Standard Schema](https://standardschema.dev), such as one from Zod, Valibot or ArkType, and your `run`
-function gets arguments of the right type:
+Pass a [Standard Schema](https://standardschema.dev), such as one from Zod, Valibot or ArkType, and
+your `run` function gets arguments of the right type:
 
 <!-- docs-check setup
 declare function readForecast(city: string, days: number): Promise<string>
@@ -161,48 +164,49 @@ const forecast = tool({
 })
 ```
 
-Whorl checks the arguments before it calls `run`. If they don't fit, the model gets a message that says what is
-wrong and can try again. If your tool also uses `context.host`, write its type on the parameter:
-`run: (args, context: ToolContext<Db>) => ...`.
+Whorl checks the arguments before it calls `run`. If they don't fit, the model gets a message that
+says what is wrong and can try again. If your tool also uses `context.host`, write its type on the
+parameter: `run: (args, context: ToolContext<Db>) => ...`.
 
 ### Strict tool arguments
 
-With a plain JSON Schema, nothing makes the model follow it. Set `strict: true` and the model service guarantees
-that it does. Every object in the schema, including nested ones, must then set `additionalProperties: false`.
-Providers refuse some keywords in strict mode, such as `minimum` on Anthropic, so check those limits in your own
-code.
+With a plain JSON Schema, nothing makes the model follow it. Set `strict: true` and the model
+service guarantees that it does. Every object in the schema, including nested ones, must then set
+`additionalProperties: false`. Providers refuse some keywords in strict mode, such as `minimum` on
+Anthropic, so check those limits in your own code.
 
 ## Keeping a tool's results
 
-When a conversation gets too long, old messages are left out of the request, tool results included. Set
-`keepNewestResults: 1` on a tool to always keep its latest result, such as the note the user opened last. A
-result marked `isError` doesn't count.
+When a conversation gets too long, old messages are left out of the request, tool results included.
+Set `keepNewestResults: 1` on a tool to always keep its latest result, such as the note the user
+opened last. A result marked `isError` doesn't count.
 
 ## Time limits
 
 Nothing has a time limit until you set one. All are in milliseconds:
 
-- **`toolTimeoutMs`** limits each tool call, and `timeoutMs` on a tool wins over it. The model is told the call
-  timed out, and the turn goes on. For a tool that changes something, it is also told that the call may have
-  finished anyway.
+- **`toolTimeoutMs`** limits each tool call, and `timeoutMs` on a tool wins over it. The model is
+  told the call timed out, and the turn goes on. For a tool that changes something, it is also told
+  that the call may have finished anyway.
 - **`modelCallTimeoutMs`** limits each request to the model, retries included. The turn fails with
   `model-call-timeout`, and any text that arrived is kept.
-- **`turnTimeoutMs`** limits the work on one message. The turn fails with `turn-timeout`. Time spent waiting for
-  a person doesn't count.
+- **`turnTimeoutMs`** limits the work on one message. The turn fails with `turn-timeout`. Time spent
+  waiting for a person doesn't count.
 
-When a limit is reached, Whorl stops waiting and cancels the `signal` your tool was given. A tool that ignores
-its `signal` keeps running, and its answer is dropped.
+When a limit is reached, Whorl stops waiting and cancels the `signal` your tool was given. A tool
+that ignores its `signal` keeps running, and its answer is dropped.
 
 ## Versions
 
-Each part of an agent that shapes its answers has a version, saved with everything it does. That lets you compare
-runs from before and after a change.
+Each part of an agent that shapes its answers has a version, saved with everything it does. That
+lets you compare runs from before and after a change.
 
-- **Text and prices label themselves.** The system prompt, skills and price lists get a version made from their
-  content. Write your own `systemPromptVersion` only if the prompt is built from a template, because otherwise
-  every user gets a different one.
-- **You label code.** Hooks, resolvers and guardrails need a `version`, and you change it when the code behaves
-  differently. `whorl-dev` [warns you](./devtools.md#when-a-version-was-not-bumped) when you forget.
+- **Text and prices label themselves.** The system prompt, skills and price lists get a version made
+  from their content. Write your own `systemPromptVersion` only if the prompt is built from a
+  template, because otherwise every user gets a different one.
+- **You label code.** Hooks, resolvers and guardrails need a `version`, and you change it when the
+  code behaves differently. `whorl-dev` [warns you](./devtools.md#when-a-version-was-not-bumped)
+  when you forget.
 
 ## Running it under whorl-dev
 
@@ -220,9 +224,10 @@ export default agentServeConfig(notesAgent, {
 })
 ```
 
-`createAgent` takes the agent's settings and these together, for an agent you use nowhere else. Two more settings
-go here when you need them: `hostRecorder`, for [a tool's outside calls](./host-records.md), and `readers`, for
-what [a deletion waits for](./deleting-a-conversation.md#deleting-from-the-dev-tools).
+`createAgent` takes the agent's settings and these together, for an agent you use nowhere else. Two
+more settings go here when you need them: `hostRecorder`, for
+[a tool's outside calls](./host-records.md), and `readers`, for what
+[a deletion waits for](./deleting-a-conversation.md#deleting-from-the-dev-tools).
 
 | Flag                        | What it sets                                                   |
 | --------------------------- | -------------------------------------------------------------- |
@@ -256,8 +261,9 @@ const prices = staticPriceSheet({
 export default agentServeConfig(notesAgent, { provider, db: 'data/notes.db', prices })
 ```
 
-The key is the provider's id, a slash, and the model's exact name. A new list also changes the cost shown for old
-messages, because the log holds only tokens. [Metrics and cost](./metrics.md) has more.
+The key is the provider's id, a slash, and the model's exact name. A new list also changes the cost
+shown for old messages, because the log holds only tokens. [Metrics and cost](./metrics.md) has
+more.
 
 ## Running it from a script
 
@@ -278,8 +284,8 @@ if (reply.result.status === 'completed') console.log(reply.text)
 await chat.close()
 ```
 
-`status` is `completed`, `failed` or `suspended`, which means the turn is waiting for a person. Nothing is saved
-unless you pass a `driver` and a `secretHashKey`. With `conversationId` too, you can carry on a saved
-conversation.
+`status` is `completed`, `failed` or `suspended`, which means the turn is waiting for a person.
+Nothing is saved unless you pass a `driver` and a `secretHashKey`. With `conversationId` too, you
+can carry on a saved conversation.
 
 To run it for real users, see [Putting your agent on a server](./hosting.md).

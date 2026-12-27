@@ -2,21 +2,22 @@
 
 <!-- covers: packages/devtools/src/** packages/devtools/ui/src/** -->
 
-While you build an agent you want to talk to it and see what it did. The dev tools do both. They come in
-one package, `@rharvey/whorl-devtools`, with two commands:
+While you build an agent you want to talk to it and see what it did. The dev tools do both. They
+come in one package, `@rharvey/whorl-devtools`, with two commands:
 
-- **`whorl-dev`** is a small server you run on your own computer. It opens your agent in the browser, with
-  the chat on one side and everything that happened on the other. This is the one you will use every day.
-- **`whorl`** prints the same information in the terminal, as JSON. It suits scripts, and coding agents
-  that look into a problem for you.
+- **`whorl-dev`** is a small server you run on your own computer. It opens your agent in the
+  browser, with the chat on one side and everything that happened on the other. This is the one you
+  will use every day.
+- **`whorl`** prints the same information in the terminal, as JSON. It suits scripts, and coding
+  agents that look into a problem for you.
 
-You need no chat page or server of your own to get started. [Run your first agent](./start-here.md) sets
-up `whorl-dev` from nothing.
+You need no chat page or server of your own to get started. [Run your first agent](./start-here.md)
+sets up `whorl-dev` from nothing.
 
-Two things to know before you point it at anything real. It has no login and hides nothing, so it answers
-only your own computer unless you tell it otherwise. And looking is always safe, while sending a message,
-archiving or deleting is not, when another server is running the same conversation. Those three take the
-conversation over, and the other server's work on it fails.
+Two things to know before you point it at anything real. It has no login and hides nothing, so it
+answers only your own computer unless you tell it otherwise. And looking is always safe, while
+sending a message, archiving or deleting is not, when another server is running the same
+conversation. Those three take the conversation over, and the other server's work on it fails.
 
 This page covers the browser screen, what the terminal prints, and the `whorl` command.
 [The inspector](./devtools-inspector.md) has a page of its own.
@@ -36,31 +37,32 @@ This page covers the browser screen, what the terminal prints, and the `whorl` c
 
 ## The browser screen
 
-Your conversations are on the left, the chat is in the middle, and the inspector is on the right. "Events"
-at the top shows the raw list of everything recorded.
+Your conversations are on the left, the chat is in the middle, and the inspector is on the right.
+"Events" at the top shows the raw list of everything recorded.
 
-- **Start a conversation** by typing a name under "New conversation" and pressing Start. Leave the box empty
-  and it makes a name up. With [several agents](./serving-several-agents.md#several-agents-in-whorl-dev),
-  you pick one here.
+- **Start a conversation** by typing a name under "New conversation" and pressing Start. Leave the
+  box empty and it makes a name up. With
+  [several agents](./serving-several-agents.md#several-agents-in-whorl-dev), you pick one here.
 - **Reply from an old message** with "Reply here". This starts a new branch, and the old one stays.
 - **Answer a waiting tool** in the inspector, under "waiting on". A tool that needs
   [approval](./approving-tool-calls.md) shows Approve and Decline.
-- **Find an old conversation** with the search box, which looks through every message. The list shows the 50
-  newest, and "Show more" adds 50.
+- **Find an old conversation** with the search box, which looks through every message. The list
+  shows the 50 newest, and "Show more" adds 50.
 - **Archive** hides a conversation from the list. Tick "Show archived" to see it again.
-- **Delete** erases it for good, with its files and recorded outside calls. If part of your setup is still
-  reading it, "Finish erasing" tries again ([Deleting a conversation](./deleting-a-conversation.md)).
+- **Delete** erases it for good, with its files and recorded outside calls. If part of your setup is
+  still reading it, "Finish erasing" tries again
+  ([Deleting a conversation](./deleting-a-conversation.md)).
 
-Under each answer is a line with the run's time, tokens and cost. "At least" means the cost is missing
-something. A reply that a [check](./checking-a-reply.md) looked at has a badge, such as `checked` or
-`replaced`.
+Under each answer is a line with the run's time, tokens and cost. "At least" means the cost is
+missing something. A reply that a [check](./checking-a-reply.md) looked at has a badge, such as
+`checked` or `replaced`.
 
 `whorl-dev` also tests your code as it runs. A [step settings](./step-settings.md) function or a
-[resolver](./customizing-the-prompt.md#resolvers) that gives two different answers to the same question
-fails the turn, because it would make past requests impossible to rebuild.
+[resolver](./customizing-the-prompt.md#resolvers) that gives two different answers to the same
+question fails the turn, because it would make past requests impossible to rebuild.
 
-The files it keeps beside your database are the [secret key](./secret-key.md), which you must keep, and
-`<database>.versions.json`, which you can delete.
+The files it keeps beside your database are the [secret key](./secret-key.md), which you must keep,
+and `<database>.versions.json`, which you can delete.
 
 ## What the terminal prints
 
@@ -74,26 +76,26 @@ The files it keeps beside your database are the [secret key](./secret-key.md), w
 09:14:06  amber-heron-4821  turn completed in 3.8s [2 model calls, 1 tool call, 2,514 in, 190 out, 0.0041 USD]
 ```
 
-A failure is red and says why. A retry, a refused tool call or a changed reply is yellow. Messages and tool
-arguments are never printed, though an error message can quote them. `--quiet` prints only the red and
-yellow lines.
+A failure is red and says why. A retry, a refused tool call or a changed reply is yellow. Messages
+and tool arguments are never printed, though an error message can quote them. `--quiet` prints only
+the red and yellow lines.
 
 ### When a version was not bumped
 
-Hooks, resolvers and reply checks have a [version](./configuring-an-agent.md#versions) that you change when
-you change their code. If you forget, `whorl-dev` says so when it starts:
+Hooks, resolvers and reply checks have a [version](./configuring-an-agent.md#versions) that you
+change when you change their code. If you forget, `whorl-dev` says so when it starts:
 
 ```text
 guardrail "tone" changed but its version is still "1". Bump the version if it behaves differently, so new runs can be told from old ones.
 ```
 
-If the change made no difference, leave the version alone. You are told once for each change. It looks only
-at the function's own text, so it misses a change in a helper the function calls.
+If the change made no difference, leave the version alone. You are told once for each change. It
+looks only at the function's own text, so it misses a change in a helper the function calls.
 
 ## The whorl command
 
-`whorl` opens the database itself, so no server has to be running. Give it `--config whorl.config.ts` to
-use the same database and prices as `whorl-dev`.
+`whorl` opens the database itself, so no server has to be running. Give it
+`--config whorl.config.ts` to use the same database and prices as `whorl-dev`.
 
 | Command                                              | What it prints                                  |
 | ---------------------------------------------------- | ----------------------------------------------- |
@@ -108,14 +110,15 @@ use the same database and prices as `whorl-dev`.
 | `whorl health`                                       | Stuck runs, expired waits and slow readers      |
 | `whorl replay`, `whorl compare`                      | Run a message again, and compare two runs       |
 
-It exits with 0 when the answer is good, 1 when it isn't, such as a request that doesn't match, and 2 when
-it couldn't run. `whorl conversations list` takes `--search`, `--agent`, `--since` and `--limit`, and prints
-how many matched.
+It exits with 0 when the answer is good, 1 when it isn't, such as a request that doesn't match, and
+2 when it couldn't run. `whorl conversations list` takes `--search`, `--agent`, `--since` and
+`--limit`, and prints how many matched.
 
-If your log is in Postgres, write a short script that calls `runCli` with an `openDriver` function that
-opens your own driver. `createDevtoolsServer` starts the browser version the same way.
+If your log is in Postgres, write a short script that calls `runCli` with an `openDriver` function
+that opens your own driver. `createDevtoolsServer` starts the browser version the same way.
 
 ## Open issues
 
-- Missing dev tools views, promote to case, and annotate ([#64](https://github.com/rrharvey/whorl/issues/64))
+- Missing dev tools views, promote to case, and annotate
+  ([#64](https://github.com/rrharvey/whorl/issues/64))
 - Review skill for the CLI ([#65](https://github.com/rrharvey/whorl/issues/65))

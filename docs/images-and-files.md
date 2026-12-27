@@ -2,30 +2,25 @@
 
 <!-- covers: packages/whorl/src/run/media.ts packages/whorl/src/agent/conversation.ts packages/anthropic/src/render.ts packages/openai/src/render.ts packages/openai/src/chat-render.ts packages/whorl/src/http/uploads.ts packages/whorl/src/tools/declaration.ts packages/whorl/src/mcp/tools.ts packages/devtools/ui/src/components/Composer.tsx -->
 
-A user can send the model a photo, a PDF or a text file along with a message, and the
-model reads it the way it reads the message's text. A tool can return images and files
-the same way. Read this page to send files from
-your code, to learn what each provider takes, and to know what a file costs in requests
-and budget.
+A user can send the model a photo, a PDF or a text file along with a message, and ask about it. A
+tool can return images and files the same way, such as a chart it drew.
 
-You pass files to `send` beside the text. Whorl stores each file as a
-[blob](./glossary.md#blob) in the [conversation](./glossary.md#conversation), and the
-message holds a reference to it. Before every [step](./glossary.md#step), the run reads
-the blobs back and sends their bytes in the request. A text file reaches the model as
-text, inside a `<file>` tag that names it, so every provider can read it. Any other file
-goes to the provider as a file, in the provider's own format.
+You pass the file's bytes and its type, and Whorl does the rest. It saves the file with the
+conversation and sends it to the model in the form that service expects. A text file is sent as
+text, so every model can read it.
 
-Whorl sends the bytes on every step, and never a URL or a provider's file id. The
-request can then be rebuilt from the [log](./glossary.md#log) alone, and the hash in the
-[context record](./context-record.md) proves which files the model saw. The cost is a
-larger request on every step of a conversation that holds many files.
+The file stays in the conversation, so the user can ask about it again later. That has a cost. The
+whole file is sent on **every** call to the model from then on, and you pay for it each time, though
+caching makes repeats cheaper. Keep an eye on long conversations with many files.
 
-Each renderer refuses a type its provider cannot take, and the step fails with
-`unsupported-media` before any call goes out. Size limits are the provider's to
-enforce, because they differ by platform and by model. A file the provider finds too
-large fails the step with the provider's own error.
+Each model service takes only some types. Whorl refuses a type the service can't take before it
+sends anything, with the error `unsupported-media`. How big a file may be is up to the service, and
+its own error says when one is too big.
 
-## Sending a file
+In `whorl-dev`, use the attach button beside the message box. The rest of this page covers sending
+files from your code, from a browser and from a tool, then what each service takes.
+
+## From your code
 
 <!-- docs-check setup
 import { defineAgent, startConversation } from '@rharvey/whorl'
@@ -42,19 +37,12 @@ const reply = await chat.send('What is in this photo?', {
 })
 ```
 
-- **`mediaType` decides how the file is sent.** `text/*` and JSON go as text. Everything
-  else goes as a file.
-- **Give a `name` where you have one.** The model can then tell two files apart, and
-  OpenAI needs a file name for anything that is not an image.
-- **A message may be files alone.** Pass `''` as the text to send only the files.
-- **The file stays in the conversation.** Later steps and later turns send it again, so
-  the model can still answer about it.
+Always give a `name`. The model uses it to tell files apart, and OpenAI needs one for anything that
+isn't an image. To send only files, pass `''` as the text.
 
-## Sending a file from a browser
+## From a browser
 
-A page sends a file in two requests. It uploads the bytes first, and then names the
-stored file in the message. The upload is its own request so the message stays small
-JSON, and a file the host refuses fails before the user's words are sent.
+The page uploads the file first, then names it in the message:
 
 <!-- docs-check setup
 import { createConversationClient } from '@rharvey/whorl/browser'
@@ -71,31 +59,16 @@ const stored = await client.uploadFile({
 await client.sendMessage('What is in this photo?', { files: [stored] })
 ```
 
-- **`uploadFile` stores the file in the conversation.** It sits in no message until a
-  `sendMessage` names it, and a file never sent costs nothing on any step.
-- **`fetchFile(uri)` reads a file back** by the `uri` on its content part, to show it.
-  The host serves it only to a caller who can see the message that names it.
-- **The wire format** is in [`client-protocol.md`](./client-protocol.md#files): a raw
-  `POST /conversations/{id}/blobs` and a `files` list on the message.
+`fetchFile(uri)` gets a file back to show it. Only someone who can see the message can fetch its
+file.
 
-## What an HTTP host takes
-
-The `uploads` option of `createHttpHost` sets what a client may upload. The defaults keep
-a public host from storing anything a model cannot read.
-
-| Field        | Default                      |
-| ------------ | ---------------------------- |
-| `maxBytes`   | 20 MiB per file              |
-| `mediaTypes` | `DEFAULT_UPLOAD_MEDIA_TYPES` |
-| `maxFiles`   | 20 files per message         |
-
-`DEFAULT_UPLOAD_MEDIA_TYPES` holds the four image types, PDF, plain text, Markdown, CSV
-and JSON. A type outside the list gets `415 {"error":"unsupported-media"}`, and a file
-over the size gets 413. Add a type only when every provider the host uses can take it.
+The `uploads` option of `createHttpHost` sets what people may upload. The default is 20 files a
+message, 20 MB each, as JPEG, PNG, GIF, WebP, PDF, plain text, Markdown, CSV or JSON. Add a type
+only if every model you use can read it.
 
 ## Files from a tool
 
-A tool shows the model an image or a file by returning it in `files`, beside `content`.
+Return `files` beside `content`:
 
 <!-- docs-check setup
 import { tool } from '@rharvey/whorl'
@@ -114,52 +87,20 @@ const chart = tool({
 })
 ```
 
-- **Each file is stored as a blob tagged `tool-io`** and named by the `tool` message, so
-  later steps send it again like a user's file.
-- **Anthropic and Responses get the files inside the result**, after its text.
-- **Chat Completions gets them in a user message** right after the tool messages, because
-  a `tool` message holds text only. It opens with `Files returned by tool call <id>:`, so
-  the model knows where they came from.
-- **An MCP image** reaches the model the same way ([`mcp-tools.md`](./mcp-tools.md)).
-- **A client-side tool cannot return files.** Its answer arrives as JSON over HTTP.
+Images from an [MCP server](./mcp-tools.md) work the same way. A
+[tool that runs in the browser](./client-side-tools.md) can't return files.
 
-## What each provider takes
+## What each service takes
 
-| Provider         | Images                  | Other files                  |
-| ---------------- | ----------------------- | ---------------------------- |
-| Anthropic        | JPEG, PNG, GIF and WebP | PDF                          |
-| OpenAI Responses | JPEG, PNG, GIF and WebP | Any type, checked by the API |
-| Chat Completions | JPEG, PNG, GIF and WebP | PDF                          |
+| Provider                               | Images                  | Other files                               |
+| -------------------------------------- | ----------------------- | ----------------------------------------- |
+| Anthropic                              | JPEG, PNG, GIF and WebP | PDF                                       |
+| OpenAI                                 | JPEG, PNG, GIF and WebP | Anything. OpenAI says if it can't read it |
+| Ollama, Groq and [others](./openai.md) | JPEG, PNG, GIF and WebP | PDF, if the host takes files at all       |
 
-- **Anthropic** gets an `image` block or a `document` block with a base64 source. A
-  document carries the file name as its title.
-- **OpenAI Responses** gets an `input_image` or an `input_file` holding a data URL. The
-  API reads PDFs, Word files, spreadsheets, slides and more, and that list grows, so
-  Whorl sends any file and the API says when it cannot read one.
-- **Chat Completions** gets an `image_url` part or a `file` part holding a data URL. A
-  host that copies OpenAI's format may take no images at all. It then refuses the
-  request itself.
+When Whorl works out
+[whether a request fits](./customizing-the-prompt.md#when-the-request-gets-too-big), it counts an
+image as about 1,600 tokens and any other file by its size. Both are rough.
 
-## What a file weighs
-
-The [budget](./customizing-the-prompt.md#when-the-request-gets-too-big) counts a file by a stand-in
-weight, never by its base64, because providers charge for what an image shows. An image
-counts 6,400 bytes, about 1,600 tokens. Any other file counts a tenth of its size, and
-never less than an image. Both figures are rough, and the provider counts the real
-tokens.
-
-## What the record and the dev tools show
-
-- **The message's event holds a `ref` part** with the file's media type, size, hash and
-  name. [`event-types.md`](./event-types.md#what-every-event-carries) covers the fields.
-- **The context record states no bytes.** A rebuild reads each blob back and checks the
-  hash over the whole request, files included.
-- **The dev tools show each file as a part** naming its media type, size and name. An
-  image is drawn, and any other file is a link that opens it.
-- **The dev tools request view** shows long base64 as a marker with its size when laid
-  out, so a photo does not bury the request. The exact bytes view holds every byte.
-- **The dev tools composer has an attach button.** It uploads each file as soon as it is
-  picked, so a refused type says so before you send.
-
-[Record 0067](./decisions/0067-images-and-files-reach-the-model-as-bytes-from-the-log.md)
-gives the reasons and the options that lost.
+The reasons are in
+[record 0067](./decisions/0067-images-and-files-reach-the-model-as-bytes-from-the-log.md).

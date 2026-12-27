@@ -2,30 +2,17 @@
 
 <!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/tools/declaration.ts packages/whorl/src/run/policy.ts -->
 
-A model often asks for several calls in one [step](./glossary.md#step), such as a forecast for
-three cities. By default the loop runs them one at a time, in the order the model asked, so
-the step takes as long as the calls added up. A read-only tool that sets `concurrent: true`
-lets its calls run at the same time instead. The step then takes about as long as its
-slowest call.
+Ask an agent about the weather in three cities and the model will often ask for three forecasts at
+once. By default Whorl gets them one after another. If each takes two seconds, the user waits six.
+Set `concurrent: true` on the tool, and they run together and take about two.
 
-The setting is on each tool, because a tool that only reads can still be unsafe to
-overlap. One that calls a service with a tight rate limit, or shares one connection, should
-run alone. Only a tool with `effectful: false` may set it. An effectful call always runs
-alone, because its intent record must reach the disk before it runs.
+It is off by default because not every tool is safe to run twice at once. One that shares a
+connection, or calls a service that limits how often you can ask, should take turns. And a tool that
+changes something, marked `effectful`, can never use it. Whorl saves a record before each such call,
+so that a crash can't hide what was tried.
 
-Calls in a row whose tools all set `concurrent` form a batch. The agent's
-`toolConcurrency`, 4 by default, caps how many of a batch run at once. A batch changes two
-things a handler and a client see:
-
-- Every handler in a batch reads the conversation from before the batch, so it does not
-  see the results of the calls beside it.
-- The results reach the conversation in the model's order, once the whole batch has
-  finished. A fast call's result waits for the slowest call.
-
-The [log](./glossary.md#log) marks each call that ran in a batch, and the dev tools draw the
-calls side by side. A replay runs every call alone.
-
-## Declaring one
+At most four calls run together. Change that with `toolConcurrency` on the agent. Set it to 1 to
+turn this off everywhere.
 
 <!-- docs-check setup
 import { defineAgent, tool } from '@rharvey/whorl'
@@ -49,76 +36,26 @@ const weather = defineAgent({
 })
 ```
 
-A tool written as a plain declaration sets `concurrent: true` beside `effectful: false`.
-`parseToolDeclaration` refuses the field on an effectful tool or a client-side one.
-`toolConcurrency` must be a whole number of at least 1. Set it to `1` to run every call
-alone, whatever the tools declare. `runTurn` and the other run functions read it from
-`assembly`, beside `maxSteps`.
-
 ## Which calls run together
 
-The loop walks the step's calls in the model's order. A call joins the batch being built
-when its tool is read-only, sets `concurrent`, runs on the server and has a handler. Any
-other call runs alone, and it ends the batch before it:
+Whorl goes through the calls in the order the model asked. Calls in a row to `concurrent` tools run
+together, and any other call runs alone. So two forecasts with a "save note" between them run as
+three separate calls.
 
-- A call to a tool without `concurrent`.
-- An effectful call.
-- A client-side call, which pauses the run.
-- A call the framework denies, such as one to an unknown tool or one with arguments that
-  are not a JSON object.
-
-A batch of one is a call that runs alone. So a step that asks for a forecast, saves a note
-and asks for another forecast runs three calls one after another.
-
-A run with a fulfiller, such as a [replay](./glossary.md#replay), batches nothing, because
-it answers from a record and has little time to save.
+A tool that waits for [approval](./approving-tool-calls.md), or that
+[runs in the browser](./client-side-tools.md), always runs alone.
 
 ## What a handler sees
 
-A handler that runs alone reads the [path](./glossary.md#path) when it starts, so it sees
-the results of the calls before it in the step. A handler in a batch reads the path from
-before the batch. It ends at the assistant message that asked for the calls.
+Calls that run together don't see each other's results. Each one sees the conversation as it was
+before any of them started. If a tool needs another tool's result, don't set `concurrent` on it.
 
-A tool that needs another tool's result in the same step should not set `concurrent`. The
-model can still ask for both calls in one step, and they then run one after the other.
-
-A handler that throws fails only its own call. The other calls of the batch keep their
-results.
-
-## What the log holds
-
-The events of a batch come in this order:
-
-1. Every call's `tool.call.requested`, in the model's order.
-2. Each call's `tool.call.started`, written when the call gets a place. Its `batch` field
-   lists every call of the batch and the `concurrency` limit. A call that waited for a
-   place is stamped when its handler began.
-3. Every call's `tool.call.completed` or `tool.call.failed`, in the model's order, once
-   every handler has finished.
-
-Then each call's `tool` node goes onto the conversation, followed by the slot writes its
-result carried, call by call in the same order. The first call in the model's order whose result offers to end the turn wins, even
-if a later call finished first. If an append fails, the run fails with every outcome
-already written, so no call of the batch is left open.
-
-A crash in the middle of a batch can leave several calls started and unfinished.
-When the host starts again, `recoverRuns` fails each of them, or runs them again if the host
-asks it to carry the run on. Running them again is safe, because they only read
-([Recovering after a crash](./crash-recovery.md#recovering-after-a-crash)).
+The model gets all the results at the same time, in the order it asked for them, once the slowest is
+done. If one call fails, the others still count.
 
 ## In the dev tools
 
-- The inspector draws a batch's bars side by side, and each row says its place in the
-  batch, such as `2/3`.
-- A batched call's Output shows `batch` in its strip, such as `2 of 3`, and its Timing
-  lists the calls it ran beside.
-- The run report times a batched call from its own `tool.call.started`, because its
-  outcome is written after the whole batch. `signals.toolBatches` counts the batches and
-  their calls, the time they took, and the time they saved over running one by one. The
-  dev tools show the batch on each call, and the saving only in the report's JSON.
-- A host record that names no tool call, or a run beneath, is placed by the time it
-  started. Inside a batch several calls hold that time, so the report leaves it in
-  `loose`. A record that names its `toolCallId` goes under its call.
+The [inspector](./devtools-inspector.md) draws the bars side by side and marks each call with its
+place, such as `2/3`. In an [eval](./evals.md), calls always run one at a time.
 
-[Record 0048](./decisions/0048-tools-run-at-once-only-when-they-opt-in.md) explains why
-each tool opts in.
+The reasons are in [record 0048](./decisions/0048-tools-run-at-once-only-when-they-opt-in.md).
