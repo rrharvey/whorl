@@ -16,7 +16,6 @@ on:
     paths:
       - 'site/**'
       - 'scripts/site.mjs'
-      - 'docs/images/devtools-dark.png'
       - 'packages/devtools/ui/public/whorl.svg'
       - '.github/workflows/publish-homepage.yml'
   workflow_dispatch:
