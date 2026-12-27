@@ -2,96 +2,100 @@
 
 <!-- covers: packages/whorl/src/conversation/destroy.ts packages/whorl/src/log/gate.ts packages/whorl/src/eval/erasure.ts packages/devtools/src/deletion.ts -->
 
-Deletion is where "the [log](./glossary.md#log) is forever" collides with "someone asked us to erase their
-data." So it takes more than a `DELETE` statement. Deletion happens in two steps. The
-mark hides the [conversation](./glossary.md#conversation) immediately, which keeps the promise the person actually
-cares about. The destroy step physically erases it later, and it waits until every
-registered view of the log has read past everything being deleted. The gap between the
-two steps exists to protect the audit trail: audit reads the log like any other reader,
-readers lag, and an immediate physical delete could destroy records a lagging audit
-reader had not captured yet.
+When someone asks you to delete a conversation, two things have to happen. It has to disappear
+from the app right away, and later the data itself has to be erased from the database. Whorl does
+these as two steps, and only the first happens on its own when a user presses Delete in your app.
 
-What survives destruction: audit's own copy of the deletion mark, kept in a store built
-to outlive the conversation, with stand-in IDs and no names or emails in it.
+**Step 1 marks it.** The conversation is hidden, no message can be added to it, and the model
+never sees it again. The route `POST /conversations/:id/deletion` does this.
 
-This page assumes the mental model from [`event-log.md`](./event-log.md): one log,
-[projections](./glossary.md#projection) reading it.
+**Step 2 erases it.** The messages, files and events are removed for good. Your server has to ask
+for this by calling `destroyMarkedConversation`, usually from a job that runs every so often.
 
-## Step 1: Mark
+The steps are apart because other parts of your app may still be reading. If you keep an audit
+trail or cost figures, each is filled in by a [projection](./glossary.md#projection), code that reads
+the conversation's events a moment after they are written. Erase too soon, and a slow reader would
+lose events it can never get back. So step 2 checks first, and erases only when every reader you
+listed has caught up.
 
-The conversation writer appends one [event](./glossary.md#event), `conversation.deletion.marked`, to the
-conversation's own stream. The moment it lands, the content is invisible to users and
-never enters a model prompt again. The mark also freezes the conversation: the [writer](./glossary.md#writer)
-refuses every later write, and no run may start or resume. Without the freeze, the
-stream would keep growing and step 2 would never catch up.
+After that, nothing the user wrote is left in Whorl's tables. The audit trail and the cost figures
+keep their rows, which hold ids, sizes and hashes and no messages. In the dev tools, Delete does both
+steps at once.
 
-## Step 2: Destroy
+## Erasing marked conversations
 
-The driver physically removes the content, the [blobs](./glossary.md#blob), and the log records. But first,
-every registered projection has to confirm it has read past everything being deleted.
-Every [stream](./glossary.md#stream) under the conversation counts, because a [run](./glossary.md#run)'s own stream holds most of
-what audit wants.
+Call `destroyMarkedConversation` for each conversation that is marked. `findMarkedConversations`
+lists them for one [tenant](./glossary.md#tenant), longest wait first, so a deletion can't be
+forgotten.
 
-Destruction waits on the slowest reader's **checkpoint**, its saved bookmark of how far
-through the log it has read. A reader that never saved a bookmark counts as "has not
-read it yet," never as "does not care."
+<!-- docs-check setup
+import { destroyMarkedConversation } from '@rharvey/whorl/conversation'
+import type { HostRecorder } from '@rharvey/whorl/metrics'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
+declare const driver: StorageDriver
+declare const recorder: HostRecorder
+declare const scope: ConversationScope
+-->
+
+```ts
+const outcome = await destroyMarkedConversation({
+  driver,
+  scope,
+  register: [{ reader: 'metrics' }, { reader: 'audit' }],
+  erasers: [{ name: 'host-records', erase: (gone) => recorder.erase(gone) }],
+  overdueAfterMs: 24 * 60 * 60_000,
+})
+```
+
+The outcome says whether the conversation was erased or which readers it is still waiting for. When
+it is waiting, try again later. A step 2 that has already finished is safe to run again.
+
+### The readers to wait for
+
+`register` lists every reader that must catch up first. There is no default, because Whorl can't
+tell "I have no readers" from "I forgot to list them". Pass an empty list if you have none.
+
+- **List metrics and audit** if you run them, and any reader of your own that keeps what it reads.
+- **Leave out diagnostics and OpenTelemetry.** Diagnostics saves no place in the log, so it would
+  hold up every deletion for good. OpenTelemetry keeps no records to lose.
+- **A listed reader that has never run holds everything up.** To retire a reader, take it off the
+  list, and don't use its name again.
+
+### Your own tables
+
+Whorl can't know about tables you keep yourself, such as a log of paid calls your tools made. Pass a
+function for each in `erasers`, and Whorl calls it once the conversation is gone. If one fails, the
+others still run, and the outcome says which one failed. Run step 2 again to retry it.
+
+Whorl's own table of [outside calls](./host-records.md) needs an eraser too, as in the example.
+
+### When a deletion is stuck
+
+Set `overdueAfterMs` to be told when a deletion has waited too long. The outcome then names the
+readers holding it up. Whorl still won't erase past a reader that is behind, because that reader's
+missing records could never be worked out again. Fix the reader, or take it off the list. That
+choice is left to a person on purpose
+([record 0026](./decisions/0026-deletion-waits-for-a-register-of-readers.md)).
 
 ## Deleting from the dev tools
 
-The dev tools run both steps back to back. The conversation header's Delete button asks
-first, then marks the conversation with reason `user-request` and destroys it as soon as
-every reader has read past the mark. `whorl conversations delete <id>` does the same
-from the CLI, and `whorl conversations destroy` tries again for every conversation that
-is still marked. `whorl health` lists them.
+The Delete button in a conversation's header asks first, then marks and erases. These commands do
+the same from a terminal:
 
-The register the dev tools pass is the host's `readers` option, from `createAgent` or the
-dev tools config. When the host names none, it is every reader that has saved a place on
-any stream in the database, so a reader nobody listed still holds the deletion up. A
-reader that has never saved a place is not seen, and one the host has retired keeps
-holding deletions up until the host names the readers it still runs. An empty list
-waits for none. [`devtools.md`](./devtools.md#deleting-a-conversation)
-has the screen and the commands.
+- `whorl conversations delete <id>` marks and erases one conversation.
+- `whorl conversations destroy` tries again for every one still waiting.
+- `whorl health` lists the ones that are waiting.
 
-## The details
+The dev tools wait for every reader that has ever saved its place in the database. If you have
+retired one, name the readers you still run in `readers` in the config.
 
-- **A deadline changes the label, and nothing else.** You can tell step 2 how long to
-  wait. When the deadline passes, the outcome reports "overdue" instead of "behind,"
-  naming the readers that hold the gate. Nothing gets destroyed past a lagging reader,
-  because the hole that would leave can never be refilled: the records you would rebuild
-  from are the records being destroyed. If you truly want to proceed, you unregister the
-  reader. A person makes that call on purpose. A timeout never makes it as a side
-  effect. The clock starts at the mark, because that is when the obligation began.
-- **Nothing schedules step 2. A [host](./glossary.md#host) asks for it.** Forgotten deletions still surface:
-  listing a [tenant](./glossary.md#tenant) (one customer's isolated space) reports every mark still standing and
-  how long each has waited, so "did a deletion get stuck?" always has an answer. When to
-  ask is the host's call, like every other schedule in the framework.
-- **Destruction writes no event.** It removes every stream in the conversation,
-  including the stream that would need to hold the record. What survives: audit's copy
-  of the mark, and the tombstone the driver keeps so the destroyed streams can never
-  come back. The trail proves a deletion was requested and names who asked for it. The
-  bytes being gone follows mechanically from the gate.
-- **Audit keeps stand-in IDs, never identities.** Audit records identify actors by
-  host-issued stand-in IDs. For the arguments and result of a tool call they keep a size and
-  a hash, never the content. The hash is a plain one unless the content was tagged `secret`,
-  so a short, guessable value can be found by hashing guesses
-  ([`content-parts.md`](./content-parts.md#keyed-hashes)). When someone asks for their
-  data to be deleted, the host starts by deleting its own mapping from stand-in ID to
-  person. Nobody edits audit records. What survives is still a per-person trail under a
-  stand-in ID.
-- **Eval datasets never hold up a deletion.** A dataset case copies the content it needs
-  at capture time. A regression suite survives the conversation it came from, and no
-  lagging dataset store keeps a deleted person's bytes alive.
-- **A destroyed conversation takes no new streams.** The driver refuses to open one, and
-  refuses a blob, because the tombstones on the conversation's other streams answer for
-  a stream that never existed. A run that starts after the destroy cannot put records
-  back.
-- **The destroy step calls the host's erasers after the streams are gone.** A store that
-  copied content out of the log, such as a host recorder, goes in `erasers`, and each one
-  removes its rows for the conversation. The outcome's `erased` says how many rows each
-  removed, or the error one threw, and one failure does not stop the rest. Calling the
-  destroy step again on a conversation already gone runs the erasers again, so a retry
-  finishes what a failed one left. The metrics and audit stores keep their rows, because
-  those hold no content ([`host-records.md`](./host-records.md)).
-- **Blob cleanup is the destroy step itself.** Every blob address starts with the
-  conversation it belongs to, so destroying the conversation removes its blobs in the
-  same stroke.
+## What is left afterward
+
+- **The audit trail** keeps who asked for the deletion and when, and a size and a hash for each tool
+  call's arguments and result. Its people are the ids you gave Whorl, never names or emails. To cut
+  the last link to a person, delete your own record of which id is theirs.
+- **Eval datasets** keep the copies they took when a case was captured. `sweepErasedSources` in
+  `@rharvey/whorl/eval` finds the cases copied from erased conversations and clears them.
+- **Backups** of your database are yours to expire.
+
+A new conversation can't reuse an erased one's id.

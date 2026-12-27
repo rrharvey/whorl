@@ -142,7 +142,7 @@ const chart = tool({
 
 ## What a file weighs
 
-The [budget](./default-assembly-policy.md#fitting-the-budget) counts a file by a stand-in
+The [budget](./customizing-the-prompt.md#when-the-request-gets-too-big) counts a file by a stand-in
 weight, never by its base64, because providers charge for what an image shows. An image
 counts 6,400 bytes, about 1,600 tokens. Any other file counts a tenth of its size, and
 never less than an image. Both figures are rough, and the provider counts the real
@@ -151,7 +151,7 @@ tokens.
 ## What the record and the dev tools show
 
 - **The message's event holds a `ref` part** with the file's media type, size, hash and
-  name. [`content-parts.md`](./content-parts.md) covers the fields.
+  name. [`event-types.md`](./event-types.md#what-every-event-carries) covers the fields.
 - **The context record states no bytes.** A rebuild reads each blob back and checks the
   hash over the whole request, files included.
 - **The dev tools show each file as a part** naming its media type, size and name. An

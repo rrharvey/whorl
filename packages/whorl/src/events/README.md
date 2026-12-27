@@ -84,6 +84,6 @@ is a fact.
 
 ## Reading the design
 
-The arguments behind all of this live in [`docs/`](../../docs). The envelope, the scopes, and
-the versioning rules are in [`events-reference.md`](../../docs/events-reference.md), whose
-[consumer contract](../../docs/events-reference.md#reader-rules) section is this contract's reasoning.
+The arguments behind all of this live in [`docs/`](../../docs). The envelope and
+the versioning rules are in [`event-types.md`](../../docs/event-types.md), whose
+[four rules](../../docs/event-types.md#four-rules-for-reading-events) section is this contract's reasoning.

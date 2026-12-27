@@ -112,7 +112,7 @@ no further.
 
 `GET /conversations` answers with a page of conversations, most recently active first. Each
 row has the conversation's id, the start of its first message, its dates, and its agent. The
-[browser client](./hosting.md#the-browser-client) calls it through `listConversations`.
+[browser client](./hosting.md#the-browser-side) calls it through `listConversations`.
 
 The `conversationList` option decides whose conversations it starts from:
 

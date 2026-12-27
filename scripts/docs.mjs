@@ -87,7 +87,15 @@ const SETUP_START = '<!-- docs-check setup'
 const COVERS = /<!--\s*covers:\s*(.*?)\s*-->/
 // Pages that describe no code of their own: the index, the glossary, the writing
 // guide, and a page left behind only to point old links at the new ones.
-const NO_COVERS = new Set(['README.md', 'glossary.md', 'writing.md', 'user-guide.md'])
+const NO_COVERS = new Set([
+  'README.md',
+  'glossary.md',
+  'writing.md',
+  // Pointer pages, kept because published READMEs link to their addresses.
+  'user-guide.md',
+  'openai-compatible-hosts.md',
+  'running-on-several-machines.md',
+])
 // CLAUDE.md bans these words outright, in every page and in the API pages
 // built from code comments. Each one has a plain replacement.
 const BANNED_WORDS = [

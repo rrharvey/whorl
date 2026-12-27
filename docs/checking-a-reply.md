@@ -203,7 +203,7 @@ partial text, tagged `internal`.
 A check is host code, the same as a tool's handler. A weather host might ask a small model
 whether a reply reads as medical advice. Whorl does not see that call, so the log holds no
 `model.*` event for it, and the metrics count none of its tokens. The rule is the same as
-for a tool's own model calls ([`what-whorl-records.md`](./what-whorl-records.md)). The log
+for a tool's own model calls ([`host-records.md`](./host-records.md)). The log
 keeps what the harness observes, and the host keeps the rest.
 
 The host keeps its own record of the call and keys it by `runId` and `stepId` from the

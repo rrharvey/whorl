@@ -23,7 +23,7 @@ five short pages that build on the same agent:
 
 You need [Node.js](https://nodejs.org) 24 or later, [pnpm](https://pnpm.io) 12 or later, and
 an Anthropic API key. To use another model provider, see [the OpenAI page](./openai.md) or
-[the page for local and other hosted models](./openai-compatible-hosts.md).
+[the page for local and other hosted models](./openai.md#ollama-groq-and-other-hosts).
 
 ## Create the project
 

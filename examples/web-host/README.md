@@ -70,7 +70,7 @@ Each place is marked `REPLACE` in the code.
 5. **The notes** (`src/agent.ts`). The tool keeps notes in memory. Keep them in your own
    database, keyed by the tenant the tool is handed.
 6. **Storage.** Use Postgres when more than one server process shares the log
-   ([`docs/running-on-several-machines.md`](../../docs/running-on-several-machines.md)).
+   ([`docs/storage.md`](../../docs/storage.md#growing-past-one-server)).
 7. **The model.** Set a provider and model you have chosen, and a price sheet so the
    metrics rows carry cost.
 

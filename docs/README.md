@@ -38,13 +38,11 @@ After that, come back when you need something:
 
 **Choose a model**
 
-- [Use OpenAI](./openai.md)
-- [Use a local model, Groq, OpenRouter and others](./openai-compatible-hosts.md)
+- [Use OpenAI, a local model, Groq, OpenRouter and others](./openai.md)
 
 **Look inside and test**
 
 - [Use the dev tools](./devtools.md), and [read the inspector](./devtools-inspector.md)
-- [Read a turn's full time and cost](./run-report.md)
 - [Test your agent without a model](./testing.md)
 - [Try a change on recorded conversations](./evals.md)
 
@@ -52,19 +50,18 @@ After that, come back when you need something:
 
 **Serve your agent**
 
-- [Host it over HTTP](./hosting.md)
+- [Put it on a server](./hosting.md)
 - [Build a chat page in React](./react.md)
 - [Control who sees which conversation](./access-control.md)
 - [Serve several agents](./serving-several-agents.md)
 
 **Store and protect data**
 
+- [Choose a database, and grow past one server](./storage.md)
 - [Use Postgres](./postgres.md)
-- [Run on several machines](./running-on-several-machines.md)
 - [Recover after a crash](./crash-recovery.md)
-- [Keep the secret key safe](./secret-key.md)
+- [Keep secrets out of the log](./secret-key.md)
 - [Delete a conversation](./deleting-a-conversation.md)
-- [Know what Whorl records and what you must](./what-whorl-records.md)
 
 **Watch it run**
 
@@ -74,14 +71,11 @@ After that, come back when you need something:
 
 ## Reference
 
-- [Agent settings](./configuring-an-agent.md): every field, and how each kind of host runs an
-  agent
+- [Agent settings](./configuring-an-agent.md): every setting and its default
 - [API](./reference/api/README.md): every exported type and function
-- [Event types](./event-types.md) and [the fields every event has](./events-reference.md)
-- [Content parts](./content-parts.md): how text, files and secrets are stored
+- [Event types](./event-types.md): every kind of entry in the log
 - [The context record](./context-record.md): what the log says about each request
-- [Client protocol](./client-protocol.md) and [its version number](./protocol-version.md): for a
-  client in any language
+- [Client protocol](./client-protocol.md): for a client in any language
 - [Glossary](./glossary.md): every Whorl word
 
 ## Inside Whorl
@@ -91,13 +85,6 @@ it.
 
 - [The event log](./event-log.md): start here
 - [Conversations and slots](./conversation.md)
-- [A turn in detail](./turn-in-detail.md)
-- [The default assembly policy](./default-assembly-policy.md)
-- [Caching the front of the request](./provider-caching.md)
-- [How slot content is marked](./slot-content-trust.md)
-- [Streaming and interruption](./streaming-and-interruption.md)
-- [Storage](./storage.md), and [finding and watching streams](./storage-queries.md)
-- [Checkpoints and rebuilds](./checkpoints-and-rebuilds.md)
 - [Connect a new model API](./writing-a-provider.md)
 - [Why Whorl works this way](./decisions/README.md): one short record per decision
 - [How to write these docs](./writing.md)

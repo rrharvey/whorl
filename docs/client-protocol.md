@@ -44,9 +44,15 @@ build. `WHORL_WRITE_FIXTURES=1` rewrites the fixtures after a deliberate change.
 
 ## The protocol version
 
-Every request and stream connection sends `Whorl-Protocol: 1`. A request with no
-version, or one the host cannot speak, gets a 406 before identity is checked.
-[`protocol-version.md`](./protocol-version.md) has the rule for when the number goes up.
+Every request and stream connection sends the header `Whorl-Protocol: 1`, as plain digits. A request
+with no version, or one the host can't speak, gets
+`406 {"error":"unsupported-protocol","supported":[1]}` before the host checks who is calling. No other
+answer uses 406. Retrying can't fix it, so a client stops and tells the user. If every number in
+`supported` is higher than the client's own, the user needs a newer app.
+
+The number stays the same for a change every client already ignores: a new field, a new event type, or a
+new value in a list that may grow. It goes up when a field is removed or renamed, or when an event comes
+to mean something else.
 
 ## Connecting
 
@@ -157,7 +163,8 @@ a `redacted` part means the host withheld them. All three carry `mediaType`, `by
 sees the user's words and the model's output, and every tool result arrives redacted. A
 call's arguments arrive `inline` when a person has to answer it, or when its tool sets
 `showArguments`, and redacted otherwise. So does the `endTurn` text on `tool.call.completed` while a guardrail
-checks endings, because it is tagged `internal` until the check passes. [`content-parts.md`](./content-parts.md) has the [tags](./glossary.md#tag).
+checks endings, because it is tagged `internal` until the check passes. The tags are `user-content`, `model-output`, `internal`,
+`tool-io` and `secret`, and a client treats a part with no tags as private.
 
 ## Building the tree
 

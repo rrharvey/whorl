@@ -35,7 +35,7 @@ export default createAgent({
 ```
 
 [The OpenAI page](https://github.com/rrharvey/whorl/blob/main/docs/openai.md) covers OpenAI's
-models, [the hosts page](https://github.com/rrharvey/whorl/blob/main/docs/openai-compatible-hosts.md)
+models, [the hosts page](https://github.com/rrharvey/whorl/blob/main/docs/openai.md#ollama-groq-and-other-hosts)
 covers every other host, and the
 [API reference](https://github.com/rrharvey/whorl/blob/main/docs/reference/api/@rharvey/whorl-openai.md) lists every export.
 Released together with the other Whorl packages under one version. MIT License.

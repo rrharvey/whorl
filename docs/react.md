@@ -17,7 +17,7 @@ messages in your own state.
 
 The hooks draw nothing. You write the markup, and the examples below are a starting point
 to copy. They are a thin layer over the browser client that
-[`hosting.md`](./hosting.md#the-browser-client) describes, so everything that page says
+[`hosting.md`](./hosting.md#the-browser-side) describes, so everything that page says
 about the state and the errors holds here too.
 
 Read this page to build a chat page with a history list, to answer a tool that waits for the user, and to
