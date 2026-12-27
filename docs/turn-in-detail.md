@@ -5,7 +5,7 @@
 This page follows one [turn](./glossary.md#turn) through Whorl's code, with every [event](./glossary.md#event) it writes
 and the moment each one reaches the disk. Read it when you work on Whorl itself, or when you
 need to know exactly what happens as a turn calls a tool, loses its connection or runs out of
-time. [How a turn runs](./how-a-turn-runs.md) tells the same story in brief.
+time. [See what your agent did](./how-a-turn-runs.md) tells the same story in brief.
 
 The example is [`examples/chat`](../examples/chat), a terminal chat program. It is the
 [host](./glossary.md#host), the program that runs Whorl and talks to the user.

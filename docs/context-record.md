@@ -11,8 +11,8 @@ The [log](./glossary.md#log) never stores the request bytes. It stores the ident
 hash of the exact bytes sent. To check a step, the dev tools rebuild the request from the
 record, hash it, and compare. A match proves the rebuilt bytes are exactly what the model
 received. A mismatch means the record and the code have drifted apart, a failure that
-would otherwise go unnoticed. [Reading it back](./how-a-turn-runs.md#reading-it-back) shows how to run
-the check yourself.
+would otherwise go unnoticed. Open a step's Request in the [inspector](./devtools-inspector.md#request) to
+run the check yourself, or use `whorl runs verify`.
 
 A rebuild has a third outcome: inputs unavailable. The rebuild reports it when a [blob](./glossary.md#blob) or
 a full statement a pointer names is missing, when a [slot](./glossary.md#slot) reference cannot be resolved, or when the

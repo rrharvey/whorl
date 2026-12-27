@@ -5,7 +5,7 @@
 This page covers exactly when Whorl saves each [event](./glossary.md#event) to disk, how a paused turn
 resumes, and how your server picks up turns that a crash cut short. Read it when you run Whorl
 in your own server, because recovery starts only when your code asks for it. `whorl-dev` does
-it for you. [What is stored, and how it survives a crash](./surviving-a-crash.md) covers the
+it for you. [Stop your agent halfway](./surviving-a-crash.md) covers the
 basics.
 
 If you run your own server, two sections matter most.

@@ -1,88 +1,96 @@
-# What is stored, and how it survives a crash
+# Stop your agent halfway
 
-<!-- covers: packages/whorl/src/run/resume.ts packages/whorl/src/run/resume-turn.ts packages/whorl/src/run/abandon.ts packages/whorl/src/run/recover.ts packages/whorl/src/run/expire.ts packages/whorl/src/log/writer.ts packages/whorl/src/conversation/writer.ts -->
+<!-- covers: packages/whorl/src/run/recover.ts packages/whorl/src/run/resume.ts packages/whorl/src/log/writer.ts packages/whorl/src/conversation/writer.ts packages/devtools/src/send.ts -->
 
-A server can stop at any moment, in the middle of an answer or just after a tool has sent an
-email. This page explains what Whorl has saved by then, what a crash can lose, and how the
-conversation carries on afterwards.
+Servers stop at bad moments. One might run out of memory just after your agent sent an email, and
+before anyone wrote down that it did. When the server comes back, was the email sent? If nobody
+knows, the agent may send it again.
 
-Whorl saves a [conversation](./glossary.md#conversation) as a [log](./glossary.md#log), an ordered list kept in your
-database. Each entry is an [event](./glossary.md#event), one fact such as "the user said this" or "this tool
-started". There is no second copy of the chat history to fall out of step. When a server
-starts, it reads the log and has the conversation back.
+Whorl is built so that the question at least gets asked. It saves each thing to the
+[log](./glossary.md#log) in your database as it happens, in order. When a server starts, it reads
+the log and has every conversation back. If a tool was running when the server stopped, the log
+says so.
 
-That gives you three things to rely on:
+This page has you crash your agent on purpose, just after it sends an email, and look at what
+survives. You will see three things:
 
-- **Finished messages are safe.** A user's message is saved before Whorl acts on
-  it, and an answer is saved as soon as it is complete.
-- **A tool that changes something is always on record.** Whorl saves that it is about to run
-  before it runs.
-- **The log never has gaps.** Events are saved in order, so if one is there, everything
-  before it is too.
+- **The conversation is still there.** Finished messages are saved as soon as they are complete.
+- **The unfinished email is on record.** The model learns that it may or may not have been sent,
+  so it can check before trying again.
+- **You can carry on.** The turn that was cut off is marked as failed, and the next message works
+  as usual.
 
-This is page 4 of the [reading path](./start-here.md#the-reading-path).
+You will also see what a crash can lose, and what changes when you run your own server in place of
+`whorl-dev`.
+
+This is page 5 of 5. It uses the `send_email` tool from
+[Give your agent tools](./add-a-tool.md#a-tool-that-asks-first).
+
+## Crash it
+
+Add one line to `send_email`, right after it writes to the outbox:
+
+```ts partial
+await appendFile('outbox.txt', `To ${String(to)}: ${String(text)}\n`)
+process.exit(1) // pretend the server died here
+return 'Sent.'
+```
+
+Restart `whorl-dev`, start a conversation, and ask it to email sam@example.com. Approve the call.
+The server dies at once, after the email went out and before Whorl heard about it.
+
+Now take the line out again, start `whorl-dev`, and reload the page.
+
+## See what survived
+
+Your conversation is there, up to the moment of the crash. Send "Did that go through?" The page
+asks you to send it again, because Whorl first closed the turn the crash cut off. Look at that
+turn in the inspector. It is marked `failed`, with the reason: the process ended before the turn
+finished.
+
+Then send your message once more, and open its **Request**. In place of the result of
+`send_email`, the model reads this:
+
+> the process running send_email ended before its result was recorded, so whether it took effect is
+> not known. Check before trying it again.
+
+That is the honest answer. Whorl can't know whether the email left. It can tell the model not to
+assume.
+
+## Why Whorl knew
+
+You set `effectful: true` on this tool. Before Whorl runs an effectful tool, it saves the fact that
+the tool is about to run, and waits until that is on the disk. So a crash can never hide an effect.
+At worst, the log says a call started and never says how it ended.
+
+Some tools are safe to call twice. Many payment and email services accept a key with each request,
+and ignore a second request that has the same key. Whorl gives every call one, as
+`idempotencyKey` in the second argument to `run`. If your tool passes it on to a service like that,
+set `honorsIdempotencyKey: true`. A host that restarts cut-off turns can then run the call again
+safely.
 
 ## What a crash can lose
 
-Suppose the server stops part way through a [turn](./glossary.md#turn). What is left depends on when:
+| The server stopped            | What you still have                                 |
+| ----------------------------- | --------------------------------------------------- |
+| While the model was answering | The user's message, but not the half-written answer |
+| While a tool was running      | The record that it started, if it is `effectful`    |
+| While waiting for approval    | Everything. Approve it after the restart            |
+| After the answer was finished | Everything                                          |
 
-| The server stopped            | What the log holds afterwards                              |
-| ----------------------------- | ---------------------------------------------------------- |
-| While the model was answering | The user's message, and that a request went out            |
-| While a tool was running      | That the tool started, if it is one that changes something |
-| After the answer was finished | The answer                                                 |
+## On your own server
 
-The half-written answer in the first row is gone. The pieces of text that stream to the
-screen are never saved one by one, because the finished answer normally repeats them.
+`whorl-dev` finds cut-off turns for you. Your own server has to ask, by calling `recoverRuns` for a
+conversation before it runs a new turn there. By default that marks the turn as failed, as you saw,
+because the user may be long gone. It can also carry the turn on. [Crash recovery in
+detail](./crash-recovery.md#recovering-after-a-crash) shows both.
 
-```mermaid
-flowchart LR
-  turn[A turn] -->|each fact, in order| log[(Log in your database)]
-  turn -->|text as it is written| screen[The user's screen]
-  log -->|read when a server starts| back[The same conversation]
-```
+## You have finished the path
 
-## Tools that change something
+Your agent can look things up, ask before it acts, know its user, and survive a crash. Next, you will
+probably want one of these:
 
-A tool that looks up the weather can safely run twice. A tool that sends an email cannot. So
-you tell Whorl which kind each tool is by setting `effectful: true` on the ones that change
-something.
-
-Before an effectful tool runs, Whorl saves the fact that it is about to, and waits for the
-disk. If the server then dies, the log shows the tool started and never finished. Nobody can
-tell from that whether the email went out, but you know to check. Without the record, you
-would not know there was a question.
-
-Some tools can be made safe to repeat. Whorl gives every call a key that stays the same if
-the call runs again, and a service that remembers keys can ignore the second one. Set
-`honorsIdempotencyKey: true` on a tool that works this way.
-
-## After a restart
-
-A turn that was cut off does not finish by itself. When your server starts, it asks Whorl to
-find those turns by calling `recoverRuns` for a conversation before running a new turn there.
-`whorl-dev` does this for you.
-
-By default Whorl marks the turn as failed and runs nothing again, because the user may be long
-gone. The conversation stays usable. The next time the user writes, the model sees which tool
-calls did not finish, and can check before it tries again. A server can also ask Whorl to
-[carry the turn on](./crash-recovery.md#carrying-the-run-on), which suits an agent that works
-with nobody watching.
-
-A turn that was waiting for a person, such as for an approval, is not a failure. It has been
-saved in full, and carries on when the answer arrives.
-
-## When two things write at once
-
-A user may have the same conversation open in two tabs and write in both. Whorl accepts the
-first message. The second tab is told that the conversation has moved on, so it can show the
-latest messages and let the user try again. Nothing is overwritten.
-
-The same care applies to servers. Only one process at a time may write to a conversation. If a
-second one takes over, the first one's next write is refused, so the two can never mix up the
-log.
-
-[Crash recovery in detail](./crash-recovery.md) covers all of this for people who run their
-own server.
-
-Next on the reading path: [Seeing what happened](./seeing-what-happened.md).
+- **Put it in your own app.** [Hosting](./hosting.md) serves the agent over HTTP, and
+  [`examples/web-host`](../examples/web-host) is a small server you can run and copy.
+- **Test it.** [Testing without a model](./testing.md) needs no API key.
+- **Make it do more.** The [docs index](./README.md) lists a guide for each task.

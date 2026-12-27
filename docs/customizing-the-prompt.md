@@ -5,7 +5,7 @@
 Whorl builds the request to the model for you, and most agents never change how. Read this
 page when the default is not enough: when you want to look something up before every model
 call, when the model needs text that lives in your own store, or when you want your own
-rules for what goes in. [How the prompt is built](./context-assembly.md) covers the basics
+rules for what goes in. [Tell your agent what it needs to know](./context-assembly.md) covers the basics
 this page builds on.
 
 There are three places to put your own code:
