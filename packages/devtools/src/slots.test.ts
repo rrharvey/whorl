@@ -200,7 +200,10 @@ describe('runSlots', () => {
 
     const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer })
     expect(report.status).toBe('incomplete')
-    expect(report.steps[0]?.status).toBe('unavailable')
+    expect(report.steps[0]).toMatchObject({
+      status: 'unavailable',
+      reason: expect.stringContaining('has no slots for that agent'),
+    })
   })
 
   it('reports a step whose slot source changed as unavailable, never as diverged', async () => {

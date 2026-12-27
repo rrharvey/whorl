@@ -850,8 +850,8 @@ export function RequestTab(props: {
           <Callout kind="note">
             {isNotConfigured(props.error)
               ? 'The server has no renderer, so it cannot rebuild the request.'
-              : `The request could not be rebuilt: ${errorMessage(props.error)}.`}{' '}
-            What follows is read from the record alone.
+              : `The rest could not be read back: ${errorMessage(props.error)}.`}{' '}
+            This is only the part the record holds.
           </Callout>
         </Match>
         <Match when={props.request?.status === 'match'}>
@@ -880,9 +880,8 @@ export function RequestTab(props: {
         >
           {(missing) => (
             <Callout kind="warn">
-              <Badge kind={missing.status}>{missing.status}</Badge> The request could not be
-              rebuilt: {'reason' in missing ? missing.reason : ''}. What follows is read from the
-              record alone.
+              This is only part of the request. The rest could not be read back:{' '}
+              {'reason' in missing ? missing.reason : ''}.
             </Callout>
           )}
         </Match>
