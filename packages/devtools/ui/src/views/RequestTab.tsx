@@ -682,7 +682,7 @@ function Settings(props: { readonly record: StepRecord }) {
     <details class="ctx-fold">
       <summary>settings this request was built with</summary>
       <For each={settingRows(props.record)}>
-        {(row) => <Fact label={row.label}>{row.value}</Fact>}
+        {(row) => <Fact field={row.label}>{row.value}</Fact>}
       </For>
     </details>
   )
@@ -802,7 +802,7 @@ function Body(props: { readonly request: RebuiltRequest }) {
         </For>
       </pre>
       <Fact
-        label="renderedHash"
+        field="renderedHash"
         hint="The hash context.assembled recorded for the bytes that were sent."
       >
         {props.request.record.renderedHash}

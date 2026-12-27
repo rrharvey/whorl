@@ -888,14 +888,14 @@ describe("a model call's sections", () => {
     await settle()
     const text = rowBody(container, 'call:r1:1/request').textContent
     for (const field of [
-      'reducerVersion',
-      'resolverVersions',
-      'toolSchemaVersions',
-      'placementPolicy',
-      'slotOrderingVersions',
-      'restatementSteps',
-      'includeInterrupted',
-      'substitutions',
+      'conversation reader version',
+      'slot resolver versions',
+      'tool versions',
+      'slot placement',
+      'slot order versions',
+      'steps between repeats',
+      'keeps cut-off messages',
+      'summaries used',
     ]) {
       expect(text).toContain(field)
     }
@@ -962,7 +962,7 @@ describe("a model call's sections", () => {
     expect(text).toContain('ref groceries @ v1')
     expect(text).toContain('1 slot member')
     // The settings are on the record, so they still read.
-    expect(text).toContain('rendererVersion')
+    expect(text).toContain('request writer version')
     expect(text).toContain('nimbus/json@1')
 
     // Step 0 recorded no slots, so none show there.
@@ -1002,13 +1002,13 @@ describe("a model call's sections", () => {
     openSection(container, 1, 'response')
 
     const text = rowBody(container, 'call:r1:1/response').textContent
-    expect(text).toContain('stopReason')
-    expect(text).toContain('deltaCount')
+    expect(text).toContain('why it stopped')
+    expect(text).toContain('pieces it arrived in')
     // The reply, exactly as the message recorded it, with each part's facts.
     expect(text).toContain('said by assistant')
-    expect(text).toContain('message.appended · n2')
+    expect(text).toContain('reply, as message n2')
     // The provider's own usage object, as it sent it.
-    expect(text).toContain('usage.provider')
+    expect(text).toContain("the provider's own count")
     expect(text).toContain('prompt_tokens')
     expect(text).toContain('whorl runs trace r1 --step 1 --conversation c1')
   })
@@ -1022,14 +1022,18 @@ describe("a model call's sections", () => {
       (each) => each.textContent,
     )
     expect(rows).toStrictEqual([
-      'inputTokens3000.0006002 USD / 1M',
-      'cacheReadTokens1,2000.0002400.2 USD / 1M',
-      'cacheWriteTokensnot reported——',
-      'outputTokens2000.0016008 USD / 1M',
+      'new input3000.0006002 USD / 1M',
+      'input read from cache1,2000.0002400.2 USD / 1M',
+      'input written to cachenot reported——',
+      'output2000.0016008 USD / 1M',
     ])
     const text = shown.textContent
     expect(text).toContain('0.002440 USD')
-    expect(text).toContain('priceSheetVersion')
+    expect(text).toContain('price list version')
+    // The recorded name is in the hover, so a reader can still search for it.
+    expect([...shown.querySelectorAll<HTMLElement>('.fact')].map((each) => each.title)).toContain(
+      'The price sheet the rates and the cost came from. Recorded as priceSheetVersion.',
+    )
     // 1,200 of the 1,500 tokens the request sent came from the cache.
     expect(text).toContain('80.0%')
   })
@@ -1038,7 +1042,7 @@ describe("a model call's sections", () => {
     const { container } = open()
     openSection(container, 0, 'usage')
     expect(rowBody(container, 'call:r1:0/usage').textContent).toContain(
-      'unpriced · missing-rate · cacheWriteTokens',
+      'no price · missing-rate · input written to cache',
     )
   })
 
@@ -1052,12 +1056,12 @@ describe("a model call's sections", () => {
     ]
     const rows = [...(phases?.querySelectorAll('tbody tr') ?? [])].map((each) => each.textContent)
     expect(rows).toStrictEqual([
-      'assembly206.9%step.started → model.request.started',
-      'attempt 1, rate-limited5017.2%model.request.started → model.request.retried',
-      'wait before attempt 210034.5%delayMs',
-      'to first token4013.8%end of the last wait → firstTokenAt',
-      'streaming7024.1%firstTokenAt → lastTokenAt',
-      'after last token103.4%lastTokenAt → model.response.completed',
+      'getting the request ready206.9%step start → request sent',
+      'attempt 1, rate-limited5017.2%request sent → failed',
+      'wait before attempt 210034.5%the planned wait',
+      'to first token4013.8%end of the last wait → first token',
+      'streaming7024.1%first token → last token',
+      'after last token103.4%last token → end of the answer',
     ])
     expect(retries?.textContent).toContain('rate-limited')
     expect(retries?.textContent).toContain('429')
@@ -1106,12 +1110,15 @@ describe('a tool call', () => {
     // This record holds no text for the call, and the row says so.
     const body = rowBody(container, 'tool:t1').textContent
     expect(body).toContain('no arguments')
-    expect(body).not.toContain('toolCallId')
+    expect(body).not.toContain('call id')
 
     openRows(container, 'tool:t1/details')
     const details = rowBody(container, 'tool:t1/details')
-    expect(details.textContent).toContain('toolCallIdt1')
-    expect(details.textContent).toContain('durationMs50 ms')
+    expect(details.textContent).toContain('call idt1')
+    expect(details.textContent).toContain('took50 ms')
+    // No label is a field's name run together.
+    const labels = [...details.querySelectorAll('.fact-label')].map((each) => each.textContent)
+    expect(labels.filter((each) => /[a-z][A-Z]/.test(each))).toStrictEqual([])
     expect(details.textContent).toContain('whorl runs trace r1 --tool-call t1 --conversation c1')
     const types = [...details.querySelectorAll('.ptable tbody tr')].map(
       (each) => each.querySelectorAll('td')[2]?.textContent,

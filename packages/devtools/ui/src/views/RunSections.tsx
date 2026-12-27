@@ -22,6 +22,7 @@ import { partPreview } from '../components/ContentParts.jsx'
 import type { Thing } from '../chat.js'
 import { JsonView } from '../components/JsonView.jsx'
 import { clockTime } from '../event-detail.js'
+import { fieldWords } from '../field-words.js'
 import {
   formatExactMs,
   formatMoney,
@@ -54,18 +55,28 @@ export function Section(props: {
 }
 
 /**
- * One recorded field and its value. The label is the field's own name, set as
- * written and not in capitals, because a name in capitals is no longer the
- * name in the record. `hint` is a plain sentence for the hover.
+ * One fact and its value. A `label` shows as given. A `field` is the name of a
+ * recorded field: it shows in plain words, and the hover ends with the name, so
+ * a developer can still search for it. `hint` is a plain sentence for the hover.
  */
-export function Fact(props: {
-  readonly label: string
-  readonly hint?: string | undefined
-  readonly children: JSX.Element
-}) {
+export function Fact(
+  props: {
+    readonly hint?: string | undefined
+    readonly children: JSX.Element
+  } & (
+    | { readonly label: string; readonly field?: undefined }
+    | { readonly field: string; readonly label?: undefined }
+  ),
+) {
+  const hover = () =>
+    [props.hint, props.field === undefined ? undefined : `Recorded as ${props.field}.`]
+      .filter((part) => part !== undefined)
+      .join(' ')
   return (
-    <div class="fact" title={props.hint}>
-      <span class="fact-label mono">{props.label}</span>
+    <div class="fact" title={hover() === '' ? undefined : hover()}>
+      <span class="fact-label">
+        {props.field === undefined ? props.label : fieldWords(props.field)}
+      </span>
       <span class="fact-value">{props.children}</span>
     </div>
   )
@@ -239,10 +250,10 @@ export function RunSectionBody(props: {
     <div class="tab-body">
       <Switch>
         <Match when={props.section === 'facts'}>
-          <Fact label="runId">{props.runId}</Fact>
+          <Fact field="runId">{props.runId}</Fact>
           <Show when={props.run?.parentRunId} keyed>
             {(parent) => (
-              <Fact label="parentRunId" hint="The run that started this one.">
+              <Fact field="parentRunId" hint="The run that started this one.">
                 <button
                   type="button"
                   class="link-button mono"
@@ -254,7 +265,7 @@ export function RunSectionBody(props: {
             )}
           </Show>
           <Show when={facts().runKind} keyed>
-            {(kind) => <Fact label="runKind">{kind}</Fact>}
+            {(kind) => <Fact field="runKind">{kind}</Fact>}
           </Show>
           <Show when={facts().agent} keyed>
             {(agent) => <Fact label="agent">{agent}</Fact>}
@@ -262,27 +273,25 @@ export function RunSectionBody(props: {
           <Show when={facts().started?.envelope} keyed>
             {(envelope) => (
               <>
-                <Fact label="initiator" hint="Who started the run, off run.started's envelope.">
+                <Fact field="initiator" hint="Who started the run.">
                   {envelope.initiator}
                 </Fact>
-                <Fact label="principal" hint="The identity the run acts for.">
+                <Fact field="principal" hint="The identity the run acts for.">
                   {envelope.principal}
                 </Fact>
-                <Fact label="traceId">{envelope.traceId}</Fact>
+                <Fact field="traceId">{envelope.traceId}</Fact>
               </>
             )}
           </Show>
           <Show when={facts().eval} keyed>
-            {(provenance) => (
-              <JsonView value={provenance} label="eval · where this eval run came from" />
-            )}
+            {(provenance) => <JsonView value={provenance} label="where this eval run came from" />}
           </Show>
           <Show when={facts().failure} keyed>
             {(failure) => (
               <Callout kind="bad">
-                <span class="mono">run.failed · code {recordedText(failure['code'], '?')}</span>
+                <span class="mono">failed · code {recordedText(failure['code'], '?')}</span>
                 <Show when={typeof failure['retriable'] === 'boolean'}>
-                  <span class="mono"> · retriable {recordedText(failure['retriable'])}</span>
+                  <span class="mono"> · worth retrying: {recordedText(failure['retriable'])}</span>
                 </Show>
                 <span class="callout-detail">{recordedText(failure['message'], '')}</span>
               </Callout>
@@ -290,7 +299,7 @@ export function RunSectionBody(props: {
           </Show>
           <Show when={facts().endedBy} keyed>
             {(toolCallId) => (
-              <Fact label="endedBy" hint="The tool call whose answer ended the run.">
+              <Fact field="endedBy" hint="The tool call whose answer ended the run.">
                 <button
                   type="button"
                   class="link-button mono"
@@ -304,17 +313,15 @@ export function RunSectionBody(props: {
           <Show when={facts().cancelled} keyed>
             {(cancelled) => (
               <div class="req-group">
-                <p class="mono req-group-title">
-                  run.cancelled · what the model had sent when the run stopped
-                </p>
-                <Fact label="deltaCount">{recordedText(cancelled['deltaCount'], '—')}</Fact>
+                <p class="mono req-group-title">what the model had sent when the run stopped</p>
+                <Fact field="deltaCount">{recordedText(cancelled['deltaCount'], '—')}</Fact>
                 <Show when={typeof cancelled['firstTokenAt'] === 'number'}>
-                  <Fact label="firstTokenAt">
+                  <Fact field="firstTokenAt">
                     {new Date(Number(cancelled['firstTokenAt'])).toISOString()}
                   </Fact>
                 </Show>
                 <Show when={typeof cancelled['lastTokenAt'] === 'number'}>
-                  <Fact label="lastTokenAt">
+                  <Fact field="lastTokenAt">
                     {new Date(Number(cancelled['lastTokenAt'])).toISOString()}
                   </Fact>
                 </Show>
@@ -328,9 +335,9 @@ export function RunSectionBody(props: {
                 <Show
                   when={cancelled['usage']}
                   keyed
-                  fallback={<Fact label="usage">not reported</Fact>}
+                  fallback={<Fact field="usage">not reported</Fact>}
                 >
-                  {(usage) => <JsonView value={usage} label="usage · as recorded" />}
+                  {(usage) => <JsonView value={usage} label="tokens, as recorded" />}
                 </Show>
               </div>
             )}
@@ -338,36 +345,36 @@ export function RunSectionBody(props: {
           <For each={facts().pauses}>
             {(pause) => (
               <Fact
-                label="run.paused"
+                label="paused"
                 hint="The run stopped to wait on a client-side call's result or a person's approval."
               >
-                stepIndex {recordedText(pause['stepIndex'], '?')} · head{' '}
+                at step {recordedText(pause['stepIndex'], '?')} · after message{' '}
                 {recordedText(pause['head'], '?')}
                 {pause['waitingFor'] === undefined
                   ? ''
-                  : ` · waitingFor ${recordedText(pause['waitingFor'])}`}
+                  : ` · waiting for ${recordedText(pause['waitingFor'])}`}
               </Fact>
             )}
           </For>
           <For each={facts().statuses}>
             {(status) => (
-              <Fact label="run.status.changed">
+              <Fact label="status changed" hint="Recorded by a run.status.changed event.">
                 {recordedText(status['status'], '?')}
                 {status['toolCallId'] === undefined
                   ? ''
-                  : ` · toolCallId ${recordedText(status['toolCallId'])}`}
+                  : ` · call ${recordedText(status['toolCallId'])}`}
                 {status['waitingFor'] === undefined
                   ? ''
-                  : ` · waitingFor ${recordedText(status['waitingFor'])}`}
+                  : ` · waiting for ${recordedText(status['waitingFor'])}`}
               </Fact>
             )}
           </For>
           <Show when={props.run} keyed>
             {(run) => (
               <>
-                <Fact label="stepCount">{run.stepCount}</Fact>
-                <Fact label="modelCalls">{run.modelCalls}</Fact>
-                <Fact label="toolCalls">{run.toolCalls}</Fact>
+                <Fact field="stepCount">{run.stepCount}</Fact>
+                <Fact field="modelCalls">{run.modelCalls}</Fact>
+                <Fact field="toolCalls">{run.toolCalls}</Fact>
               </>
             )}
           </Show>
@@ -687,7 +694,7 @@ export function CostSection(props: {
           when={props.cost.total?.priceSheetVersions.join(', ') ?? props.priceSheet?.version}
           keyed
         >
-          {(versions) => <Fact label="priceSheetVersion">{versions}</Fact>}
+          {(versions) => <Fact field="priceSheetVersion">{versions}</Fact>}
         </Show>
       </Section>
     </Show>
@@ -753,7 +760,7 @@ function ResumePanel(props: {
       <Fact label="arguments">
         <span class="mono">{partPreview([props.call.arguments])}</span>
       </Fact>
-      <Fact label="waitingFor">
+      <Fact field="waitingFor">
         <span class="mono">{props.call.waitingFor}</span>
       </Fact>
       <Show when={props.call.waitingFor === 'approval'}>

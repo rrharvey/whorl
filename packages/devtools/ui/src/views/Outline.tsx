@@ -797,6 +797,25 @@ const CONVERSATION_EVENTS: Readonly<Record<string, readonly string[]>> = {
   'conversation.deletion.marked': ['reason'],
 }
 
+/** Those events, and the slot writes beside them, in plain words. */
+const EVENT_WORDS: Readonly<Record<string, string>> = {
+  'conversation.agent.bound': 'agent chosen',
+  'branch.created': 'branch started',
+  'path.moved': 'moved to another branch',
+  'conversation.archived': 'archived',
+  'conversation.unarchived': 'out of the archive',
+  'conversation.deletion.marked': 'marked for deletion',
+  'context.state.appended': 'slot written',
+  'context.state.denied': 'slot write denied',
+}
+
+const STATE_WORDS: Readonly<Record<string, string>> = {
+  fromNodeId: 'from message',
+  toNodeId: 'to message',
+  initiator: 'by',
+  member: 'value',
+}
+
 const STATE_FIELDS = ['op', 'slot', 'scope', 'initiator', 'key', 'anchor', 'member', 'reason']
 
 /**
@@ -832,10 +851,10 @@ function ConversationEvents(props: { readonly events: readonly TimelineEvent[] }
                 ? Object.fromEntries(Object.entries(event.payload))
                 : {}
             return (
-              <Fact label={event.type}>
+              <Fact label={EVENT_WORDS[event.type] ?? event.type} hint={`A ${event.type} event.`}>
                 {(fieldsOf(event) ?? [])
                   .filter((name) => payload()[name] !== undefined)
-                  .map((name) => `${name} ${recordedText(payload()[name])}`)
+                  .map((name) => `${STATE_WORDS[name] ?? name} ${recordedText(payload()[name])}`)
                   .join(' · ')}
               </Fact>
             )
@@ -965,7 +984,7 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
           <Fact label="name">{node.row.name}</Fact>
           <Fact label="outcome">{node.row.outcome}</Fact>
           <Show when={node.row.stepIndex !== undefined}>
-            <Fact label="stepIndex">{node.row.stepIndex}</Fact>
+            <Fact field="stepIndex">{node.row.stepIndex}</Fact>
           </Show>
           <Fact label="at" hint="Milliseconds after the run's first event.">
             {formatExactMs(node.row.startTs - node.axis.startTs)}

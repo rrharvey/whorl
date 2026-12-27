@@ -34,6 +34,7 @@ import { recordedPart } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { describeEvent, stopPhrase } from '../event-detail.js'
 import { contextUpTo, type Context } from '../folds.js'
+import { fieldWords } from '../field-words.js'
 import {
   formatCallCost,
   formatExactBytes,
@@ -119,9 +120,7 @@ function ResponseTab(props: {
         <Show when={props.call.partial} keyed>
           {(parts) => (
             <div class="req-group">
-              <p class="mono req-group-title">
-                parts · partial · what streamed before the call failed
-              </p>
+              <p class="mono req-group-title">what streamed before the call failed</p>
               <ExactParts
                 parts={parts.flatMap((part) => {
                   const read = recordedPart(part)
@@ -133,13 +132,13 @@ function ResponseTab(props: {
         </Show>
         <Show when={props.call.stopReason} keyed>
           {(stop) => (
-            <Fact label="stopReason" hint={`The model stopped because ${stopPhrase(stop)}.`}>
+            <Fact field="stopReason" hint={`The model stopped because ${stopPhrase(stop)}.`}>
               {stop}
             </Fact>
           )}
         </Show>
         <Show when={props.call.deltaCount !== undefined}>
-          <Fact label="deltaCount" hint="How many pieces the answer arrived in.">
+          <Fact field="deltaCount" hint="How many pieces the answer arrived in.">
             {formatInt(props.call.deltaCount ?? 0)}
           </Fact>
         </Show>
@@ -154,7 +153,7 @@ function ResponseTab(props: {
         {(node) => (
           <div class="req-group">
             <p class="mono req-group-title">
-              message.appended ·{' '}
+              reply, as message{' '}
               <button
                 type="button"
                 class="link-button mono"
@@ -207,7 +206,7 @@ function ResponseTab(props: {
         {(check, at) => (
           <div class="req-group">
             <p class="mono req-group-title">
-              guardrail.evaluated · {check.guardrailId ?? '?'}
+              check · {check.guardrailId ?? '?'}
               <Show when={check.guardrailVersion}> v{check.guardrailVersion}</Show>
               {/* Checks run in the order the host listed them, each on the text the one before let through. */}
               <Show when={props.call.guardrails.length > 1}>
@@ -267,7 +266,7 @@ function ResponseTab(props: {
             </Show>
             <Show when={check.durationMs !== undefined}>
               <Fact
-                label="durationMs"
+                field="durationMs"
                 hint="How long check took, including any call the host made inside it."
               >
                 {formatExactMs(check.durationMs)}
@@ -275,7 +274,7 @@ function ResponseTab(props: {
             </Show>
             <Show when={check.headNodeId} keyed>
               {(nodeId) => (
-                <Fact label="headNodeId" hint="The last node of the path the check read.">
+                <Fact field="headNodeId" hint="The last node of the path the check read.">
                   <button
                     type="button"
                     class="link-button mono"
@@ -287,7 +286,7 @@ function ResponseTab(props: {
               )}
             </Show>
             <Show when={check.toolCallIds.length > 0}>
-              <Fact label="toolCallIds" hint="The calls the model asked for beside the text.">
+              <Fact field="toolCallIds" hint="The calls the model asked for beside the text.">
                 <For each={check.toolCallIds}>
                   {(toolCallId) => (
                     <button
@@ -355,30 +354,30 @@ function ResponseTab(props: {
 
       <Show when={props.call.missedToolCall !== undefined}>
         <div class="req-group">
-          <p class="mono req-group-title">missedToolCall</p>
+          <p class="mono req-group-title">a tool call that could not be read</p>
           <p class="rail-hint">
             The model wrote something shaped like a tool call that could not be read as one.
           </p>
-          <JsonView value={props.call.missedToolCall} label="missedToolCall" />
+          <JsonView value={props.call.missedToolCall} label="what it wrote" />
         </div>
       </Show>
 
       <Show when={props.call.invalidReply !== undefined}>
         <div class="req-group">
-          <p class="mono req-group-title">invalidReply</p>
+          <p class="mono req-group-title">a reply in the wrong format</p>
           <p class="rail-hint">
             The reply missed the step's reply schema, so it never became a message. The problem says
             why.
           </p>
-          <JsonView value={props.call.invalidReply} label="invalidReply" />
+          <JsonView value={props.call.invalidReply} label="the reply and the problem" />
         </div>
       </Show>
 
       <Show when={props.call.providerUsage !== undefined}>
         <div class="req-group">
-          <p class="mono req-group-title">usage.provider</p>
+          <p class="mono req-group-title">the provider's own count</p>
           <p class="rail-hint">The provider's usage object, as it sent it.</p>
-          <JsonView value={props.call.providerUsage} label="usage.provider" />
+          <JsonView value={props.call.providerUsage} label="as the provider sent it" />
         </div>
       </Show>
 
@@ -408,7 +407,7 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
         <table class="ptable">
           <thead>
             <tr>
-              <th>usage.normalized</th>
+              <th>kind of token</th>
               <th class="num">tokens</th>
               <th class="num">cost</th>
               <th class="num">rate</th>
@@ -418,7 +417,7 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
             <For each={lines()}>
               {(line) => (
                 <tr>
-                  <td class="mono">{line.field}</td>
+                  <td title={`Recorded as ${line.field}.`}>{fieldWords(line.field)}</td>
                   <td
                     class="num mono"
                     title={
@@ -456,13 +455,15 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
               when={found.state === 'priced'}
               fallback={
                 <Fact label="cost" hint="Why this call has no price.">
-                  unpriced · {'reason' in found ? found.reason : ''}
-                  {'field' in found && found.field !== undefined ? ` · ${found.field}` : ''}
+                  no price · {'reason' in found ? found.reason : ''}
+                  {'field' in found && found.field !== undefined
+                    ? ` · ${fieldWords(found.field)}`
+                    : ''}
                 </Fact>
               }
             >
               <Fact
-                label="priceSheetVersion"
+                field="priceSheetVersion"
                 hint="The price sheet the rates and the cost came from."
               >
                 {found.priceSheetVersion}
@@ -473,16 +474,16 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
         <Show when={props.call.usage?.reasoningTokens} keyed>
           {(reasoning) => (
             <Fact
-              label="reasoningTokens"
-              hint="The part of outputTokens the model spent reasoning. Priced as output."
+              field="reasoningTokens"
+              hint="Output tokens the model spent thinking. Priced as output."
             >
               {formatInt(reasoning)}
             </Fact>
           )}
         </Show>
         <Fact
-          label="request tokens"
-          hint="inputTokens + cacheReadTokens + cacheWriteTokens. Every adapter reports inputTokens without the tokens the cache covered."
+          label="all input"
+          hint="New input, input read from the cache and input written to it, added up."
         >
           {formatInt(sent())}
         </Fact>
@@ -491,19 +492,19 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
           fallback={
             <Fact
               label="cache share"
-              hint="The provider did not report cacheReadTokens, so the share is unknown."
+              hint="The provider did not report what the cache covered, so the share is unknown."
             >
               not reported
             </Fact>
           }
         >
-          <Fact label="cache share" hint="cacheReadTokens as a share of the request's tokens.">
+          <Fact label="cache share" hint="How much of all input was read from the cache.">
             {formatShare(props.call.usage?.cacheReadTokens ?? 0, sent())}
           </Fact>
         </Show>
       </Show>
       <Show when={props.call.renderedBytes !== undefined}>
-        <Fact label="renderedBytes" hint="The size of the request body, off model.request.started.">
+        <Fact field="renderedBytes" hint="The size of the request body.">
           {formatExactBytes(props.call.renderedBytes ?? 0)}
         </Fact>
       </Show>
@@ -537,7 +538,7 @@ function Timing(props: { readonly call: Call }) {
     if (measured !== undefined) {
       return {
         value: measured.toFixed(1),
-        hint: 'outputTokens over the time from firstTokenAt to lastTokenAt.',
+        hint: 'Output tokens over the time from the first token to the last.',
       }
     }
     const stretch = streaming()
@@ -545,7 +546,7 @@ function Timing(props: { readonly call: Call }) {
     if (stretch === undefined || output === undefined || stretch.ms <= 0) return undefined
     return {
       value: (output / (stretch.ms / 1000)).toFixed(1),
-      hint: `outputTokens over ${stretch.from}.`,
+      hint: `Output tokens over the time from ${stretch.from}.`,
     }
   }
   return (
@@ -588,8 +589,8 @@ function Timing(props: { readonly call: Call }) {
       </Show>
       <Show when={props.call.latencyMs !== undefined}>
         <Fact
-          label="latency"
-          hint="model.request.started to the response event, retries and their waits included."
+          label="in all"
+          hint="From sending the request to the end of the answer, retries and their waits included."
         >
           {formatExactMs(props.call.latencyMs)}
         </Fact>
@@ -603,22 +604,32 @@ function Timing(props: { readonly call: Call }) {
       </Show>
       <Show when={props.call.firstTokenAt === undefined && props.call.response !== undefined}>
         <p class="rail-hint">
-          The provider reported no <code>firstTokenAt</code>, so the time to the first token and the
-          streaming time cannot be told apart.
+          The provider did not report when the first token came, so the time to the first token and
+          the streaming time cannot be told apart.
         </p>
       </Show>
 
       <Show when={props.call.retries.length > 0}>
         <div class="req-group">
-          <p class="mono req-group-title">model.request.retried · {props.call.retries.length}</p>
+          <p class="mono req-group-title">sent again · {props.call.retries.length}</p>
           <table class="ptable">
             <thead>
               <tr>
                 <th class="num">attempt</th>
                 <th>code</th>
                 <th class="num">status</th>
-                <th class="num">retryAfterMs</th>
-                <th class="num">delayMs</th>
+                <th
+                  class="num"
+                  title="How long the provider asked to wait, in milliseconds. Recorded as retryAfterMs."
+                >
+                  asked to wait
+                </th>
+                <th
+                  class="num"
+                  title="How long Whorl waited, in milliseconds. Recorded as delayMs."
+                >
+                  waited
+                </th>
                 <th>message</th>
               </tr>
             </thead>

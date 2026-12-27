@@ -271,7 +271,7 @@ describe('the conversation screen', () => {
     // The mark opens what came back, which is where the checks are.
     fireEvent.click(mark)
     const response = rowBody(container, 'call:r1:1/response')
-    expect(response).toContain('guardrail.evaluated · no-links v2')
+    expect(response).toContain('check · no-links v2')
     expect(response).toContain('See example.com.')
     expect(response).toContain('step_1')
   })

@@ -15,6 +15,7 @@
 import type { StepRequest } from '../../../dist/advanced.js'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { errorMessage } from '../components/Notice.jsx'
+import { fieldWords } from '../field-words.js'
 import { formatExactBytes, formatInt, formatShare } from '../format.js'
 import { blockText, diffRequests, type BlockChange, type RebuiltRequest } from '../request-diff.js'
 import { Callout, CliFoot, Exact } from './pieces.jsx'
@@ -199,9 +200,12 @@ export function DiffTab(props: {
                     <span class="strip-label mono">bytes now</span>
                   </div>
                   <Show when={props.cacheReadTokens !== undefined}>
-                    <div class="strip-cell" title="usage.normalized.cacheReadTokens of this call.">
+                    <div
+                      class="strip-cell"
+                      title="Tokens of this call the cache covered. Recorded as cacheReadTokens."
+                    >
                       <span class="strip-value mono">{formatInt(props.cacheReadTokens ?? 0)}</span>
-                      <span class="strip-label mono">cacheReadTokens</span>
+                      <span class="strip-label mono">{fieldWords('cacheReadTokens')}</span>
                     </div>
                   </Show>
                 </div>
@@ -211,7 +215,7 @@ export function DiffTab(props: {
                   label="settings changed"
                   hint="Recorded settings whose values differ between the two requests."
                 >
-                  {found.settingsChanged.join(', ')}
+                  {found.settingsChanged.map(fieldWords).join(', ')}
                 </Fact>
               </Show>
               <Show when={found.toolsChanged}>

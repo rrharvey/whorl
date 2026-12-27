@@ -80,7 +80,7 @@ export function HostRecordDetail(props: {
       {/* A stated cost is this same amount, and the line above has it already. */}
       <Show when={props.cost?.basis === 'stated' ? undefined : props.record.costUsd} keyed>
         {(amount) => (
-          <Fact label="cost your code gave" hint="Recorded as costUsd, in US dollars.">
+          <Fact field="costUsd" hint="In US dollars.">
             {formatCallCost(amount, 'USD')}
           </Fact>
         )}
@@ -89,14 +89,14 @@ export function HostRecordDetail(props: {
         {(used) => (
           <>
             <Fact
-              label="model"
-              hint="The model your code called, and under it the tokens it used. Recorded as modelUsage."
+              field="modelUsage"
+              hint="The model your code called, and under it the tokens it used."
             >
               {used.providerId}/{used.model}
             </Fact>
             <For each={Object.entries(used.usage)}>
               {([name, count]) => (
-                <Fact label={name}>{typeof count === 'number' ? formatInt(count) : ''}</Fact>
+                <Fact field={name}>{typeof count === 'number' ? formatInt(count) : ''}</Fact>
               )}
             </For>
           </>

@@ -34,8 +34,9 @@ These figures are rounded. Hover over one, or open the row, for the exact number
 wasn't recorded shows a dash or `not reported`, and a call with no known price says `no price`. A
 plus sign after a cost means something is missing from it.
 
-Inside a row, labels are the names Whorl uses in its own records, such as `stopReason`, so you can
-search the code or the log for one. Hover over a label for an explanation.
+Hover over a label inside a row for an explanation. It ends with the name Whorl records the value
+under, such as `stopReason`, so you can search the code or the log for it. The Events view shows the
+records themselves.
 
 ## Finding your way around
 

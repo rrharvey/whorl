@@ -9,8 +9,8 @@ which rows it has and what they say.
 The inspector showed every recorded field, and a developer still could not see at a glance
 what a run had done. Rows were named after Whorl's internals, such as "before request" and
 "context check". A tool call and a paid call the tool made looked alike. Arguments and results
-appeared several times, raw and formatted, in the chat and in the inspector. A status word on
-every row hid the one that mattered.
+appeared several times, raw and formatted, in the chat and in the inspector. A status on every row hid
+the one that mattered.
 
 ## Decision
 
@@ -19,7 +19,8 @@ square. A status appears only when it is worth reading. A row exists only if a d
 know when to open it. Each fact has one home: the chat holds one line per tool call, and the
 inspector holds the detail and every total. JSON opens laid out to read, one press from the
 exact text, and copying always copies the exact text. The body of a request is always exact.
-Field names stay inside opened rows.
+Opened rows use plain words too, with the
+recorded field name in the hover. The Events view keeps the names.
 
 ## Consequences
 

@@ -143,9 +143,7 @@ export function ToolBody(props: {
         )}
       </Show>
       <Show when={ending()} keyed>
-        {(text) => (
-          <Payload parts={[text]} label="endTurn" hint="the reply the tool ended the turn with" />
-        )}
+        {(text) => <Payload parts={[text]} label="reply" hint="the tool ended the turn with it" />}
       </Show>
     </div>
   )
@@ -212,7 +210,7 @@ export function ToolDetails(props: {
     <div class="tab-body">
       <Group title="how it ran">
         <Show when={props.call.durationMs !== undefined}>
-          <Fact label="durationMs" hint="How long the tool ran, by its own measure.">
+          <Fact field="durationMs" hint="How long the tool ran, by its own measure.">
             {formatExactMs(props.call.durationMs)}
           </Fact>
         </Show>
@@ -249,43 +247,45 @@ export function ToolDetails(props: {
           )}
         </Show>
         <Show when={typeof started('effectful') === 'boolean'}>
-          <Fact label="effectful" hint="Whether the tool changes something outside the run.">
+          <Fact field="effectful" hint="Whether the tool changes something outside the run.">
             {String(started('effectful'))}
           </Fact>
         </Show>
         <Show when={props.call.status === 'completed'}>
-          <Fact label="isError" hint="Whether the tool marked its answer as a failure.">
+          <Fact field="isError" hint="Whether the tool marked its answer as a failure.">
             {String(props.call.isError)}
           </Fact>
         </Show>
         <Show when={expired()} keyed>
           {(found) => (
             <>
-              <Fact label="timeoutMs" hint="How long the run would wait for an answer.">
+              <Fact field="timeoutMs" hint="How long the run would wait for an answer.">
                 {formatExactMs(Number(found['timeoutMs']))}
               </Fact>
-              <Fact label="waitedMs" hint="How long it had waited when the call expired.">
+              <Fact field="waitedMs" hint="How long it had waited when the call expired.">
                 {formatExactMs(Number(found['waitedMs']))}
               </Fact>
             </>
           )}
         </Show>
         <Show when={typeof decidedBy() === 'string'}>
-          <Fact label="decidedBy" hint="Who let the call run, from its tool.call.authorized.">
+          <Fact field="decidedBy" hint="Who let the call run, from its approval event.">
             {String(decidedBy())}
           </Fact>
         </Show>
         <Show when={fulfilledBy()} keyed>
           {(actor) => (
-            <Fact label="answered by" hint="Who answered the call, off the event's envelope.">
+            <Fact label="answered by" hint="Who answered the call, as recorded.">
               {actor.kind} · {actor.principal}
             </Fact>
           )}
         </Show>
         <Show when={answeredBy()} keyed>
           {(found) => (
-            <Fact label="fulfilledBy" hint="What produced the answer, as recorded.">
-              {JSON.stringify(found)}
+            <Fact field="fulfilledBy" hint="What produced the answer, as recorded.">
+              {'kind' in found && Object.keys(found).length === 1
+                ? String(found.kind)
+                : JSON.stringify(found)}
             </Fact>
           )}
         </Show>
@@ -298,23 +298,25 @@ export function ToolDetails(props: {
               {batch.toolCallIds.length}. Each one read the conversation from before they started,
               and their results were written in the order the model asked, once all had finished.
             </p>
-            <For each={batch.toolCallIds.filter((id) => id !== props.call.toolCallId)}>
-              {(id) => (
-                <button
-                  type="button"
-                  class="link-button mono"
-                  onClick={() => props.onInspect({ kind: 'tool', toolCallId: id })}
-                >
-                  {id}
-                </button>
-              )}
-            </For>
+            <div class="chat-links">
+              <For each={batch.toolCallIds.filter((id) => id !== props.call.toolCallId)}>
+                {(id) => (
+                  <button
+                    type="button"
+                    class="link-button mono"
+                    onClick={() => props.onInspect({ kind: 'tool', toolCallId: id })}
+                  >
+                    {id}
+                  </button>
+                )}
+              </For>
+            </div>
           </Group>
         )}
       </Show>
       <Show when={writes().length > 0 || outcomes().length > 0}>
-        <Group title="slots · the writes the tool asked for">
-          <For each={writes()}>{(write) => <JsonView value={write} label="slots[]" />}</For>
+        <Group title="slot writes the tool asked for">
+          <For each={writes()}>{(write) => <JsonView value={write} label="asked to write" />}</For>
           <For each={outcomes()}>
             {(event) => {
               const payload = () => fields(event.payload)
@@ -325,8 +327,8 @@ export function ToolDetails(props: {
                   >
                     {event.type === 'context.state.denied' ? 'denied' : 'written'}
                   </span>{' '}
-                  op {String(payload()['op'])} · slot {String(payload()['slot'])} · scope{' '}
-                  {String(payload()['scope'])} · initiator {String(payload()['initiator'])}
+                  {String(payload()['op'])} · slot {String(payload()['slot'])} · scope{' '}
+                  {String(payload()['scope'])} · by {String(payload()['initiator'])}
                   <Show when={typeof payload()['key'] === 'string'}>
                     {' '}
                     · key {String(payload()['key'])}
@@ -340,7 +342,7 @@ export function ToolDetails(props: {
                     · reason {String(payload()['reason'])}
                   </Show>
                   <Show when={payload()['member'] !== undefined}>
-                    <JsonView value={payload()['member']} label="member" />
+                    <JsonView value={payload()['member']} label="value" />
                   </Show>
                 </p>
               )
@@ -349,11 +351,11 @@ export function ToolDetails(props: {
         </Group>
       </Show>
       <Group title="ids and record">
-        <Fact label="toolCallId">{props.call.toolCallId}</Fact>
+        <Fact field="toolCallId">{props.call.toolCallId}</Fact>
         <Fact label="name">{props.call.name}</Fact>
         <Show when={typeof started('idempotencyKey') === 'string'}>
           <Fact
-            label="idempotencyKey"
+            field="idempotencyKey"
             hint="The key the tool is handed so that running the call twice changes things once."
           >
             {String(started('idempotencyKey'))}
@@ -361,7 +363,7 @@ export function ToolDetails(props: {
         </Show>
         <Show when={typeof started('honorsIdempotencyKey') === 'boolean'}>
           <Fact
-            label="honorsIdempotencyKey"
+            field="honorsIdempotencyKey"
             hint="Whether the tool promised that running it twice with one key changes things once."
           >
             {String(started('honorsIdempotencyKey'))}
@@ -370,7 +372,7 @@ export function ToolDetails(props: {
         <Show when={candidates()} keyed>
           {(ids) => (
             <Fact
-              label="candidateIds"
+              field="candidateIds"
               hint="The ids the model was offered, where the offer was built rather than fixed."
             >
               {ids.join(', ')}

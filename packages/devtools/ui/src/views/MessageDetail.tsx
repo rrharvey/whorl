@@ -124,11 +124,11 @@ export function MessageDetail(props: {
           </p>
         )}
       </Show>
-      <Section title="message.appended">
-        <Fact label="nodeId">{node().nodeId}</Fact>
+      <Section title="this message">
+        <Fact field="nodeId">{node().nodeId}</Fact>
         <Show when={node().parentNodeId} keyed>
           {(parent) => (
-            <Fact label="parentNodeId" hint="The message this one follows.">
+            <Fact field="parentNodeId" hint="The message this one follows.">
               {parent}
             </Fact>
           )}
@@ -136,7 +136,7 @@ export function MessageDetail(props: {
         <Fact label="role">{node().role}</Fact>
         <Show when={node().toolCallId} keyed>
           {(toolCallId) => (
-            <Fact label="toolCallId" hint="The call this message answers.">
+            <Fact field="toolCallId" hint="The call this message answers.">
               <button
                 type="button"
                 class="link-button mono"
@@ -148,34 +148,31 @@ export function MessageDetail(props: {
           )}
         </Show>
         <Show when={node().ts !== undefined}>
-          <Fact label="ts">{new Date(node().ts ?? 0).toISOString()}</Fact>
+          <Fact field="ts">{new Date(node().ts ?? 0).toISOString()}</Fact>
         </Show>
-        <Fact label="interrupted" hint="The message was cut off part-way.">
+        <Fact field="interrupted" hint="The message was cut off part-way.">
           {String(node().interrupted)}
         </Fact>
         <Fact label="bytes" hint="The size of the message's parts, summed.">
           {formatExactBytes(bytes())}
         </Fact>
         <Show when={typeof recorded()['isError'] === 'boolean'}>
-          <Fact label="isError" hint="Whether the tool result this message holds was a failure.">
+          <Fact field="isError" hint="Whether the tool result this message holds was a failure.">
             {String(recorded()['isError'])}
           </Fact>
         </Show>
         <Show when={recorded()['fromToolCall'] !== undefined}>
-          <Fact label="fromToolCall" hint="The tool call whose ending wrote this message.">
+          <Fact field="fromToolCall" hint="The tool call whose ending wrote this message.">
             {JSON.stringify(recorded()['fromToolCall'])}
           </Fact>
         </Show>
         <Show when={event()} keyed>
           {(found) => (
             <>
-              <Fact label="message.appended" hint="The event that appended the message.">
+              <Fact label="event" hint="The event that appended the message.">
                 id {found.id} · seq {found.seq}
               </Fact>
-              <JsonView
-                value={found.envelope}
-                label="envelope · who wrote it and under which rules"
-              />
+              <JsonView value={found.envelope} label="who wrote it and under which rules" />
             </>
           )}
         </Show>

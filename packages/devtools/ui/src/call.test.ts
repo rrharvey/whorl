@@ -115,14 +115,14 @@ describe('callDetail', () => {
 
   it('splits the time into stretches that add up to the whole step', () => {
     expect(call?.phases.map((phase) => [phase.kind, phase.label, phase.ms])).toStrictEqual([
-      ['assembly', 'assembly', 20],
+      ['assembly', 'getting the request ready', 20],
       ['attempt', 'attempt 1, rate-limited', 50],
       ['wait', 'wait before attempt 2', 100],
       ['first-token', 'to first token', 40],
       ['streaming', 'streaming', 70],
       ['closing', 'after last token', 10],
     ])
-    expect(call?.phases.at(3)?.from).toBe('end of the last wait → firstTokenAt')
+    expect(call?.phases.at(3)?.from).toBe('end of the last wait → first token')
   })
 
   it('shows one stretch from request to response when no token times were recorded', () => {
@@ -135,7 +135,7 @@ describe('callDetail', () => {
       0,
     )
     expect(plain?.phases.map((phase) => [phase.label, phase.from, phase.ms])).toStrictEqual([
-      ['request to response', 'model.request.started → model.response.completed', 80],
+      ['request to response', 'request sent → end of the answer', 80],
     ])
     expect(plain?.usage).toBeUndefined()
   })
@@ -167,7 +167,7 @@ describe('callDetail', () => {
     )
     expect(failed?.failed).toBe(true)
     expect(failed?.failure).toStrictEqual({ code: 'overloaded', message: 'try later', status: 529 })
-    expect(failed?.phases.at(-1)?.from).toBe('model.request.started → model.response.failed')
+    expect(failed?.phases.at(-1)?.from).toBe('request sent → failure')
   })
 
   it('has no response and no latency while the call is open', () => {
