@@ -33,7 +33,7 @@ Responses API, and `chatCompletionsAdapter` for hosts that copy OpenAI's Chat Co
 
 The code that decides what the model sees on each step: which messages, which slots, and
 in what order. Whorl ships a default policy, described in
-[the default assembly policy](./default-assembly-policy.md).
+[Changing how the prompt is built](./customizing-the-prompt.md).
 
 ### Audit
 
@@ -228,7 +228,7 @@ stream, and one or more steps.
 ### Run report
 
 One turn's full cost and time, built from the run's events, the metrics rows and the
-host's records. [The run report](./run-report.md) covers it.
+host's records. [The inspector](./devtools-inspector.md#rows-about-the-whole-run) shows it.
 
 ### Scope
 

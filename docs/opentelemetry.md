@@ -90,7 +90,7 @@ await spans.followConversation({ tenantId, conversationId })
   get random ids, so one provider can serve everything.
 - **Follow each conversation your server handles.** A run sends nothing until its
   [conversation](./glossary.md#conversation) is followed.
-  [Hosting](./hosting.md#what-goes-down-the-stream) covers when to let go of one.
+  [Hosting](./hosting.md#metrics-audit-and-tracing) covers when to let go of one.
 - **Shut down in order.** Call `spans.stop()` first, then `tracerProvider.shutdown()`,
   which sends what is still waiting.
 
@@ -149,7 +149,7 @@ Three things can carry a user's words. Each is off, or never sent:
 - **Messages, prompts and replies are never sent.** No setting sends them. The
   [dev tools](./devtools.md) show them from your own database.
 - **Tool arguments and results** are sent when you list their
-  [content tags](./content-parts.md) in `revealTags`. With `tool-io`, a tool call's span
+  [content tags](./event-types.md#what-every-event-carries) in `revealTags`. With `tool-io`, a tool call's span
   carries both. A piece of content goes out only when every tag on it is listed, so adding
   `tool-io` does not send a result that is also tagged `internal`.
 - **Error messages** are sent when you set `revealErrorMessages`. A message can quote
@@ -162,7 +162,7 @@ as you wrote it.
 
 **Deleting a conversation cannot reach your tracing service.** Set a short retention there.
 This reader keeps nothing of its own to erase, so leave it out of the
-[readers a deletion waits for](./checkpoints-and-rebuilds.md#the-deletion-gate).
+[readers a deletion waits for](./deleting-a-conversation.md#the-readers-to-wait-for).
 
 ## Sending fewer
 

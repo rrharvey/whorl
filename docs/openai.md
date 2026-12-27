@@ -1,175 +1,127 @@
-# Running an agent on OpenAI
+# Using OpenAI and other model hosts
 
 <!-- covers: packages/openai/src/** -->
 
-`@rharvey/whorl-openai` runs a Whorl agent on OpenAI's models. You pass `openaiProvider()`
-to your agent, set `OPENAI_API_KEY`, and everything else about the agent stays the same.
-For any other service that copies OpenAI's API, such as Ollama or Groq, use
-`chatCompletionsProvider()` from the same package, which
-[`openai-compatible-hosts.md`](./openai-compatible-hosts.md) covers.
+A Whorl agent can run on any model. This page covers two groups: OpenAI's own models, and the
+many services that copy OpenAI's API, such as Ollama, LM Studio, vLLM, Groq, OpenRouter and
+DeepSeek. Some of those run on your own machine, so you can try an agent without paying for a
+hosted model.
 
-The package talks to the Responses API, the one OpenAI recommends for new work. It is the
-only OpenAI API that calls tools on the GPT-6 models, and the only one that carries the
-model's reasoning from one [step](./glossary.md#step) to the next. Every request goes out
-with `store: false`, because Whorl's log already holds the history, so each request
-carries everything the model needs and OpenAI keeps no copy.
+One package, `@rharvey/whorl-openai`, handles both. You pass a provider to your agent, and its
+tools, prompt and everything else stay the same. A provider is the piece that turns Whorl's
+request into the form one service expects, sends it, and reads the answer.
 
-Four things behave differently from the Anthropic package:
+| You run                                    | Use                                             |
+| ------------------------------------------ | ----------------------------------------------- |
+| OpenAI's models, on OpenAI or Azure OpenAI | `openaiProvider()`                              |
+| Models on any other OpenAI-style host      | `chatCompletionsProvider()`                     |
+| A service that speaks neither format       | [a provider you write](./writing-a-provider.md) |
 
-- **Reasoning stays hidden.** OpenAI returns its reasoning encrypted. Whorl stores it and
-  sends it back on the next step, but the dev tools show only `reasoningTokens`.
-- **Usage is translated.** OpenAI counts cached tokens inside its input figure, and
-  Whorl takes them out so the counts mean what they mean for every provider.
-- **Cache marks go only to models that take them.** GPT-5.6 and later do, and earlier
-  models refuse them.
-- **Stop sequences are refused.** The Responses API has no such field, so a step that
-  sets one fails before it is sent.
+The two exist because OpenAI has two APIs. `openaiProvider()` speaks the newer one, the
+Responses API. It is the only one where the GPT-6 models can call tools and keep their reasoning
+from one model call to the next. Other hosts rarely offer it. They copy the older one, Chat
+Completions, so `chatCompletionsProvider()` speaks that. Don't point it at OpenAI itself.
 
-## Which provider to use
+Neither asks the service to remember anything. Whorl sends the whole conversation each time,
+because its own log already holds the history.
 
-The package holds two providers. Pick by who serves the model.
+## OpenAI
 
-| You run                                    | Use                         |
-| ------------------------------------------ | --------------------------- |
-| OpenAI's models, on OpenAI or Azure OpenAI | `openaiProvider()`          |
-| Models on any other OpenAI-style host      | `chatCompletionsProvider()` |
-
-- **`openaiProvider()` speaks the Responses API.** It gets cache marks, reasoning carried
-  between steps, and tool calls on every OpenAI model. Other hosts rarely offer this API.
-- **`chatCompletionsProvider()` speaks Chat Completions,** the older format nearly every
-  other host copies. On OpenAI's own GPT-6 models it cannot call tools, so do not point it
-  at OpenAI.
-
-For an API that speaks neither format, write a provider of your own
-([`writing-a-provider.md`](./writing-a-provider.md)).
-
-## Using it
-
-Install the package, then hand `openaiProvider()` to `createAgent` as its `provider`. The
-adapter inside reads `OPENAI_API_KEY` when you pass no key.
+Install the package and set `OPENAI_API_KEY`:
 
 ```sh
 pnpm add @rharvey/whorl @rharvey/whorl-openai
 ```
 
-```ts partial
+```ts
 import { createAgent } from '@rharvey/whorl'
 import { DEFAULT_MODEL, openaiProvider } from '@rharvey/whorl-openai'
 
 export default createAgent({
-  provider: openaiProvider(),
+  provider: openaiProvider(), // reads OPENAI_API_KEY
   model: DEFAULT_MODEL,
   systemPrompt: 'You are a concise assistant.',
 })
 ```
 
-`DEFAULT_MODEL` is `gpt-6.2-sol`. Name any other model the Responses API serves.
-`openaiProvider({ client })` takes your own client, for a proxy, Azure OpenAI or a test
-double. It needs only `responses.create` in its streaming form.
+`DEFAULT_MODEL` is `gpt-6.2-sol`. You can name any other model the Responses API serves. Pass
+`openaiProvider({ client })` to use your own client, for a proxy or Azure OpenAI.
 
-## How the request is built
+- **Reasoning stays hidden.** OpenAI returns the model's reasoning encrypted. Whorl keeps it and
+  sends it back on the next call, but the dev tools can only show how many tokens it used.
+- **Stop sequences are refused.** The Responses API has no such setting, so a call that sets one
+  fails before it is sent.
+- **Some models refuse some settings.** GPT-6.2 always reasons, for example, so
+  `thinking: 'off'` fails on it. The error names the setting, and the dev tools show it.
+- **Caching works on its own.** GPT-5.6 and later take cache marks, which Whorl adds. Older
+  models cache without them. An Azure deployment name that hides an older model gets the marks
+  and fails with a 400, so give the deployment a name that starts with the model's.
 
-Two pieces of the package do the work. The [renderer](./glossary.md#renderer) turns what
-the agent has to say into the bytes of a request, and the [adapter](./glossary.md#adapter)
-sends it and reads the answer. The renderer writes one item per message, call and result, in the order the policy chose.
+## Ollama, Groq and other hosts
 
-| Whorl                    | Responses API                               |
-| ------------------------ | ------------------------------------------- |
-| System blocks            | One `developer` message, first in `input`   |
-| A user or slot block     | A `message` item with `input_text` blocks   |
-| An assistant block       | `message` items, then `function_call` items |
-| A tool result            | A `function_call_output` item               |
-| `effort`                 | `reasoning.effort`, the same words          |
-| `thinking: 'off'`        | `reasoning.effort: none`                    |
-| `ToolChoice` `any`       | `tool_choice: required`                     |
-| `disableParallelToolUse` | `parallel_tool_calls: false`                |
-| `maxOutputTokens`        | `max_output_tokens`                         |
-| `replySchema`            | `text.format`, a strict `json_schema`       |
+Give `chatCompletionsProvider()` the host's address and a name for it:
 
-- **`providerOptions.openai` merges into the body.** Use it for `text.verbosity`,
-  `reasoning.summary` and other fields only OpenAI has. `store` and `previous_response_id`
-  are refused, because the log holds the history
-  ([Settings only one provider has](./step-settings.md#settings-only-one-provider-has)).
-- **The system prompt is a message, not `instructions`.** OpenAI refuses a cache mark on
-  `instructions`, and the policy may mark the end of the system region.
-- **A call's arguments go back as the model wrote them.** The API takes them as a string,
-  so nothing parses or reorders them.
-- **A failed tool result is sent as its text.** The API has no error flag, and the text
-  already says what failed.
-- **Every tool says whether it is strict.** A tool that says nothing gets its schema made
-  strict by OpenAI when it can be, which would change what it accepts.
-- **A forced tool call keeps reasoning on.** OpenAI allows both at once, so this renderer
-  has no rule like the Anthropic one that turns thinking off.
+```ts
+import { createAgent } from '@rharvey/whorl'
+import { chatCompletionsProvider } from '@rharvey/whorl-openai'
 
-## Reasoning across steps
+export default createAgent({
+  provider: chatCompletionsProvider({
+    providerId: 'ollama',
+    baseURL: 'http://localhost:11434/v1',
+  }),
+  model: 'qwen3.5:9b',
+  systemPrompt: 'You are a concise assistant.',
+})
+```
 
-A response can reason, say a sentence, reason again and then call a tool. OpenAI wants
-those items back in that order, and refuses a reasoning item sent without the item that
-followed it.
+| Host       | `baseURL`                        | Key                              |
+| ---------- | -------------------------------- | -------------------------------- |
+| Ollama     | `http://localhost:11434/v1`      | None                             |
+| LM Studio  | `http://localhost:1234/v1`       | None                             |
+| vLLM       | `http://localhost:8000/v1`       | Only if started with `--api-key` |
+| Groq       | `https://api.groq.com/openai/v1` | Required                         |
+| OpenRouter | `https://openrouter.ai/api/v1`   | Required                         |
+| DeepSeek   | `https://api.deepseek.com`       | Required                         |
 
-- **The adapter stores the response's item list** as the node's reasoning block, which
-  Whorl stores as it is and never reads. Reasoning items are kept whole. Messages and
-  calls keep their ids and `phase` but lose their text and arguments, which the node
-  already holds.
-- **The renderer walks that list** and fills in each message's text and each call's
-  arguments from the node. So the record holds one copy of the text, and the dev tools
-  show the request the model really read.
-- **A dropped call takes its reasoning with it.** When the policy drops a call that never
-  got an answer, the renderer leaves out the reasoning item right before it. The model
-  loses that reasoning, and the request still goes through.
+- **Pass the key as `apiKey`.** The provider reads no environment variable, so an OpenAI key is
+  never sent to another host by accident.
+- **There is no default model,** because each host serves its own.
+- **`providerId` goes on every record.** Prices are looked up by it, so two hosts that serve the
+  same model can have different prices.
 
-The list is stored only when it holds a reasoning item or a message `phase`. Otherwise
-the renderer has nothing to restore, and the plain order is the same.
+Hosts differ, and Whorl sends only the fields they all share. Expect these:
 
-## Usage and cost
+- **JSON replies.** With a [reply schema](./structured-replies.md), Whorl asks the host to hold
+  the reply to it. A host that can't, such as DeepSeek, needs `replyFormat: 'json-object'`. That
+  promises JSON of any shape, so describe the shape in your system prompt.
+- **Forced tool calls.** Ollama ignores the request to call a tool, so the model may not.
+- **Effort.** Ollama and Groq read `effort`. Other hosts may ignore it or refuse it.
+- **Caching.** The format has no cache marks. A host caches on its own or not at all.
+- **Reasoning.** Whorl sends a model's reasoning back to the host that wrote it. A
+  conversation moved to another host carries on without it.
 
-OpenAI's `input_tokens` counts every input token, the cached ones included. Whorl's
-`inputTokens` is input the cache did not cover, so the adapter subtracts:
+## Settings only one provider has
 
-| Whorl count        | Taken from OpenAI's usage                                       |
-| ------------------ | --------------------------------------------------------------- |
-| `inputTokens`      | `input_tokens` minus `cached_tokens` minus `cache_write_tokens` |
-| `cacheReadTokens`  | `input_tokens_details.cached_tokens`                            |
-| `cacheWriteTokens` | `input_tokens_details.cache_write_tokens`, GPT-5.6 and later    |
-| `outputTokens`     | `output_tokens`                                                 |
-| `reasoningTokens`  | `output_tokens_details.reasoning_tokens`                        |
+Put them in `providerOptions`, under the provider's id: `openai`, or the `providerId` you chose.
+OpenAI's `text.verbosity` and OpenRouter's `provider` routing both go there. Whorl refuses a
+field it writes itself, because the two would clash.
+[Settings per step](./step-settings.md#settings-only-one-provider-has) has an example.
 
-- **A price sheet lists OpenAI's published rates as they are.** The counts never overlap,
-  so each takes its own rate. [`metrics.md`](./metrics.md) covers price sheets.
-- **Reasoning tokens have no rate.** They are part of `outputTokens`, and OpenAI bills
-  them as output.
-- **OpenAI's own usage object is kept** in `usage.provider`, so a field the counts leave
-  out is still on the record.
-- **A stream that breaks records no usage.** OpenAI reports usage only on its last event.
+## Tokens and cost
 
-## Caching
+These services count cached tokens inside the input count. Whorl takes them out, so
+`inputTokens` means the same for every provider, and you can copy a service's published rates
+into your price list as they are. Reasoning tokens are part of `outputTokens` and are billed as
+output. [Metrics and cost](./metrics.md) covers price lists.
 
-OpenAI caches the longest stretch at the front of a request that matches a request it saw before.
-[`provider-caching.md`](./provider-caching.md) covers where the policy marks it.
+## Errors
 
-- **GPT-5.6 and later take explicit marks.** The renderer writes
-  `prompt_cache_options: { mode: explicit }` and a `prompt_cache_breakpoint` on the last
-  content block of each marked block. A write costs 1.25 times the input price, and a read
-  a tenth of it or less.
-- **Earlier models get no marks.** GPT-5.5 and before refuse both fields with a 400, and
-  cache on their own with no write charge. `takesCacheMarks` names the models from the id
-  alone. An Azure deployment name that hides an older model gets marks and the 400.
-- **A tool result always goes out as a list holding one text block.** Its shape never
-  changes when a mark lands on it, so a mark moving between steps never breaks the match.
-- **A mark on an assistant message does nothing.** OpenAI accepts it there and writes
-  nothing. The policy marks the last message of the transcript, which is almost always a
-  user message or a tool result.
+Both providers try again after a rate limit, an overload, a server error or a dropped
+connection, up to `maxRetries` times. They never try again once text has started to arrive,
+because the user may have read some of it. A 400 is never retried, because the same request
+would fail again.
 
-## Errors and retries
-
-The adapter retries a rate limit, an overload, a server error or a dropped connection, up
-to `maxRetries` times, and reports each retry before it waits. It never retries once the
-stream has started, because the user may already have seen part of the answer.
-
-A 400 is never retried. A model that refuses a setting answers with a message that names
-it and lists what it takes. GPT-6.2, for one, refuses `reasoning.effort: none`, so
-`thinking: 'off'` fails on it. That error lands on `model.response.failed`, and the dev
-tools show it.
-
-[Record 0053](./decisions/0053-openai-runs-on-the-responses-api.md) explains why the
-package targets the Responses API.
+The reasons for the two providers are in records
+[0053](./decisions/0053-openai-runs-on-the-responses-api.md) and
+[0061](./decisions/0061-openai-compatible-hosts-run-on-chat-completions.md).

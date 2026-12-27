@@ -1,101 +1,82 @@
-# Keeping the secret key
+# Keeping secrets out of the log
 
-<!-- covers: packages/devtools/src/secret-key.ts packages/devtools/src/serve.ts packages/whorl/src/agent/index.ts -->
+<!-- covers: packages/devtools/src/secret-key.ts packages/devtools/src/serve.ts packages/whorl/src/agent/index.ts packages/whorl/src/conversation/content.ts packages/whorl/src/run/content.ts -->
 
-The first time `whorl-dev` runs, it writes two files: the database, such as
-`data/agent.db`, and a development key beside it, `data/agent.db.secret-key`. It serves
-that one database on your machine. Keep the key for
-as long as you keep the database. Back the two up together, move them together, and
-never delete the key on its own. This page says what the key protects, where `whorl-dev`
-looks for it, and what to do when it goes missing.
+Whorl saves everything an agent does, for good. That is a problem when an API key or a
+password turns up in a conversation, because you don't want either one sitting in a database. This page
+shows how to mark something as a secret, what Whorl keeps in its place, and how to look after the
+one file that goes with it.
 
-Whorl uses the key to make keyed hashes. When content is tagged `secret`, such as an API
-key a tool created, Whorl throws the value away before it writes the
-[event](./glossary.md#event) and keeps only a keyed hash of it. Later, anyone who holds the
-key can hash a value and see whether it matches, so the [log](./glossary.md#log) can still
-prove what the secret was without storing it. Without the key, nobody can make that
-check, including you. Nothing in the database can bring the key back.
+When a piece of content is tagged `secret`, Whorl throws the value away before anything is
+written. In its place it keeps the size and a keyed hash. That is a fingerprint made with a key
+only you hold. Anyone with the key can later check whether a value they have matches. Without the
+key, the fingerprint is useless to a thief.
 
-`whorl-dev` looks for the key beside the database it opens, as `<database>.secret-key`.
-It finds the file from the database path it has worked out, so a run started from any
-folder, with or without `--db`, uses the right key. When the file is missing,
-`whorl-dev` generates a new key and warns you. The new key works for new hashes, but
-nobody can check a hash made with the lost key.
+You already have this key. The first time `whorl-dev` runs, it writes two files side by side: the
+database, such as `data/agent.db`, and the key, `data/agent.db.secret-key`. Three rules cover
+nearly everything:
 
-A [host](./glossary.md#host) that serves real users does not use the file. It loads its
-key from its own secret store and passes it as `secretHashKey`.
+- **Keep the two files together.** Back them up together, move them together, delete them
+  together.
+- **Never commit the key to git.**
+- **Never delete only the key.** Nothing can bring it back, and nobody could check the old
+  fingerprints again.
 
-## What the key protects
+A server with real users passes its own key from its own secret store, as described at the end of
+the page.
 
-- **A secret's value never reaches the log.** Whorl keeps the part's size, its media type
-  and a keyed hash, in the form `hmac-sha256:<key id>:<hash>`.
-  [`content-parts.md`](./content-parts.md#secrets) explains how a part becomes `secret`.
-- **The key makes a short secret hard to guess.** A plain hash of a six-digit code can be
-  reversed by hashing all million codes. A keyed hash cannot be, without the key.
-- **The key lives outside the database for the same reason.** A copy of the database
-  alone must not be enough to test guesses against the secrets it once held.
-- **Each hash names the key that made it.** The key id is worked out from the key's
-  bytes, so a new key always gets a new id, and a hash never points at the wrong key.
+## Marking a value as secret
 
-## Where whorl-dev keeps it
+Your code marks text as secret when it builds it, with `inlineText(text, ['secret'])` from
+`@rharvey/whorl`. That works for text a [hook](./customizing-the-prompt.md#hooks) adds to the
+conversation and for a value written to a slot. The model then sees a marker in its place, such as
+`[secret removed: text/plain, 41 bytes]`.
 
-The key file always sits beside the database `whorl-dev` opens. The config's `db`
-resolves from the config file's own folder, and `--db` from the folder you start in.
+Two things are saved as they are, so keep secrets out of them:
 
-| How you start `whorl-dev`                                    | Database                     | Key                                     |
-| ------------------------------------------------------------ | ---------------------------- | --------------------------------------- |
-| `whorl-dev --config whorl.config.ts`, with `db: 'data/a.db'` | `data/a.db` by the config    | `data/a.db.secret-key` by the config    |
-| `whorl-dev --config ../app/whorl.config.ts`, same `db`       | `../app/data/a.db`           | `../app/data/a.db.secret-key`           |
-| `whorl-dev --db scratch.db`                                  | `scratch.db` where you start | `scratch.db.secret-key` where you start |
-| `whorl-dev --db :memory:`                                    | In memory                    | In memory, gone when it stops           |
+- **What a tool returns.** A tool's result is plain text, and it has no way to mark part of it. If
+  a tool creates an API key, have it store the key and return only where to find it.
+- **What a user types.** Whorl doesn't look through messages for passwords.
 
-- **Only you can read the file.** `whorl-dev` writes it with owner-only permissions,
-  because it is the one file in the setup worth stealing.
-- **A key in the config wins.** When the config's `hostOptions`, or a `--host-module`
-  file, sets `secretHashKey`, `whorl-dev` uses that key and writes no file.
+The safest approach is to keep secrets away from the model entirely. A tool should read the keys it
+needs from your server's settings, and never take one as an argument.
 
-## Keeping it safe
+Everything that isn't marked gets a plain hash. The audit trail keeps that hash even after a
+conversation is deleted, and somebody could work out a short value, such as a postcode, by hashing
+likely ones.
 
-- **Keep it out of git.** Add the data folder to `.gitignore`. Anyone who holds the key
-  and a copy of the log can test guesses against the dropped secrets.
-- **Back it up with the database.** A restored database without its key is a log whose
-  secret hashes nobody can check.
-- **Move it with the database.** If you rename `data/a.db` to `data/b.db`, rename the key
-  to `data/b.db.secret-key`.
-- **Start over by deleting both.** To get an empty log, delete the database and its key
-  together. That loses nothing extra, because a hash never outlives its database.
-  Deleting only the key is the one mistake that loses something.
+## Where whorl-dev keeps the key
+
+Always beside the database it opens, under the same name with `.secret-key` on the end. The `db`
+path in a config file is read from the config file's folder. `--db` is read from the folder you
+start in. With `--db :memory:`, both the database and the key are gone when `whorl-dev` stops.
+
+Only your user account can read the file. If your config sets its own `secretHashKey`, `whorl-dev`
+uses that and writes no file.
+
+If you rename `data/a.db` to `data/b.db`, rename the key to `data/b.db.secret-key`. To start over
+with an empty database, delete both files.
 
 ## When the key is missing
 
-**The database is new.** `whorl-dev` generates a key, writes the file, and prints where
-it went. Nothing is lost.
+`whorl-dev` makes a new key so that it can start. If the database is new, nothing is lost. If it
+already held conversations, `whorl-dev` warns you that nobody can check the old fingerprints.
 
-**The database already exists.** `whorl-dev` still generates a key, so it can start, and
-warns that nobody can check hashes made with the earlier key. If you still have
-the earlier key file, stop `whorl-dev` before you send a message, copy that file over the
-new one, and start it again. Every hash made in between would name the new key, so the
-sooner you swap it back the less you split.
+If you still have the old key file, stop `whorl-dev` before you send another message, copy the old
+file over the new one, and start again.
 
-**A key sits where no database is.** `whorl-dev` also looks at the config's `db` read
-from the folder you started in. When a key file is there with no database beside it,
-that file is almost always this log's key. `whorl-dev` stops, names both paths, and asks
-you to move the file beside the database, so it never makes a second key for the same
-log. [Record 0051](./decisions/0051-whorl-dev-finds-the-key-beside-its-database.md)
-explains why `whorl-dev`, and not the config, finds the file.
+`whorl-dev` may instead stop and name two paths. That means it found a key file with no database
+beside it, which is almost always the key you are missing. Move it to the path it asks for.
 
-## In production
+## On your own server
 
-A host that serves real users passes `secretHashKey` to `createHttpHost` from its own
-secret store, as
-[`configuring-an-agent.md`](./configuring-an-agent.md#running-it-as-a-service) shows.
-The key has an `id` and at least 32 random bytes.
+Pass `secretHashKey` to `createHttpHost`, loaded from wherever you keep secrets.
+[A minimal server](./hosting.md#a-minimal-server) shows the call. A key
+has an `id` and at least 32 random bytes.
 
-- **Give a new key a new id.** Each hash names its key's id, so hashes made before a
-  change of key stay checkable with the old key.
-- **Keep old keys for as long as you keep their hashes.** Audit keeps the keyed hash of a dropped secret after its
-  conversation is deleted, so a key you destroy takes the ability to check those
-  hashes with it. Destroying a key on purpose is the host's call.
+- **Give a new key a new `id`.** Each fingerprint names the key that made it, so you can change
+  keys and still check the old ones with the old key.
+- **Keep an old key for as long as you may need to check its fingerprints.** They stay in the audit
+  trail after a conversation is deleted.
 
-[`SECURITY.md`](../SECURITY.md) lists this key among the limits a host should know before
-it serves real users.
+[`SECURITY.md`](../SECURITY.md) lists the other limits to know before you serve real users.

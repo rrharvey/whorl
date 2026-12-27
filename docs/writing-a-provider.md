@@ -6,7 +6,7 @@ A provider connects Whorl to one model API. Whorl ships three: `anthropicProvide
 Anthropic's Messages API, and `openaiProvider()` and `chatCompletionsProvider()` in
 `@rharvey/whorl-openai` for OpenAI's Responses API and the many hosts that copy its Chat
 Completions format. Write your own when your model speaks none of these. Check
-[`openai-compatible-hosts.md`](./openai-compatible-hosts.md) first, because most local
+[`openai.md`](./openai.md#ollama-groq-and-other-hosts) first, because most local
 servers and hosted APIs already work through Chat Completions.
 
 A provider is a pair of objects, and you will write both:
@@ -90,7 +90,7 @@ back in whatever form your API expects.
 
 A block may carry `cacheBreakpoint`. If your API takes cache marks, put one there. If it
 takes only one, keep the last. If it takes none, ignore the flag
-([`provider-caching.md`](./provider-caching.md) explains where the policy puts them).
+([`customizing-the-prompt.md`](./customizing-the-prompt.md#keeping-requests-cheap) explains where the policy puts them).
 
 ### Absent means absent
 
@@ -224,7 +224,7 @@ When anything goes wrong, throw a `ModelStreamError` from `@rharvey/whorl/run/ad
 Its `partial` holds what had arrived: the text so far, any tool calls with whatever
 arguments had streamed, the delta count, the timing and any usage already reported.
 Output the user already read is a fact, so Whorl records it as an interrupted message
-([`streaming-and-interruption.md`](./streaming-and-interruption.md)). A plain `Error`
+([`client-protocol.md`](./client-protocol.md#provisional-state)). A plain `Error`
 loses it, and the run fails with nothing to show.
 
 Give the error a short, stable `code` that code can match on, such as `rate_limit_error`

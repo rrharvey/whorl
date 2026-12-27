@@ -155,7 +155,7 @@ const spend = await meter.totals({ conversationId })
   from one family to the other with no change but how each store is made.
 - **Rows and the [checkpoint](./glossary.md#checkpoint) commit together.** The audit, metrics and eval stores write a
   batch and the reader's checkpoint in one transaction, through `saveCheckpointWith`
-  from the driver package. [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)
+  from the driver package. [`event-log.md`](./event-log.md#reading-the-log-yourself)
   explains why that matters.
 - **Every read-then-write step locks first.** Two captures into one dataset take turns
   at the version number, for example.

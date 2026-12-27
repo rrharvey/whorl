@@ -212,7 +212,7 @@ failed or suspended. A fixture miss, a low score or a scorer error does not coun
 The runner reads spend from the metrics projection between trials. It first waits for
 the projection to catch up with the trial that just ended and with every
 [sub-run](./glossary.md#sub-run) under it, because a sub-run's spend is part of the
-trial's bill. The [experiment total](./metrics.md#totals) then includes those sub-runs.
+trial's bill. The [experiment total](./metrics.md#adding-it-up) then includes those sub-runs.
 The most the runner can overshoot is the one trial in flight.
 
 The runner looks for sub-runs once, when the trial ends. A sub-run that your own code

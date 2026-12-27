@@ -104,7 +104,7 @@ Each message, model call and tool call appears beside the chat as it happens.
 
 To use OpenAI, swap in `@rharvey/whorl-openai` ([`docs/openai.md`](./docs/openai.md)). The
 same package runs local models on Ollama or LM Studio, and hosted ones on Groq or
-OpenRouter ([`docs/openai-compatible-hosts.md`](./docs/openai-compatible-hosts.md)).
+OpenRouter ([`docs/openai.md`](./docs/openai.md)).
 
 ## What you get
 
