@@ -2513,7 +2513,9 @@ readonly conversationId?: ConversationId;
 readonly experimentRef?: string;
 ```
 
-An experiment's spend, from the `eval` block on `run.started`.
+The runs whose `eval` block names this experiment and their sub-runs.
+With `includeSubRuns: false`, only rows that name the experiment count.
+With `runId`, a row must match both filters.
 
 ##### includeSubRuns?
 
@@ -2521,7 +2523,7 @@ An experiment's spend, from the `eval` block on `run.started`.
 readonly includeSubRuns?: boolean;
 ```
 
-Follow `parentRunId` down into compactions and sub-agent runs. Defaults to true.
+Include the sub-runs of the named run or experiment. Defaults to true.
 
 ##### reader?
 

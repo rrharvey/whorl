@@ -423,25 +423,29 @@ export function runStoreConformance<TDriver extends StorageDriver>(
         expect(totals.runs).toBe(1)
       })
 
-      it('reaches a grandchild run through a child that is not in the experiment', async () => {
+      it('counts each sub-run once when a grandchild also names the experiment', async () => {
         const middle = runId('run_middle')
         const bottom = runId('run_bottom')
+        const second = runStream(runId('run_second'))
         const driver = await newDriver()
-        // The top and the bottom belong to the experiment, and the run between
-        // them does not. Narrowing on the experiment before walking the chain
-        // would drop the middle run and lose the bottom one with it, which is
-        // why the query filters on reader and conversation only and leaves the
-        // rest to the aggregator.
+        // Only the top and bottom name the experiment. The middle run still
+        // spent on its behalf. A second trial sits outside this run's tree.
         await write(driver, RUN_STREAM, wholeTurn(RUN_STREAM, undefined, 'exp_1'))
         await write(driver, runStream(middle), wholeTurn(runStream(middle), RUN_ID))
         await write(driver, runStream(bottom), wholeTurn(runStream(bottom), middle, 'exp_1'))
+        await write(driver, second, wholeTurn(second, undefined, 'exp_1'))
 
         const store = await family.metrics(driver)
         await foldMetrics(driver, store)
         await foldMetrics(driver, store, runStream(middle))
         await foldMetrics(driver, store, runStream(bottom))
+        await foldMetrics(driver, store, second)
 
-        expect((await store.totals({ runId: RUN_ID, experimentRef: 'exp_1' })).modelCalls).toBe(2)
+        const experiment = { experimentRef: 'exp_1' }
+        expect((await store.totals(experiment)).modelCalls).toBe(4)
+        expect((await store.totals({ ...experiment, runId: RUN_ID })).modelCalls).toBe(3)
+        expect((await store.totals({ ...experiment, runId: middle })).modelCalls).toBe(2)
+        expect((await store.totals({ ...experiment, includeSubRuns: false })).modelCalls).toBe(3)
       })
     })
 

@@ -169,6 +169,5 @@ needs. The [API reference](./reference/api/README.md) has a page per entry.
 
 - Model judges for evals: [#60](https://github.com/rrharvey/whorl/issues/60)
 - Content checks on run output: [#61](https://github.com/rrharvey/whorl/issues/61)
-- Experiment totals miss [sub-run](./glossary.md#sub-run) spend: [#47](https://github.com/rrharvey/whorl/issues/47)
 
 Next on the reading path: [How a turn runs](./how-a-turn-runs.md).

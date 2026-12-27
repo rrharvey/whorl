@@ -35,8 +35,8 @@ import {
 import { afterEach, describe, expect, it } from 'vitest'
 import { staticPriceSheet } from './price.js'
 import { createMetricsProjection } from './projection.js'
-import type { MetricsRecord } from './record.js'
-import { MemoryMetricsStore } from './store.js'
+import { METRICS_VERSION, type MetricsRecord } from './record.js'
+import { MemoryMetricsStore, totalUp } from './store.js'
 
 const TENANT_ID = tenantId('tenant_1')
 const CONVERSATION_ID = conversationId('conv_1')
@@ -177,8 +177,7 @@ async function append(
 }
 
 /** A whole turn on one run stream: run, step, request, response, tool, close. */
-function wholeTurn(): LogRecord[] {
-  const started: RunStartedPayload = { runKind: 'conversation' }
+function wholeTurn(started: RunStartedPayload = { runKind: 'conversation' }): LogRecord[] {
   const completed: ToolCallCompletedPayload = {
     name: 'search',
     result: inlineText('found it', ['tool-io']),
@@ -388,13 +387,75 @@ describe('restarting mid-run', () => {
   })
 })
 
+describe('experiment totals', () => {
+  const experiment = { experimentRef: 'exp_1' }
+  const call: MetricsRecord = {
+    id: eventId('evt_call'),
+    reader: 'metrics',
+    metricsVersion: METRICS_VERSION,
+    tenantId: TENANT_ID,
+    conversationId: CONVERSATION_ID,
+    traceId: TRACE_ID,
+    principal: PRINCIPAL,
+    seq: 1,
+    ts: 1000,
+    kind: 'model-call',
+    outcome: 'abandoned',
+    usageBasis: 'absent',
+    cost: { state: 'unpriced', reason: 'no-usage' },
+  }
+  const tagged = { ...call, eval: { sourceCaseRef: 'case_1', ...experiment } }
+  const trial = { ...tagged, runId: RUN_ID }
+  const child = { ...call, id: eventId('evt_child'), runId: CHILD_RUN_ID, parentRunId: RUN_ID }
+
+  it('keeps a directly tagged row without a run id and follows a parent without a row', () => {
+    expect(totalUp([tagged], experiment).modelCalls).toBe(1)
+    expect(totalUp([tagged], { ...experiment, runId: RUN_ID }).modelCalls).toBe(0)
+    expect(totalUp([child], { runId: RUN_ID }).modelCalls).toBe(1)
+    expect(totalUp([child], experiment).modelCalls).toBe(0)
+  })
+
+  it.each([
+    { reader: 'rebuild' },
+    { tenantId: tenantId('tenant_2') },
+    { conversationId: conversationId('conv_2') },
+  ])('does not follow a parent link across %j', (scope) => {
+    expect(totalUp([trial, { ...child, ...scope }], experiment).modelCalls).toBe(1)
+    const other = { ...call, ...scope, id: eventId('evt_other'), runId: CHILD_RUN_ID }
+    expect(totalUp([trial, child, other], { runId: RUN_ID }).modelCalls).toBe(2)
+  })
+
+  it('follows a child through another experiment tag without counting unrelated runs', () => {
+    const other = { sourceCaseRef: 'case_2', experimentRef: 'exp_2' }
+    const rows = [
+      { ...call, id: eventId('evt_bottom'), runId: runId('run_bottom'), parentRunId: CHILD_RUN_ID },
+      { ...child, eval: other, agent: 'notes' },
+      { ...call, id: eventId('evt_other'), runId: runId('run_2'), eval: other },
+      trial,
+    ]
+    expect(totalUp(rows, experiment)).toMatchObject({ modelCalls: 3, unmetered: 3 })
+    expect(totalUp(rows, { ...experiment, agent: 'notes' }).modelCalls).toBe(1)
+    expect(totalUp(rows, { ...experiment, includeSubRuns: false }).modelCalls).toBe(1)
+    expect(totalUp(rows, { runId: RUN_ID, experimentRef: 'exp_2' }).modelCalls).toBe(2)
+  })
+})
+
 describe('following a conversation', () => {
   it('rolls a sub-run into the conversation that caused it', async () => {
     const driver = newDriver()
     await append(driver, CONVERSATION_STREAM, [
       encoded(conversationEvent(RUN_STATUS_CHANGED, 1, { runId: RUN_ID, status: 'running' })),
     ])
-    await append(driver, RUN_STREAM, wholeTurn())
+    const experimentRef = 'exp_1'
+    await append(
+      driver,
+      RUN_STREAM,
+      wholeTurn({
+        runKind: 'eval',
+        agent: 'weather',
+        eval: { sourceCaseRef: 'case_1', experimentRef },
+      }),
+    )
     await append(driver, CHILD_STREAM, [
       encoded({
         ...runEvent(RUN_STARTED, 1, { runKind: 'conversation' }, CHILD_STREAM),
@@ -422,11 +483,15 @@ describe('following a conversation', () => {
 
     // A compaction's own summarization turn is a real run with its own stream,
     // linked by `parentRunId`. Its spend belongs to the run that asked for it.
-    expect(store.totals({ runId: RUN_ID })).toMatchObject({
+    const totals = store.totals({ runId: RUN_ID })
+    expect(totals).toMatchObject({
       modelCalls: 2,
       outputTokens: 200_000,
       cost: { amount: 9, currency: 'USD', priceSheetVersions: ['2026-08-01'] },
     })
+    expect(store.totals({ experimentRef })).toEqual(totals)
+    expect(store.totals({ experimentRef, agent: 'weather' }).modelCalls).toBe(1)
+    expect(store.totals({ experimentRef, runId: CHILD_RUN_ID }).modelCalls).toBe(1)
     // And with sub-runs excluded, only the parent's own call counts.
     expect(store.totals({ runId: RUN_ID, includeSubRuns: false }).modelCalls).toBe(1)
 
