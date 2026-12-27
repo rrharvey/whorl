@@ -6,25 +6,20 @@ Servers stop at bad moments. One might run out of memory just after your agent s
 before anyone wrote down that it did. When the server comes back, was the email sent? If nobody
 knows, the agent may send it again.
 
-Whorl is built so that the question at least gets asked. It saves each thing to the
-[log](./glossary.md#log) in your database as it happens, in order. When a server starts, it reads
-the log and has every conversation back. If a tool was running when the server stopped, the log
-says so.
+Whorl saves each thing to the [log](./glossary.md#log) in your database as it happens, in order. If
+a tool was running when the server stopped, the log says so. This page has you crash your agent on
+purpose, just after it sends an email, and look at what survives.
 
-This page has you crash your agent on purpose, just after it sends an email, and look at what
-survives. You will see three things:
+This is page 5 of 5. It uses the `send_email` tool from [Give your agent
+tools](./add-a-tool.md#a-tool-that-asks-first).
+
+## What you will see
 
 - **The conversation is still there.** Finished messages are saved as soon as they are complete.
-- **The unfinished email is on record.** The model learns that it may or may not have been sent,
-  so it can check before trying again.
-- **You can carry on.** The turn that was cut off is marked as failed, and the next message works
-  as usual.
-
-You will also see what a crash can lose, and what changes when you run your own server in place of
-`whorl-dev`.
-
-This is page 5 of 5. It uses the `send_email` tool from
-[Give your agent tools](./add-a-tool.md#a-tool-that-asks-first).
+- **The unfinished email is on record.** The model learns that it may or may not have been sent, so
+  it can check before trying again.
+- **You can carry on.** The turn that was cut off is marked as failed, and the next message works as
+  usual.
 
 ## Crash it
 

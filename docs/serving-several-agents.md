@@ -4,20 +4,19 @@
 
 You may want more than one agent for the same users, such as one that keeps notes and one that knows
 the weather. You can run them all from one server and one database. Give each a name, and pass them
-together.
+together. This page shows both setups, on your own server and in `whorl-dev`.
 
 The rule to know is that **a conversation belongs to one agent for good.** The first message says
 which one, and every message after it goes to the same agent. That way an agent never picks up a
 conversation that was written for another, with tools it doesn't have.
 
-Run them all in one server and not in one server each over the same database. Two servers would keep
-taking conversations over from each other.
+## Before you start
 
-Your costs, history list and dev tools can each be split by agent, because Whorl saves the agent's
-name with every [run](./glossary.md#run). So choose names you can keep. If you rename an agent, its
-old conversations still belong to the old name.
-
-This page shows both setups, on your own server and in `whorl-dev`.
+- **Run them all in one server,** and not in one server each over the same database. Two servers
+  would keep taking conversations over from each other.
+- **Choose names you can keep.** Whorl saves the agent's name with every [run](./glossary.md#run),
+  so your costs, history list and dev tools can each be split by agent. If you rename an agent, its
+  old conversations still belong to the old name.
 
 ## On your own server
 

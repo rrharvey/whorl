@@ -114,9 +114,9 @@ style.
 
 **Structure.**
 
-- Every doc opens with a 200-250 word summary that carries the key points. It
-  flows directly under the title with no heading of its own. Do not label it
-  "TL;DR".
+- Every doc opens with a summary of about 100 words that carries the key
+  points, because a longer one repeats the page. It flows directly under the
+  title with no heading of its own. Do not label it "TL;DR".
 - Keep a doc well under 3,000 words. When one grows past that, split it into
   pages instead of compressing it.
 - Put the why next to the what. Each rule sits beside its reason.

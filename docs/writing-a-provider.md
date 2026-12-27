@@ -2,28 +2,32 @@
 
 <!-- covers: packages/whorl/src/run/model.ts packages/whorl/src/run/render.ts packages/testing/src/providers/** -->
 
-A provider connects Whorl to one model API. Whorl ships three: `anthropicProvider()` for
-Anthropic's Messages API, and `openaiProvider()` and `chatCompletionsProvider()` in
-`@rharvey/whorl-openai` for OpenAI's Responses API and the many hosts that copy its Chat
-Completions format. Write your own when your model speaks none of these. Check
-[`openai.md`](./openai.md#ollama-groq-and-other-hosts) first, because most local
-servers and hosted APIs already work through Chat Completions.
+A provider connects Whorl to one model API. Whorl ships three: `anthropicProvider()` for Anthropic's
+Messages API, and `openaiProvider()` and `chatCompletionsProvider()` for OpenAI's Responses API and
+the many hosts that copy its Chat Completions format.
 
-A provider is a pair of objects, and you will write both:
+Write your own when your model speaks none of these. Check
+[`openai.md`](./openai.md#ollama-groq-and-other-hosts) first, because most local servers and hosted
+APIs already work through Chat Completions.
 
-- **The [renderer](./glossary.md#renderer)** writes the request. Whorl hands it the messages and settings
-  for one model call, and it returns the exact bytes to send. It is a pure function.
-- **The [adapter](./glossary.md#adapter)** sends those bytes, passes the answer on piece by piece as it
-  arrives, puts the token counts in Whorl's terms, and retries what can be retried.
+You write two objects, one that builds the request and one that sends it. Then a test kit,
+`@rharvey/whorl-testing/providers`, checks them against the rules on this page.
 
-The split exists so Whorl can rebuild any past request from the log alone, with no key
-and no network. The dev tools and evals do that to show you the exact text a model was
-sent, and to check it against the hash the log recorded.
+## What you will write
 
-Most of the rules below protect that rebuild or the honesty of the record: what was sent,
-what came back, and what it cost. `@rharvey/whorl-testing/providers` checks them for you.
-You record a few real exchanges with your API, and the kit plays them back through a
-stand-in `fetch` and fails on any rule your provider breaks. The last section shows how.
+- **The [renderer](./glossary.md#renderer)** writes the request. Whorl hands it the messages and
+  settings for one model call, and it returns the exact bytes to send. It is a pure function.
+- **The [adapter](./glossary.md#adapter)** sends those bytes, passes the answer on piece by piece as
+  it arrives, puts the token counts in Whorl's terms, and retries what can be retried.
+
+The split exists so Whorl can rebuild any past request from the log alone, with no key and no
+network. The dev tools and evals do that to show you the exact text a model was sent, and to check
+it against the hash the log recorded.
+
+Most of the rules below protect that rebuild or the honesty of the record: what was sent, what came
+back, and what it cost. To run the kit, you record a few real exchanges with your API. It plays them
+back through a stand-in `fetch` and fails on any rule your provider breaks. The last section shows
+how.
 
 ## The two halves
 

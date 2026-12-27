@@ -2,18 +2,19 @@
 
 <!-- covers: packages/whorl/src/run/reply.ts packages/anthropic/src/render.ts packages/openai/src/render.ts -->
 
-Some agents answer code and not people. A notes app that sorts each note into a folder wants
-`{ "folder": "recipes" }`, and a sentence about recipes is no use to it. Set `replySchema` on the
+Some agents answer code and not people. A notes app that sorts each note into a folder wants `{
+"folder": "recipes" }`, and a sentence about recipes is no use to it. Set `replySchema` on the
 agent, and every reply is JSON in the shape you describe. You get it back already parsed, as
 `reply`.
 
-The schema can be plain JSON Schema, or come from a library such as Zod, Valibot or ArkType. The
-model service is given the schema and holds the model to it while it writes.
-
 A reply can still go wrong. The model may refuse to answer, or run out of tokens halfway. So Whorl
 waits for the whole reply and checks it. One that doesn't fit is never shown to a user, and the turn
-fails with `reply-invalid`. Set `replyRetries` to have Whorl ask the model again first, with a note
-about what was wrong.
+fails.
+
+## What the schema covers
+
+The schema can be plain JSON Schema, or come from a library such as Zod, Valibot or ArkType. The
+model service is given the schema and holds the model to it while it writes.
 
 The schema shapes only the final answer. The model can still call tools on the way there, and
 whatever it writes beside a tool call isn't checked.

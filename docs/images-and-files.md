@@ -6,19 +6,19 @@ A user can send the model a photo, a PDF or a text file along with a message, an
 tool can return images and files the same way, such as a chart it drew.
 
 You pass the file's bytes and its type, and Whorl does the rest. It saves the file with the
-conversation and sends it to the model in the form that service expects. A text file is sent as
-text, so every model can read it.
+conversation and sends it to the model in the form that service expects.
 
 The file stays in the conversation, so the user can ask about it again later. That has a cost. The
-whole file is sent on **every** call to the model from then on, and you pay for it each time, though
-caching makes repeats cheaper. Keep an eye on long conversations with many files.
+whole file is sent on **every** call to the model from then on, and you pay for it each time.
 
-Each model service takes only some types. Whorl refuses a type the service can't take before it
-sends anything, with the error `unsupported-media`. How big a file may be is up to the service, and
-its own error says when one is too big.
+## What to know first
 
-In `whorl-dev`, use the attach button beside the message box. The rest of this page covers sending
-files from your code, from a browser and from a tool, then what each service takes.
+- **Watch long conversations with many files.** Caching makes the repeats cheaper, but not free.
+- **A text file is sent as text,** so every model can read it.
+- **Each model service takes only some types.** Whorl refuses a type the service can't take before
+  it sends anything, with the error `unsupported-media`.
+- **How big a file may be is up to the service,** and its own error says when one is too big.
+- **In `whorl-dev`,** use the attach button beside the message box.
 
 ## From your code
 

@@ -12,14 +12,17 @@ It is built to answer three questions:
 - **What did it use, and what did that cost?** Open **Usage**, or a run's **cost** row.
 - **Where did the time go?** Look at the bars, or a run's **time** row.
 
+## How to read it
+
 Each message you send starts a [run](./glossary.md#run). Under a run are its
 [steps](./glossary.md#step), one for each call to the model, and the tools that call asked for. All
 rows start closed, and a closed row still shows its result, tokens, cost and time.
 
-Two things to know before you read a figure. Labels are the names Whorl uses in its own records,
-such as `stopReason`, so you can search the code or the log for one. Hover over a label for an
-explanation. And nothing is guessed: a number that wasn't recorded says `not reported`, and a call
-with no known price says `unpriced`. The one exception is a token count marked `est.`
+Labels are the names Whorl uses in its own records, such as `stopReason`, so you can search the code
+or the log for one. Hover over a label for an explanation.
+
+Nothing is guessed. A number that wasn't recorded says `not reported`, and a call with no known
+price says `unpriced`. The one exception is a token count marked `est.`
 
 ## Finding your way around
 

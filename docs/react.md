@@ -8,17 +8,15 @@ component the messages, the answer as it is being written, and functions to send
 
 The hooks draw nothing. You write the page, and the examples here are a starting point to copy.
 
+You need a running server first. [`examples/web-host`](../examples/web-host) is one you can copy. It
+answers from a script and needs no API key, so you can build the page before you have a model. With
+Next.js, put `'use client'` at the top of any file that uses the hooks.
+
+## Where the messages live
+
 You keep no copy of the messages yourself. Everything comes from the server, so reloading the page
 or opening a second tab shows the same conversation, and a lost connection picks up where it was.
 The component updates by itself whenever something changes.
-
-You need a running server first. [`examples/web-host`](../examples/web-host) is one you can copy. It
-answers from a script and needs no API key, so you can build the page before you have a model.
-
-Three things catch people out. Wait until the hook says `live` before you let the user send. Give
-the page a new `key` when a different user signs in, or they will see the last user's messages. And
-with Next.js, put `'use client'` at the top of the file. The last section explains these and a few
-more.
 
 ## A chat page
 

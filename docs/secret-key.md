@@ -2,28 +2,29 @@
 
 <!-- covers: packages/devtools/src/secret-key.ts packages/devtools/src/serve.ts packages/whorl/src/agent/index.ts packages/whorl/src/conversation/content.ts packages/whorl/src/run/content.ts -->
 
-Whorl saves everything an agent does, for good. That is a problem when an API key or a
-password turns up in a conversation, because you don't want either one sitting in a database. This page
-shows how to mark something as a secret, what Whorl keeps in its place, and how to look after the
-one file that goes with it.
+Whorl saves everything an agent does, for good. That is a problem when an API key or a password
+turns up in a conversation, because you don't want either one sitting in a database.
 
-When a piece of content is tagged `secret`, Whorl throws the value away before anything is
-written. In its place it keeps the size and a keyed hash. That is a fingerprint made with a key
-only you hold. Anyone with the key can later check whether a value they have matches. Without the
-key, the fingerprint is useless to a thief.
+So you can tag a piece of content `secret`. Whorl then throws the value away before anything is
+written, and keeps only its size and a fingerprint. The fingerprint is made with a key that only you
+hold, kept in a file.
+
+This page shows how to mark something as a secret, and how to look after that file. A server with
+real users passes its own key from its own secret store, as the end of the page describes.
+
+## Looking after the key
+
+The fingerprint is a keyed hash. Anyone with the key can later check whether a value they have
+matches. Without the key, it is useless to a thief.
 
 You already have this key. The first time `whorl-dev` runs, it writes two files side by side: the
-database, such as `data/agent.db`, and the key, `data/agent.db.secret-key`. Three rules cover
-nearly everything:
+database, such as `data/agent.db`, and the key, `data/agent.db.secret-key`. Three rules cover nearly
+everything:
 
-- **Keep the two files together.** Back them up together, move them together, delete them
-  together.
+- **Keep the two files together.** Back them up together, move them together, delete them together.
 - **Never commit the key to git.**
 - **Never delete only the key.** Nothing can bring it back, and nobody could check the old
   fingerprints again.
-
-A server with real users passes its own key from its own secret store, as described at the end of
-the page.
 
 ## Marking a value as secret
 

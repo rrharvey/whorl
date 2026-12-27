@@ -10,6 +10,8 @@ cheap model does well, and then write the answer, which needs a better one.
 [step](./glossary.md#step), which is one call to the model and the tools it asks for. The function
 returns what should be different this time, and anything it leaves out stays as it was.
 
+## Write the function
+
 Here the first step must call one tool on a small model, and later steps answer on a large one with
 no tools:
 
@@ -26,8 +28,6 @@ const supportSteps: StepSettingsFunction = ({ stepIndex }) =>
 called so far, the conversation, and the tools on offer. It can't be async. If it looked at a clock
 or a random number, a turn that pauses and picks up again could take a different path. `whorl-dev`
 calls it twice on each step and fails the turn if the answers differ, so you find out early.
-
-This page goes through what you can change, and ends with settings that only one model service has.
 
 ## What you can change
 

@@ -6,6 +6,13 @@ Everything your agent does is written down once, in order, in a list called the 
 entry, an [event](./glossary.md#event), says one thing that happened: a user sent a message, a tool
 started, the model answered. Entries are never edited.
 
+You don't need this page to build an agent. Read it if you want to know how Whorl works inside, or
+if you plan to write code that reads the log yourself. [Event types](./event-types.md) lists every
+kind of entry, and [The conversation](./conversation.md) explains how messages and branches are
+built from them.
+
+## Why Whorl keeps a log
+
 Everything else Whorl shows you is worked out by reading that list. The chat history is one reading
 of it. So are the cost figures, the audit trail, and the screens in the dev tools. Git works the
 same way: the commits are the record, and the files you see are worked out from them.
@@ -13,12 +20,6 @@ same way: the commits are the record, and the files you see are worked out from 
 This design is the reason for most of what Whorl can do. A conversation survives a crash because it
 is already on the disk. The dev tools can rebuild a request from last month because what went into
 it was written down. And a cost figure that was wrong can be worked out again.
-
-You don't need this page to build an agent. Read it if you want to know how Whorl works inside, or
-if you plan to write code that reads the log yourself. It covers how the log is laid out, who reads
-it, what reaches the browser, and what the audit trail keeps. [Event types](./event-types.md) lists
-every kind of entry, and [The conversation](./conversation.md) explains how messages and branches
-are built from them.
 
 ## How the log is laid out
 

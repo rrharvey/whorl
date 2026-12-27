@@ -7,20 +7,20 @@ users you will probably want Postgres. It lets several servers share the same co
 may already run and back one up.
 
 Switching takes one change: pass a `PostgresDriver` where your server takes a `driver`. Everything
-else stays the same. Whorl puts its tables in a Postgres schema of their own, so they sit beside
-your app's tables without mixing. It creates them the first time and upgrades them when you move to
-a newer version.
+else stays the same. There is nothing else to run. When one server saves something, the others hear
+about it through Postgres itself, with no message queue.
 
-There is nothing else to run. When one server saves something, the others hear about it through
-Postgres itself, with no message queue.
+[Storage](./storage.md) helps you choose a database, and says what else changes with more than one
+server.
+
+## What Whorl does in your database
+
+Whorl puts its tables in a Postgres schema of their own, so they sit beside your app's tables
+without mixing. It creates them the first time and upgrades them when you move to a newer version.
 
 Two things can stop it from starting, and both protect your data. It refuses a Postgres server that
 is set up to say "saved" before the data is on the disk. And an older version of Whorl refuses
 tables that a newer version has upgraded. The error says which it is.
-
-This page covers connecting, keeping metrics and audit in the same database, and how much it can
-take. [Storage](./storage.md) helps you choose a database, and says what else changes with more than
-one server.
 
 ## Connecting
 

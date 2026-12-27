@@ -10,17 +10,19 @@ prices.
 You may not need this page yet. While you develop, `whorl-dev` shows the same figures for each
 message, and needs only the prices.
 
-The log never holds a dollar amount. It holds token counts, and Whorl multiplies them by your prices
-when it writes the metrics. So when a price was wrong or has changed, you can work every figure out
-again. Whorl ships no prices of its own, because they change and yours may be negotiated.
+## How far to trust the numbers
 
-Whorl never guesses at a cost. A model that isn't in your list shows as `unpriced`, with the reason.
-A call that may have been charged but reported no usage is counted as `unmetered`. Treat both as "at
-least this much", above all if you use the numbers for a spending limit.
+- **Costs can be worked out again.** The log holds token counts and never a dollar amount. Whorl
+  multiplies them by your prices when it writes the metrics, so a price that was wrong or has
+  changed can be put right.
+- **Whorl never guesses at a cost.** A model that isn't in your list shows as `unpriced`, with the
+  reason. A call that may have been charged but reported no usage is counted as `unmetered`. Treat
+  both as "at least this much", above all if you use the numbers for a spending limit.
+- **Your tools' spending isn't included.** Whorl can't see it, so [record that
+  yourself](./host-records.md).
 
-Two things aren't included. Whorl can't see what your tools spend, so
-[record that yourself](./host-records.md). And it writes rows to a table and stops there. Charts,
-alerts and how long to keep the rows are up to you.
+Whorl ships no prices of its own, because they change and yours may be negotiated. It writes rows to
+a table and stops there. Charts, alerts and how long to keep the rows are up to you.
 
 ## Turning it on
 

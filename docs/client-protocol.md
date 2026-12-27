@@ -2,25 +2,27 @@
 
 <!-- covers: packages/whorl/src/browser/** packages/whorl/src/client/** -->
 
-A whorl host talks to its clients over one [stream](./glossary.md#stream) per
-[conversation](./glossary.md#conversation) and a handful of HTTP routes. This page is the contract
-for a client written in any language. It says what goes over the wire, how a client rebuilds the
-conversation from it, how it resumes after a dropped connection, and what it may and may not assume.
-`@rharvey/whorl/browser` is the reference client, and the rules here are the ones it follows.
+This page is for writing a client in a language Whorl has no library for, such as Swift or Kotlin. A
+whorl host talks to its clients over one [stream](./glossary.md#stream) per
+[conversation](./glossary.md#conversation) and a handful of HTTP routes. The page says what goes
+over the wire, how a client rebuilds the conversation from it, how it picks up after a dropped
+connection, and what it may assume.
 
-The contract has three parts, all in [`packages/whorl/protocol/`](../packages/whorl/protocol). A
-JSON Schema describes every [event](./glossary.md#event), frame, and HTTP body. Eight fixtures
-record whole conversations as a client sees them, with the state the reference client is in at
-chosen points. A fixture schema describes the fixture files. A Swift or Kotlin client proves it
-conforms by replaying the fixtures and matching every [checkpoint](./glossary.md#checkpoint).
+`@rharvey/whorl/browser` is the reference client, and the rules here are the ones it follows. JSON
+Schemas describe every message, and eight recorded conversations let you prove that your client
+behaves the same way.
 
-The core rules, up front. Every request names protocol version 1 in a `Whorl-Protocol` header. The
-client builds its message tree from durable events alone. Token [deltas](./glossary.md#delta) show
-the answer early, may be dropped, and never replay, so a client throws away streamed text on each
-new connection. The client saves one position per stream, read from each event's own `seq`, and
-sends both when it reconnects. It drops a second copy of any event id. Every write names the
-[head](./glossary.md#head) the client believes is current, and a stale one gets a 409 with the real
-head. Unknown event types and unknown fields get ignored.
+## The rules in short
+
+- Every request names protocol version 1 in a `Whorl-Protocol` header.
+- The client builds its message tree from durable events alone.
+- Token [deltas](./glossary.md#delta) show the answer early, may be dropped, and never replay. So a
+  client throws away streamed text on each new connection.
+- The client saves one position per stream, read from each event's own `seq`, and sends both when it
+  reconnects. It drops a second copy of any event id.
+- Every write names the [head](./glossary.md#head) the client believes is current, and a stale one
+  gets a 409 with the real head.
+- Unknown event types and unknown fields get ignored.
 
 ## Where the contract lives
 

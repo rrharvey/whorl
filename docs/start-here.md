@@ -2,28 +2,30 @@
 
 <!-- covers: packages/whorl/src/agent/index.ts packages/devtools/src/serve.ts packages/devtools/src/secret-key.ts -->
 
-An agent is a program that sends a conversation to a language model, runs the tools the
-model asks for, and repeats until the model has an answer. A tool is a function of yours
-that the model can ask for, such as one that looks up the weather or sends an email.
+An agent is a program that sends a conversation to a language model, runs the tools the model asks
+for, and repeats until the model has an answer. A tool is a function of yours that the model can ask
+for, such as one that looks up the weather or sends an email.
 
-Whorl runs that loop for you. You describe the agent: which model it uses, what its
-instructions are, and which tools it has. Whorl does the rest, and it writes down every step
-as it goes. So when your agent does something odd, you can look up exactly what the model was
-told, what it asked for, and what each call cost.
+Whorl runs that loop for you. You say which model to use, what its instructions are and which tools
+it has. Whorl writes down every step, so when your agent does something odd, you can look up exactly
+what the model was told and what each call cost.
 
-This page gets an agent running on your machine in about five minutes. It is the first of
-five short pages that build on the same agent:
+This page gets an agent running on your machine in about five minutes. It is the first of five short
+pages that build on the same agent.
+
+## The five pages
 
 1. **Run your first agent.** This page.
 2. [See what it did](./how-a-turn-runs.md): open a chat and look inside.
 3. [Give it tools](./add-a-tool.md): let it look things up, and ask before it acts.
-4. [Tell it what it needs to know](./context-assembly.md): see what the model reads, and add
-   to it.
+4. [Tell it what it needs to know](./context-assembly.md): see what the model reads, and add to it.
 5. [Stop it halfway](./surviving-a-crash.md): crash it on purpose, and see what survives.
 
-You need [Node.js](https://nodejs.org) 24 or later, [pnpm](https://pnpm.io) 12 or later, and
-an Anthropic API key. To use another model provider, see [the OpenAI page](./openai.md) or
-[the page for local and other hosted models](./openai.md#ollama-groq-and-other-hosts).
+## What you need
+
+You need [Node.js](https://nodejs.org) 24 or later, [pnpm](https://pnpm.io) 12 or later, and an
+Anthropic API key. To use another model provider, see [the OpenAI page](./openai.md) or [the page
+for local and other hosted models](./openai.md#ollama-groq-and-other-hosts).
 
 ## Create the project
 

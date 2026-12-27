@@ -4,21 +4,20 @@
 
 When a user edits an old message or asks for a different answer, you may expect the old version to
 be overwritten. Whorl never does that. It keeps the old message and starts a new branch beside it.
-So a conversation is a tree of messages, and what the user sees is one path through it, from the
-first message to the newest on the branch they are on.
-
-Editing, regenerating, retrying and going back to any point all work this way. Nothing is lost, the
-user can switch back at any time, and the audit trail stays true.
+So a conversation is a tree of messages, and what the user sees is one path through it.
 
 Beside the messages sit [slots](./glossary.md#slot): named pieces of state the model sees on every
-step, such as the user's settings or the files they have open. Messages are only ever added, and a
-slot's values come and go. Slots follow the branches too. A value set on one branch isn't there on
-another.
+step, such as the user's settings. This page explains how branches and slots behave, and what each
+field in a slot's declaration does. [Tell your agent what it needs to know](./context-assembly.md)
+introduces slots with an example.
 
-This page explains how messages, branches and slots behave. The first part is background. The part
-about slots is a reference for when you declare one, and says what each field in the declaration
-does. [Tell your agent what it needs to know](./context-assembly.md) introduces slots with an
-example.
+## Why nothing is overwritten
+
+Editing, regenerating, retrying and going back to any point all start a new branch. Nothing is lost,
+the user can switch back at any time, and the audit trail stays true.
+
+Slots follow the branches too. Messages are only ever added, and a slot's values come and go, but a
+value set on one branch isn't there on another.
 
 ## Messages and branches
 

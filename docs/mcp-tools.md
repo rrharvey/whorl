@@ -11,17 +11,17 @@ You do it in two steps:
 1. **Save the server's list of tools** to a file with `listMcpTools`, and commit the file.
 2. **Turn the saved list into tools** with `mcpTools`, and add them to your agent.
 
-The saved file is there for a reason. The server can change its tools whenever it likes, and a
-changed tool changes how your agent behaves. With a saved list, that happens only when you decide to
-update it, and you can see the change in the diff. `compareMcpTools` tells you when the server and
-your file differ.
+Until you say otherwise, Whorl treats every MCP tool as one that might change something.
+
+## Why you save the list
+
+The server can change its tools whenever it likes, and a changed tool changes how your agent
+behaves. With a saved list, that happens only when you decide to update it, and you can see the
+change in the diff. `compareMcpTools` tells you when the server and your file differ.
 
 You connect to the server yourself, with the official MCP library, so signing in works the way that
-library does it.
-
-Each tool gets the server's name in front, so `get_forecast` on a server you call `weather` becomes
-`weather__get_forecast`. And until you say otherwise, Whorl treats every MCP tool as one that might
-change something.
+library does it. Each tool gets the server's name in front, so `get_forecast` on a server you call
+`weather` becomes `weather__get_forecast`.
 
 ## Save the list
 

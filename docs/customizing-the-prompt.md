@@ -2,29 +2,28 @@
 
 <!-- covers: packages/whorl/src/run/policy.ts packages/whorl/src/run/render.ts packages/whorl/src/run/hook.ts packages/whorl/src/run/resolver.ts packages/whorl/src/run/read.ts packages/whorl/src/run/default.ts packages/whorl/src/run/evict.ts packages/whorl/src/run/compaction.ts packages/whorl/src/run/slot-assembly.ts packages/whorl/src/run/data-marking.ts -->
 
-Whorl builds the request to the model for you, and most agents never change how. Read this
-page when the default is not enough: when you want to look something up before every model
-call, when the model needs text that lives in your own store, or when a long conversation loses
-something it should have kept. [Tell your agent what it needs to know](./context-assembly.md)
-covers the basics this page builds on.
+Whorl builds the request to the model for you, and most agents never change how. Read this page when
+the default is not enough: when you want to look something up before every model call, when the
+model needs text that lives in your own store, or when a long conversation loses something it should
+have kept.
 
-The first half says what Whorl does on its own: what goes in, what is dropped when the request
-gets too big, how outside text is kept from giving the model orders, and how to keep the request
-cheap.
+The first half says what Whorl does on its own: what goes in, what is dropped, and how to keep
+requests cheap. The second half shows where to put your own code. [Tell your agent what it needs to
+know](./context-assembly.md) covers the basics this page builds on.
 
-The second half covers the three places to put your own code:
+## Three places for your own code
 
-- **A [hook](./glossary.md#hook)** runs before each request is built. It can search an index or
-  call a service, then save what it found so the model sees it. This is the one most agents need.
+- **A [hook](./glossary.md#hook)** runs before each request is built. It can search an index or call
+  a service, then save what it found so the model sees it. This is the one most agents need.
 - **A [resolver](./glossary.md#resolver)** turns a saved reference, such as a ticket id, into the
   text the model reads.
 - **An [assembly policy](./glossary.md#assembly-policy)** decides what goes into the request, in
   what order, and what to drop. Few agents need their own.
 
-One rule applies to all three. Whorl can rebuild any past request and check it, so the request
-may depend only on what Whorl has saved. That is why a hook saves what it found and never hands
-text straight to the model. Give each piece a version, and change it when the code changes, so a
-rebuild knows which code ran.
+One rule applies to all three. Whorl can rebuild any past request and check it, so the request may
+depend only on what Whorl has saved. That is why a hook saves what it found and never hands text
+straight to the model. Give each piece a version, and change it when the code changes, so a rebuild
+knows which code ran.
 
 ## What goes into a request
 
