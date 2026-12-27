@@ -17,7 +17,7 @@ the one that mattered.
 A closed row says in plain words what happened, and names its kind with a word and a colored
 square. A status appears only when it is worth reading. A row exists only if a developer would
 know when to open it. Each fact has one home: the chat holds one line per tool call, and the
-inspector holds the detail and every total. JSON opens laid out to read, one press from the
+inspector holds the detail and every total. JSON is laid out to read, one press from the
 exact text, and copying always copies the exact text. The body of a request is always exact.
 Opened rows use plain words too, with the
 recorded field name in the hover. The Events view keeps the names.

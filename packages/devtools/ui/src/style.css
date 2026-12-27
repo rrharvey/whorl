@@ -3276,9 +3276,31 @@ button:disabled {
   color: var(--text-dim);
 }
 
+/* Pulled left by its arrow's width, so the name lines up with the text below. */
 .payload-label {
+  display: flex;
+  align-items: baseline;
+  margin-left: -16px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-family: var(--font-mono);
   color: var(--text);
+  cursor: pointer;
+}
+
+.payload-label > .ol-caret {
+  width: 16px;
+  text-align: left;
+}
+
+.payload-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .payload-size {

@@ -921,6 +921,20 @@ describe("a model call's sections", () => {
     expect(asked('/request')).toBe(2)
   })
 
+  it('leaves keys pressed in a search box or on a button inside a row to them', async () => {
+    const { container } = open()
+    openSection(container, 1, 'request')
+    await settle()
+    fireEvent.click(button(container, 'body'))
+    const id = 'call:r1:1/request'
+    const search = rowBody(container, id).querySelector('input')
+    if (search === null) throw new Error('no search box')
+    // `fireEvent` answers false when a handler stopped the key.
+    expect(fireEvent.keyDown(search, { key: 'j' })).toBe(true)
+    expect(fireEvent.keyDown(button(container, 'parts'), { key: 'Enter' })).toBe(true)
+    expect(row(container, id).getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('shows a rebuild with the wrong hash under a warning, and still shows it', async () => {
     request = (stepIndex) => ({
       ...requestFor(stepIndex),

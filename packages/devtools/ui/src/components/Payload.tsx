@@ -2,9 +2,12 @@
  * One recorded text, such as a tool call's arguments or its result: a heading
  * that says what it is, its size, a copy button, and the text once.
  *
- * JSON opens laid out to read. A switch shows it exactly as recorded, and the
+ * JSON is laid out to read. A switch shows it exactly as recorded, and the
  * copy button always copies the exact text. Laying out changes only the space
  * between the parts of the JSON, so the two hold the same characters.
+ *
+ * The heading opens and shuts it. It starts shut, with one line of the text
+ * beside the heading, so a long result does not push away the rows after it.
  *
  * Everything here is model and tool output. It enters the DOM as text nodes
  * only, never through `innerHTML`.
@@ -20,6 +23,9 @@ import { CopyButton } from './CopyButton.jsx'
 /** Above this many characters, coloring would make too many elements for the page to stay quick. */
 const COLOR_LIMIT = 300_000
 
+/** How much of the text the one line of a shut payload is cut from. */
+const PREVIEW_CHARS = 300
+
 /** The text of a part the record holds inline. */
 function inlineOf(part: ContentSummary): string | undefined {
   return part.kind === 'inline' ? part.text : undefined
@@ -31,6 +37,7 @@ function Part(props: {
   readonly hint?: string | undefined
 }) {
   const [exact, setExact] = createSignal(false)
+  const [open, setOpen] = createSignal(false)
   const text = () => inlineOf(props.part)
   const pieces = createMemo(() => {
     const found = text()
@@ -41,11 +48,28 @@ function Part(props: {
   return (
     <div class="payload">
       <div class="payload-head">
-        <span class="payload-label">{props.label}</span>
-        <Show when={props.hint} keyed>
+        <button
+          type="button"
+          class="payload-label"
+          aria-expanded={open()}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <span class="ol-caret" aria-hidden="true">
+            {open() ? '▾' : '▸'}
+          </span>
+          {props.label}
+        </button>
+        <Show when={open() ? undefined : text()} keyed>
+          {(words) => (
+            <span class="payload-preview">
+              {words.slice(0, PREVIEW_CHARS).replaceAll(/\s+/g, ' ')}
+            </span>
+          )}
+        </Show>
+        <Show when={open() ? props.hint : undefined} keyed>
           {(hint) => <span class="payload-hint">{hint}</span>}
         </Show>
-        <Show when={pieces() !== undefined}>
+        <Show when={open() && pieces() !== undefined}>
           <span class="seg" role="group" aria-label={`How the ${props.label} is shown`}>
             <button type="button" classList={{ on: !exact() }} onClick={() => setExact(false)}>
               formatted
@@ -67,22 +91,24 @@ function Part(props: {
           )}
         </Show>
       </div>
-      <Show when={text() !== undefined} fallback={<ContentParts parts={[props.part]} />}>
-        <pre class="exact mono">
-          <Show when={exact() ? undefined : pieces()} keyed fallback={text()}>
-            {(found) => (
-              <For each={found}>
-                {(piece) =>
-                  piece.kind === 'space' ? (
-                    <>{piece.text}</>
-                  ) : (
-                    <span class={`json-${piece.kind}`}>{piece.text}</span>
-                  )
-                }
-              </For>
-            )}
-          </Show>
-        </pre>
+      <Show when={open()}>
+        <Show when={text() !== undefined} fallback={<ContentParts parts={[props.part]} />}>
+          <pre class="exact mono">
+            <Show when={exact() ? undefined : pieces()} keyed fallback={text()}>
+              {(found) => (
+                <For each={found}>
+                  {(piece) =>
+                    piece.kind === 'space' ? (
+                      <>{piece.text}</>
+                    ) : (
+                      <span class={`json-${piece.kind}`}>{piece.text}</span>
+                    )
+                  }
+                </For>
+              )}
+            </Show>
+          </pre>
+        </Show>
       </Show>
     </div>
   )

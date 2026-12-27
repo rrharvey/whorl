@@ -275,6 +275,13 @@ export function Outline(props: {
 
   const onKey = (keyboard: KeyboardEvent): void => {
     if (keyboard.metaKey || keyboard.ctrlKey || keyboard.altKey) return
+    // An open row can hold a search box, a form and buttons. Typing in one, or
+    // pressing Enter on one, is meant for it and not for the row.
+    const at = keyboard.target
+    if (at instanceof Element) {
+      if (at.closest('input, textarea, select') !== null) return
+      if (keyboard.key === 'Enter' && at.closest('button, summary, a') !== null) return
+    }
     const id = props.focus
     const node = id === undefined ? undefined : props.outline.byId.get(id)
     switch (keyboard.key) {
