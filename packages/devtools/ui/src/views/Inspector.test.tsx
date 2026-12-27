@@ -652,9 +652,11 @@ describe('the inspector', () => {
     expect(row(container, 'run:r1/cost').textContent).toContain('1 model call with no price')
     openRows(container, 'call:r1:1')
     expect(row(container, 'call:r1:1/request').textContent).toContain('640 B')
-    expect(row(container, 'call:r1:1/usage').textContent).toContain(
-      '80.0% of the input came from the cache',
-    )
+    const shut = row(container, 'call:r1:1/usage').textContent
+    expect(shut).toContain('cost $0.0024, $0.0008 for input and $0.0016 for output')
+    expect(shut).toContain('80.0% of the input came from the cache')
+    // The model's rates wait in the table inside. The shut row is about this call.
+    expect(shut).not.toContain('million')
     expect(row(container, 'call:r1:1/diff').textContent).toContain('the model call before it')
   })
 
@@ -1006,10 +1008,10 @@ describe("a model call's sections", () => {
       (each) => each.textContent,
     )
     expect(rows).toStrictEqual([
-      'inputTokens3002 USD / 1M0.000600',
-      'cacheReadTokens1,2000.2 USD / 1M0.000240',
+      'inputTokens3000.0006002 USD / 1M',
+      'cacheReadTokens1,2000.0002400.2 USD / 1M',
       'cacheWriteTokensnot reported——',
-      'outputTokens2008 USD / 1M0.001600',
+      'outputTokens2000.0016008 USD / 1M',
     ])
     const text = shown.textContent
     expect(text).toContain('0.002440 USD')

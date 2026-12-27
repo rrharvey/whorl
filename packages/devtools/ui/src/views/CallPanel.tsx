@@ -410,8 +410,8 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
             <tr>
               <th>usage.normalized</th>
               <th class="num">tokens</th>
-              <th class="num">rate</th>
               <th class="num">cost</th>
+              <th class="num">rate</th>
             </tr>
           </thead>
           <tbody>
@@ -429,8 +429,8 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
                   >
                     {line.tokens === undefined ? 'not reported' : formatInt(line.tokens)}
                   </td>
-                  <td class="num mono">{formatRate(line.ratePerMillion, currency())}</td>
                   <td class="num mono">{line.cost === undefined ? '—' : line.cost.toFixed(6)}</td>
+                  <td class="num mono dim">{formatRate(line.ratePerMillion, currency())}</td>
                 </tr>
               )}
             </For>
@@ -439,7 +439,6 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
             <tr>
               <td>total</td>
               <td class="num mono">{formatInt(sent() + (props.call.usage?.outputTokens ?? 0))}</td>
-              <td />
               <td class="num mono">
                 <Show when={cost()?.state === 'priced' ? cost() : undefined} keyed fallback="—">
                   {(found) =>
@@ -447,6 +446,7 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
                   }
                 </Show>
               </td>
+              <td />
             </tr>
           </tfoot>
         </table>
@@ -696,7 +696,7 @@ function contextBefore(
 
 /**
  * One line on what a section holds, for its row while it is shut. It says what
- * the row above does not: the call's tokens, cost and time are already there.
+ * the row above does not, such as how the call's cost splits.
  */
 export function callSectionSummary(
   call: Call,
@@ -741,6 +741,14 @@ export function callSectionSummary(
   }
   if (section === 'usage') {
     const parts: string[] = []
+    const cost = call.priced?.cost
+    if (cost?.state === 'priced') {
+      const { input, cacheRead = 0, cacheWrite = 0, output } = cost.breakdown
+      const money = (amount: number) => formatMoney(amount, cost.currency)
+      parts.push(
+        `cost ${money(cost.amount)}, ${money(input + cacheRead + cacheWrite)} for input and ${money(output)} for output`,
+      )
+    } else if (cost?.state === 'unpriced') parts.push(`no price: ${cost.reason}`)
     const usage = call.usage
     if (usage === undefined) {
       if (call.response !== undefined) parts.push('the provider reported no tokens')
@@ -749,13 +757,6 @@ export function callSectionSummary(
         `${formatShare(usage.cacheReadTokens, inputTotal(usage))} of the input came from the cache`,
       )
     }
-    const rates = call.priced?.rates
-    const cost = call.priced?.cost
-    if (rates !== undefined && cost?.state === 'priced') {
-      parts.push(
-        `${formatMoney(rates.inputPerMillion, cost.currency)} in and ${formatMoney(rates.outputPerMillion, cost.currency)} out per million tokens`,
-      )
-    } else if (cost?.state === 'unpriced') parts.push(`no price: ${cost.reason}`)
     const first = call.phases.find((phase) => phase.kind === 'first-token')
     if (first !== undefined) parts.push(`first token after ${formatTook(first.ms)}`)
     if (call.retries.length > 0) {
