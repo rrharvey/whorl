@@ -336,6 +336,28 @@ export function StreamWorkspace(props: {
     },
   )
 
+  /**
+   * The report without the runs that have moved on since it was made. It is
+   * asked for once, so a slow model call that has answered by now would keep
+   * its warning until the conversation was opened again.
+   */
+  const currentHealth = createMemo((): HealthReport | undefined => {
+    const report = health()
+    if (report === undefined || report.stalledRuns.length === 0) return report
+    const lastTypes = new Map<string, string>()
+    for (const event of props.timeline.events) {
+      if (event.runId !== undefined) lastTypes.set(String(event.runId), event.type)
+    }
+    return {
+      ...report,
+      stalledRuns: report.stalledRuns.filter((run) => {
+        if (run.stream.scope !== 'run') return true
+        const lastType = lastTypes.get(String(run.stream.runId))
+        return lastType === undefined || lastType === run.lastType
+      }),
+    }
+  })
+
   /** The way forward the cursor stands on, with the split it belongs to. */
   const selectedOption = createMemo(() => {
     const at = cursor()
@@ -769,7 +791,7 @@ export function StreamWorkspace(props: {
             {/* Inside the header rather than under it: the header is what the
                 stream is already laid out below, so a warning arriving late does
                 not shove the rows the reader is looking at. */}
-            <HealthStrip report={health()} runLabel={runLabelOf} />
+            <HealthStrip report={currentHealth()} runLabel={runLabelOf} />
           </header>
           <div class="canvas" ref={(el) => (canvas = el)}>
             <Show

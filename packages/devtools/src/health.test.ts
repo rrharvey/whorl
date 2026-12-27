@@ -3,12 +3,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { JsonlDiagnosticSink } from '@rharvey/whorl/diagnostics'
 import { conversationId, tenantId } from '@rharvey/whorl/events'
+import type { StorageDriver, StreamId } from '@rharvey/whorl/log'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { healthReport } from './health.js'
 import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 
 const STREAM = { scope: 'conversation', ...SCOPE } as const
+
+/** Cuts a finished run's stream off after its model request, as if nothing came back. */
+async function cutAtRequest(driver: SqliteDriver): Promise<StorageDriver> {
+  const run = (await driver.listStreams(SCOPE)).find((stream) => stream.scope === 'run')
+  if (run === undefined) throw new Error('the turn wrote no run stream')
+  const records = await driver.read(run, 1, 100)
+  const at = records.findIndex((record) =>
+    new TextDecoder().decode(record.bytes).includes('"model.request.started"'),
+  )
+  if (at < 0) throw new Error('the run asked the model nothing')
+  const cut = new SqliteDriver({ path: ':memory:' })
+  const { handle } = await cut.open(run satisfies StreamId)
+  await handle.append(records.slice(0, at + 1))
+  await handle.close()
+  return cut
+}
 
 describe('healthReport', () => {
   let driver: SqliteDriver
@@ -27,6 +44,27 @@ describe('healthReport', () => {
     const report = await healthReport(driver, SCOPE)
     expect(report.stalledRuns).toHaveLength(0)
     expect(report.expiredSuspensions).toHaveLength(0)
+  })
+
+  it('calls a run stalled only once its model call has gone unanswered for two minutes', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    const cut = await cutAtRequest(driver)
+    try {
+      const probe = await healthReport(cut, SCOPE, { now: () => Number.MAX_SAFE_INTEGER })
+      const startedAt = Number.MAX_SAFE_INTEGER - (probe.stalledRuns[0]?.ageMs ?? 0)
+
+      // A model that is still answering looks the same in the log, so a short
+      // wait is not news.
+      const early = await healthReport(cut, SCOPE, { now: () => startedAt + 119_999 })
+      expect(early.stalledRuns).toEqual([])
+
+      const late = await healthReport(cut, SCOPE, { now: () => startedAt + 120_000 })
+      expect(late.stalledRuns).toMatchObject([
+        { lastType: 'model.request.started', ageMs: 120_000 },
+      ])
+    } finally {
+      await cut.close()
+    }
   })
 
   it('reports no lag for a stream nothing has ever read', async () => {
