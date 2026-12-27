@@ -9,6 +9,9 @@ machine, a step at a time.
 4. [Tell it what it needs to know](./context-assembly.md)
 5. [Stop it halfway](./surviving-a-crash.md), and see what survives a crash
 
+Already have an app? [Watch it in the dev tools](./devtools-beside-your-app.md): use your app, and
+see every model call and tool call appear beside it as it happens.
+
 After that, come back when you need something:
 
 - [**Guides**](#guides): do one thing, such as adding a skill or testing your agent.
@@ -42,6 +45,7 @@ After that, come back when you need something:
 
 **Look inside and test**
 
+- [Watch your app in the dev tools](./devtools-beside-your-app.md) while you use it
 - [Use the dev tools](./devtools.md), and [read the inspector](./devtools-inspector.md)
 - [Test your agent without a model](./testing.md)
 - [Try a change on recorded conversations](./evals.md)

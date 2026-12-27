@@ -14,6 +14,7 @@ import {
   setSelectedTenant,
   setServer,
 } from '../state.js'
+import { BACKGROUND_INTERVAL_MS } from '../background.js'
 import { Sidebar } from './Sidebar.jsx'
 
 const CONVERSATIONS = {
@@ -150,6 +151,42 @@ describe('Sidebar', () => {
 
     expect(fetched).toHaveBeenCalledTimes(2)
     expect(container.querySelectorAll('.convo-item')).toHaveLength(2)
+  })
+
+  it('lists a conversation an app started, and leaves the rows alone when nothing changed', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const fetched = vi.fn<() => Promise<Response>>(() =>
+        Promise.resolve(answer({ conversations: [], matched: 0 })),
+      )
+      vi.stubGlobal('fetch', fetched)
+      const { container } = render(() => (
+        <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+      ))
+      await settle()
+      expect(container.querySelectorAll('.convo-item')).toHaveLength(0)
+
+      fetched.mockImplementation(() => Promise.resolve(answer(CONVERSATIONS)))
+      vi.advanceTimersByTime(BACKGROUND_INTERVAL_MS)
+      await settle()
+      const row = container.querySelector('.convo-item')
+      expect(row?.textContent).toContain('what is for dinner')
+
+      // The same answer again draws nothing, so a click in progress still lands.
+      vi.advanceTimersByTime(BACKGROUND_INTERVAL_MS)
+      await settle()
+      expect(fetched).toHaveBeenCalledTimes(3)
+      expect(container.querySelector('.convo-item')).toBe(row)
+
+      // A server that is restarting leaves the list on screen.
+      fetched.mockImplementation(() => Promise.reject(new Error('connection refused')))
+      vi.advanceTimersByTime(BACKGROUND_INTERVAL_MS)
+      await settle()
+      expect(fetched).toHaveBeenCalledTimes(4)
+      expect(container.querySelector('.convo-item')).toBe(row)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('searches on the server once typing pauses, and Enter sends it at once', async () => {

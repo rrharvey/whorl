@@ -160,6 +160,37 @@ CREATE TABLE IF NOT EXISTS blobs (
 ) STRICT;
 `
 
+/** How long a statement waits for another process to let go of the file. */
+const BUSY_TIMEOUT_MS = 5000
+/** SQLite's result code for a file another connection has locked. */
+const SQLITE_BUSY = 5
+const WAL_RETRY_MS = 10
+
+/**
+ * Switches the file to WAL, waiting while another process has it locked.
+ *
+ * SQLite ignores the connection's timeout for this one statement on a file that
+ * is not in WAL yet. Two processes that create a database together would
+ * otherwise race, and one would fail to start.
+ */
+function useWriteAheadLog(database: DatabaseSync): void {
+  const deadline = Date.now() + BUSY_TIMEOUT_MS
+  for (;;) {
+    try {
+      database.exec('PRAGMA journal_mode = WAL')
+      return
+    } catch (error) {
+      if (!isBusy(error) || Date.now() >= deadline) throw error
+      // The constructor is synchronous, so the wait has to be too.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, WAL_RETRY_MS)
+    }
+  }
+}
+
+function isBusy(error: unknown): boolean {
+  return error instanceof Error && 'errcode' in error && error.errcode === SQLITE_BUSY
+}
+
 /**
  * A storage driver that keeps the log in one SQLite file.
  *
@@ -185,10 +216,14 @@ export class SqliteDriver implements StorageDriver {
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true })
     }
-    this.database = new DatabaseSync(path)
+    // Another process may have the file open, such as `whorl-dev` watching the
+    // log an app writes. SQLite lets one of them write at a time, so the other
+    // waits its turn here. Without the timeout it would fail at once with
+    // "database is locked".
+    this.database = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
     // WAL so a reader never blocks the writer. FULL so a commit is a real
     // fsync, which is the whole durability contract.
-    this.database.exec('PRAGMA journal_mode = WAL')
+    useWriteAheadLog(this.database)
     this.database.exec('PRAGMA synchronous = FULL')
     this.database.exec('PRAGMA foreign_keys = ON')
 

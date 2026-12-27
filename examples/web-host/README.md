@@ -7,17 +7,19 @@ deployment needs them, in a few hundred lines a team can copy and change.
 The model is scripted unless `ANTHROPIC_API_KEY` is set, so it runs with no key and no cost.
 The scripted model saves each message as a note and repeats what the tool answered.
 
-| File                 | What it holds                                                                 |
-| -------------------- | ----------------------------------------------------------------------------- |
-| `src/agent.ts`       | The agent, its one tool, and the model behind it                              |
-| `src/identity.ts`    | A placeholder identity resolver that trusts any name. Replace it              |
-| `src/storage.ts`     | Postgres when `WHORL_POSTGRES_URL` is set, a SQLite file otherwise            |
-| `src/server.ts`      | `createHttpHost` under `/whorl`, the projections, and the page's static files |
-| `src/main.ts`        | Reads the environment, including the secret hash key, and starts the server   |
-| `src/setup.ts`       | Writes `.env` with a development key on the first run                         |
-| `src/page/app.ts`    | The page: one conversation, and the list of the user's earlier ones           |
-| `public/index.html`  | The page's markup and the import map that finds the browser entry             |
-| `src/server.test.ts` | Starts the server and sends a message through the browser client              |
+| File                     | What it holds                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `src/agent.ts`           | The agent, its one tool, and the model behind it                              |
+| `src/identity.ts`        | A placeholder identity resolver that trusts any name. Replace it              |
+| `src/devtools-config.ts` | What `whorl-dev` loads to show this server's conversations                    |
+| `src/secret-key.ts`      | Reads the secret hash key, for the server and the dev tools                   |
+| `src/storage.ts`         | Postgres when `WHORL_POSTGRES_URL` is set, a SQLite file otherwise            |
+| `src/server.ts`          | `createHttpHost` under `/whorl`, the projections, and the page's static files |
+| `src/main.ts`            | Reads the environment, including the secret hash key, and starts the server   |
+| `src/setup.ts`           | Writes `.env` with a development key on the first run                         |
+| `src/page/app.ts`        | The page: one conversation, and the list of the user's earlier ones           |
+| `public/index.html`      | The page's markup and the import map that finds the browser entry             |
+| `src/server.test.ts`     | Starts the server and sends a message through the browser client              |
 
 ## Running it
 
@@ -33,6 +35,23 @@ Open `http://localhost:3000` and send a message. The address gets a conversation
 `examples/web-host/data/`, and the first run writes `examples/web-host/.env` with a secret
 hash key. Git ignores both. Set `WHORL_POSTGRES_URL` to keep the log in Postgres instead,
 and `PORT` to listen somewhere else.
+
+## Watching it in the dev tools
+
+Start the server and the dev tools together:
+
+```sh
+pnpm --filter @rharvey/whorl-example-web-host dev
+```
+
+Put `http://localhost:3000` and `http://127.0.0.1:4319` side by side and send a note. The
+conversation appears in the dev tools list. Click it, and each later message, model call and tool
+call shows up as it happens. The server has no code for this. `whorl.config.mjs` names the same
+database file and the same agent, and the dev tools read what the server saves.
+
+This needs the SQLite file, so leave `WHORL_POSTGRES_URL` unset. To do it with your own app, or
+with Postgres, see
+[`docs/devtools-beside-your-app.md`](../../docs/devtools-beside-your-app.md).
 
 ## What it shows
 

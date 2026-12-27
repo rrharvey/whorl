@@ -30,8 +30,7 @@ export class SqliteHostRecordStore implements HostRecordStore {
 
   /**
    * Takes the driver, so this shares the one connection the driver holds. A
-   * second connection on the same file would wait behind the driver's write
-   * lock with no timeout to wait it out.
+   * second connection on the same file would only wait for the driver's.
    */
   constructor(driver: SqliteDriver) {
     this.#database = driver.database

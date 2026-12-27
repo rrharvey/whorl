@@ -1,5 +1,6 @@
 import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { fetchConversations, fetchConversationTree } from '../api.js'
+import { IN_BACKGROUND, keepingWhatIsShown, lookAgainEvery } from '../background.js'
 import { formatRelative, formatTimestamp } from '../format.js'
 import { randomConversationName } from '../names.js'
 import type { Route } from '../router.js'
@@ -151,7 +152,7 @@ export function Sidebar(props: {
             showArchived: showArchived(),
             limit: limit(),
           },
-    (query: ListQuery) =>
+    keepingWhatIsShown((query: ListQuery) =>
       fetchConversations(query.tenant, {
         archived: query.showArchived ? 'include' : undefined,
         principal: query.principal,
@@ -161,7 +162,17 @@ export function Sidebar(props: {
         since: query.window === '30d' ? Date.now() - 30 * DAY_MS : undefined,
         limit: query.limit,
       }),
+    ),
   )
+
+  // An app running beside the dev tools starts conversations this screen never
+  // hears about, so the list looks for them. A search reads every message, so
+  // a list with one applied waits for the next change instead.
+  lookAgainEvery(() => {
+    if (props.tenant !== undefined && searchApplied() === undefined) {
+      void refetchListing(IN_BACKGROUND)
+    }
+  })
 
   // The list is fetched once per tenant, so it has to be asked again when the
   // conversation on screen gains events. A refetch keeps the rows already

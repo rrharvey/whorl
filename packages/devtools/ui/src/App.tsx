@@ -12,6 +12,7 @@ import type { JSX } from 'solid-js'
 import { createResource, createSignal, ErrorBoundary, Show } from 'solid-js'
 import type { Scope } from './api.js'
 import { fetchCapabilities, fetchTenants } from './api.js'
+import { IN_BACKGROUND, keepingWhatIsShown, lookAgainEvery } from './background.js'
 import { errorMessage, Notice } from './components/Notice.jsx'
 import { Sidebar } from './components/Sidebar.jsx'
 import { createRouteSignal } from './route-signal.js'
@@ -43,7 +44,16 @@ export function App() {
       // A browser that refuses storage folds the sidebar for this visit only.
     }
   }
-  const [tenants] = createResource(async () => (await fetchTenants()).tenants)
+  const [tenants, { refetch: refetchTenants }] = createResource(
+    true,
+    keepingWhatIsShown(async () => (await fetchTenants()).tenants),
+  )
+  // An app writing to this database names the first tenant with its first
+  // message. Once there is one, the list stays as it is, because a screen with
+  // no tenant picked follows the busiest and would jump between them.
+  lookAgainEvery(() => {
+    if (tenants.error === undefined && tenants()?.length === 0) void refetchTenants(IN_BACKGROUND)
+  })
   // A server that does not answer is treated as one that only reads. The routes
   // wait for this, so a first message always names the agent on screen.
   const [asked] = createResource(async () => {
