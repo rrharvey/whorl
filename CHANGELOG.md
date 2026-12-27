@@ -3,6 +3,48 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.6.0
+
+Your code and config need no changes, and stored conversations read as before. If your
+`package.json` asks for `^0.5.0`, change the range, because it does not accept 0.6.
+
+**An inspector you can follow without opening anything.** Each closed row now says what
+happened, such as "asked for get_order", and starts with what it is: a model call, a tool, a
+check, or an outside call your tool's own code made.
+
+- A tool opens to its arguments and its result, one line each. JSON is laid out to read, and
+  **exact** shows the text as it was recorded. A request's body is still exactly what was sent.
+- An open run ends with three lines: who and when, time, and cost.
+- An orange warning marks a request that does not match its record, or one where messages were
+  left out.
+- The chat shows one line per tool call and per run. Click one to jump to its row.
+- The rows "before request", "context check", "scores" and "changes to requests" are gone.
+  `whorl runs score` and `whorl runs verify` still print scores and the check of each request.
+
+**An Events view that shows only the record.** Every event is listed in order, under its run and
+step, with a few words on what happened. Filters now hide the other rows, where before they
+dimmed them. "Shape" is now "branches", "trouble" is now "problems", and the "wide" switch is
+gone.
+
+**New colors.** The dev tools are now plain gray, with green and yellow only as accents.
+
+**Your app beside the dev tools.** Use your own app and watch each message, model call and tool
+call appear in the dev tools next to it. A new guide,
+[Watch your app in the dev tools](https://github.com/rrharvey/whorl/blob/main/docs/devtools-beside-your-app.md),
+shows how, and the web-host example starts both with one command. Send messages to your app's
+conversations only from the app for now, because of
+[#200](https://github.com/rrharvey/whorl/issues/200).
+
+Fixed:
+
+- Two programs that opened the same SQLite file could fail with "database is locked".
+  `SqliteDriver` now waits up to five seconds for its turn.
+- A conversation that another program started, or the first tenant in an empty database, did not
+  appear in the dev tools until you reloaded the page.
+
+The docs are shorter and rewritten for newcomers, starting with five short pages that build one
+agent.
+
 ## 0.5.1
 
 Your code and config need no changes, and stored conversations read as before.
