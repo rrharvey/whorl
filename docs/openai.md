@@ -2,14 +2,15 @@
 
 <!-- covers: packages/openai/src/** -->
 
-A Whorl agent can run on any model. This page covers two groups: OpenAI's own models, and the
-many services that copy OpenAI's API, such as Ollama, LM Studio, vLLM, Groq, OpenRouter and
-DeepSeek. Some of those run on your own machine, so you can try an agent without paying for a
-hosted model.
+A Whorl agent can run on any model. This page covers two groups: OpenAI's own models, and the many
+services that copy OpenAI's API, such as Ollama, LM Studio, vLLM, Groq, OpenRouter and DeepSeek.
+Some of those run on your own machine, so you can try an agent without paying for a hosted model.
 
 One package, `@rharvey/whorl-openai`, handles both. You pass a provider to your agent, and its
-tools, prompt and everything else stay the same. A provider is the piece that turns Whorl's
-request into the form one service expects, sends it, and reads the answer.
+tools, prompt and everything else stay the same. A provider is the piece that turns Whorl's request
+into the form one service expects, sends it, and reads the answer.
+
+## Which provider to use
 
 | You run                                    | Use                                             |
 | ------------------------------------------ | ----------------------------------------------- |
@@ -17,13 +18,13 @@ request into the form one service expects, sends it, and reads the answer.
 | Models on any other OpenAI-style host      | `chatCompletionsProvider()`                     |
 | A service that speaks neither format       | [a provider you write](./writing-a-provider.md) |
 
-The two exist because OpenAI has two APIs. `openaiProvider()` speaks the newer one, the
-Responses API. It is the only one where the GPT-6 models can call tools and keep their reasoning
-from one model call to the next. Other hosts rarely offer it. They copy the older one, Chat
-Completions, so `chatCompletionsProvider()` speaks that. Don't point it at OpenAI itself.
+The two exist because OpenAI has two APIs. `openaiProvider()` speaks the newer one, the Responses
+API. It is the only one where the GPT-6 models can call tools and keep their reasoning from one
+model call to the next. Other hosts rarely offer it. They copy the older one, Chat Completions, so
+`chatCompletionsProvider()` speaks that. Don't point it at OpenAI itself.
 
-Neither asks the service to remember anything. Whorl sends the whole conversation each time,
-because its own log already holds the history.
+Neither asks the service to remember anything. Whorl sends the whole conversation each time, because
+its own log already holds the history.
 
 ## OpenAI
 

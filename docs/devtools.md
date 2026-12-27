@@ -11,16 +11,16 @@ come in one package, `@rharvey/whorl-devtools`, with two commands:
 - **`whorl`** prints the same information in the terminal, as JSON. It suits scripts, and coding
   agents that look into a problem for you.
 
-You need no chat page or server of your own to get started. [Run your first agent](./start-here.md)
-sets up `whorl-dev` from nothing.
+[Run your first agent](./start-here.md) sets up `whorl-dev` from nothing, and [the
+inspector](./devtools-inspector.md) has a page of its own.
 
-Two things to know before you point it at anything real. It has no login and hides nothing, so it
-answers only your own computer unless you tell it otherwise. And looking is always safe, while
-sending a message, archiving or deleting is not, when another server is running the same
-conversation. Those three take the conversation over, and the other server's work on it fails.
+## Before you point it at real data
 
-This page covers the browser screen, what the terminal prints, and the `whorl` command.
-[The inspector](./devtools-inspector.md) has a page of its own.
+- **It has no login and hides nothing,** so it answers only your own computer unless you tell it
+  otherwise.
+- **Looking is always safe.** Sending a message, archiving or deleting is not, when another server
+  is running the same conversation. Those three take the conversation over, and the other server's
+  work on it fails.
 
 ## Which tool answers which question
 

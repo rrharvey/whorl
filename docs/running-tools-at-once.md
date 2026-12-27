@@ -7,12 +7,9 @@ once. By default Whorl gets them one after another. If each takes two seconds, t
 Set `concurrent: true` on the tool, and they run together and take about two.
 
 It is off by default because not every tool is safe to run twice at once. One that shares a
-connection, or calls a service that limits how often you can ask, should take turns. And a tool that
-changes something, marked `effectful`, can never use it. Whorl saves a record before each such call,
-so that a crash can't hide what was tried.
+connection, or calls a service that limits how often you can ask, should take turns.
 
-At most four calls run together. Change that with `toolConcurrency` on the agent. Set it to 1 to
-turn this off everywhere.
+## Turn it on
 
 <!-- docs-check setup
 import { defineAgent, tool } from '@rharvey/whorl'
@@ -35,6 +32,12 @@ const weather = defineAgent({
   toolConcurrency: 3,
 })
 ```
+
+At most four calls run together. Change that with `toolConcurrency` on the agent. Set it to 1 to
+turn this off everywhere.
+
+A tool that changes something, marked `effectful`, can never use `concurrent`. Whorl saves a record
+before each such call, so that a crash can't hide what was tried.
 
 ## Which calls run together
 

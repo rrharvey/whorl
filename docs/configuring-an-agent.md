@@ -6,24 +6,25 @@ An agent needs only two settings: a model and a system prompt. This page lists a
 you can look one up when you need it. Leave the rest alone until then. Each has a default that suits
 a new agent.
 
-You write the settings once, with `defineAgent` or `createAgent`. `createAgent` is for the config
-file that `whorl-dev` reads. `defineAgent` makes an agent you can use in several places:
-`whorl-dev`, your own server, a script and your [evals](./evals.md). They all run the same agent, so
-what you test is what your users get.
+One is worth setting before you go live. **The model may write at most 4,096 tokens unless you say
+otherwise,** and its thinking counts. An agent that writes long answers needs more, such as
+`modelSettings: { maxOutputTokens: 16_000, effort: 'medium' }`.
+
+After the table come short sections on the settings that need an example, then how to run an agent
+in `whorl-dev` and from a script.
+
+## Where settings go
+
+You write the settings once. `createAgent` is for the config file that `whorl-dev` reads.
+`defineAgent` makes an agent you can use in several places: `whorl-dev`, your own server, a script
+and your [evals](./evals.md). They all run the same agent, so what you test is what your users get.
 
 Some things aren't part of the agent, because they depend on where it runs: which database to use,
 how to reach the model service, who the user is, and your prices. You give those to whatever runs
 the agent.
 
-**Set `modelSettings` before you go live.** The model may write at most 4,096 tokens unless you say
-otherwise, and its thinking counts. An agent that writes long answers needs more, such as
-`{ maxOutputTokens: 16_000, effort: 'medium' }`.
-
 Mistakes show up early. `defineAgent` checks your slots and skills and names the one that is wrong.
 `whorl-dev` stops on any setting it doesn't know, so a typing mistake can't be missed.
-
-After the table come short sections on the settings that need an example, then how to run an agent
-in `whorl-dev` and from a script.
 
 ## What a definition holds
 

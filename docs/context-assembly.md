@@ -6,24 +6,22 @@ A model remembers nothing between calls. Each time Whorl calls it, Whorl has to 
 model should know: your instructions, the conversation so far, and any facts that matter right now.
 That message to the model is called the request, and what is in it decides how good the answer is.
 
-Whorl builds the request for you from three sources:
-
-- **The system prompt**, which holds your instructions. It is the same for every user.
-- **The conversation so far**, including what your tools returned.
-- **Facts you add**, such as this user's settings or the page they have open. These differ from user
-  to user, and they can change while the conversation goes on.
-
 You have used the first two already. This page adds the third. You will give the trip helper a
-user's settings, so that it answers in the units they prefer without being asked.
-
-Two new words come with it. A **slot** is a named place for one kind of fact, such as `settings`.
-The model sees what is in it beside the conversation. A **hook** is a function of yours that Whorl
-runs before each call to the model, and it is what usually fills a slot.
-
-You will also see what Whorl leaves out when a conversation grows too long, and how to check exactly
-what the model read.
+user's settings, so that it answers in the units they prefer without being asked. Then you will
+check exactly what the model read.
 
 This is page 4 of 5. It builds on [Give your agent tools](./add-a-tool.md).
+
+## What goes into a request
+
+- **The system prompt** holds your instructions. It is the same for every user.
+- **The conversation so far** includes what your tools returned.
+- **Facts you add,** such as this user's settings or the page they have open, differ from user to
+  user. They can change while the conversation goes on.
+
+Two new words come with the third one. A **slot** is a named place for one kind of fact, such as
+`settings`. The model sees what is in it beside the conversation. A **hook** is a function of yours
+that Whorl runs before each call to the model, and it is what usually fills a slot.
 
 ```mermaid
 flowchart LR

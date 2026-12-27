@@ -6,6 +6,13 @@ Some instructions matter only now and then. A weather agent needs two pages on s
 there is a storm, and on every other day those pages cost money and distract it. A
 [skill](./glossary.md#skill) lets the model fetch instructions when it needs them.
 
+Use a skill for long instructions that few conversations need. If every conversation needs them, or
+they are short, put them in the system prompt, where the model can't miss them.
+
+This page shows how to write a skill, what the model sees, and when it pays to keep tools back.
+
+## How a skill works
+
 You give each skill a name, a one-line description and a function that returns the full text. The
 model always sees the names and descriptions. When a task fits one, it calls a tool named
 `load_skill`, which Whorl adds for you, and gets the full text. The text stays in view
@@ -16,13 +23,8 @@ A skill can also have:
 - **Reference files,** which the model reads one at a time with `read_skill_file`.
 - **Tools of its own,** which the model is offered only after it loads the skill.
 
-Use a skill for long instructions that few conversations need. If every conversation needs them, put
-them in the system prompt, where the model can't miss them. If they are short, do the same.
-
 Skills follow the open [Agent Skills](https://agentskills.io/) format. Whorl doesn't read skill
 folders itself. Your function can read the text from a file, a database or anywhere else.
-
-This page shows how to write a skill, what the model sees, and when it pays to keep tools back.
 
 ## Writing a skill
 

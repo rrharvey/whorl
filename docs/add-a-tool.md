@@ -2,28 +2,26 @@
 
 <!-- covers: packages/whorl/src/agent/tool.ts packages/whorl/src/tools/execute.ts -->
 
-A model on its own can only write text. It can't check tomorrow's weather, look up an order or
-send an email. Tools let it do those things. Each tool is a function in your code, and the
-model asks for it by name when it needs it.
+A model on its own can only write text. It can't check tomorrow's weather, look up an order or send
+an email. Tools let it do those things. Each tool is a function in your code, and the model asks for
+it by name when it needs it.
 
-Your code stays in charge. The model never runs anything. It asks, and Whorl calls your
-function and hands back what it returned. So a tool can check who is asking, refuse a bad
-request, or wait for a person to agree first.
+Your code stays in charge. The model never runs anything. It asks, and Whorl calls your function and
+hands back what it returned.
 
-This page adds two tools to your trip helper:
-
-- **One that looks something up.** It takes a city and returns tomorrow's forecast. You will
-  also see what happens when it can't find an answer.
-- **One that does something.** It sends an email, so it waits until you say yes.
-
-That is the main difference between tools. Reading a forecast twice does no harm. Sending an
-email twice does, and so does sending one nobody wanted. So you tell Whorl which of your tools
-change something, and Whorl takes more care with those.
-
-The examples keep everything in `whorl.config.ts` and use made-up data, so you can run them as
-they are. In a real agent the functions would call your database or another service.
+This page adds two tools to your trip helper. One looks up a forecast. The other sends an email, so
+it waits until you say yes.
 
 This is page 3 of 5. It builds on [See what your agent did](./how-a-turn-runs.md).
+
+## Two kinds of tool
+
+Reading a forecast twice does no harm. Sending an email twice does, and so does sending one nobody
+wanted. So you tell Whorl which of your tools change something, and Whorl takes more care with
+those.
+
+The examples keep everything in `whorl.config.ts` and use made-up data, so you can run them as they
+are. In a real agent the functions would call your database or another service.
 
 ## A tool that looks something up
 

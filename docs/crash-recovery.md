@@ -7,20 +7,21 @@ conversation is safe, because Whorl saves each part as it happens. What is left 
 turn, which still looks as if it were running. This page shows how your server closes it, or carries
 it on.
 
-You need this only on a server of your own. `whorl-dev` does it for you, as
-[Stop your agent halfway](./surviving-a-crash.md) shows.
+You need this only on a server of your own. `whorl-dev` does it for you, as [Stop your agent
+halfway](./surviving-a-crash.md) shows.
 
 The one function to know is `recoverRuns`. Call it for a conversation when your server first opens
-it, before a new turn starts there. By default it closes the unfinished turn, and leaves a note so
-that the model knows what happened. You can also ask it to carry the turn on from where it stopped,
-which suits an agent that works with nobody watching.
+it, before a new turn starts there.
+
+## What recovery does
+
+By default `recoverRuns` closes the unfinished turn, and leaves a note so that the model knows what
+happened. You can also ask it to carry the turn on from where it stopped, which suits an agent that
+works with nobody watching.
 
 The hard case is a tool that was cut off while it was changing something, such as sending an email.
 Nobody can tell from the log whether the email went out. Whorl never hides that. It tells the model
 the result is unknown, and lets your code look it up when you carry the turn on.
-
-The rest of the page explains the promises behind this: what is saved and when, how a paused turn
-picks up again, and what happens when two people change a conversation at once.
 
 ## Recovering after a crash
 

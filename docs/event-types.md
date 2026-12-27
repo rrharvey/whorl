@@ -6,14 +6,12 @@ An [event](./glossary.md#event) is one entry in Whorl's [log](./event-log.md), t
 everything an agent does. Use this page to look one up: when a name in the dev tools or a command's
 output means nothing to you, or when you write code that reads the log yourself.
 
-The first part gives four rules for code that reads events. The rules keep a reader working when a
-newer version of Whorl adds something. After that comes the table of every type, then notes on the
-types whose contents would surprise you, grouped by what they describe.
-
 A name such as `tool.call.started` has two parts: the thing, `tool.call`, and what happened to it,
-`started`. So code can handle a whole family by the start of its name.
+`started`. So code can handle a whole family by the start of its name. The page has the table of
+every type, then notes on the types whose contents would surprise you. [The API
+reference](./reference/api/@rharvey/whorl/events.md#whorlevent) has the exact fields of each.
 
-Three things are easy to get wrong:
+## Three things that are easy to get wrong
 
 - **There is no general `error` event.** A failure is on the type that failed, such as
   `model.response.failed` or `tool.call.failed`.
@@ -22,9 +20,6 @@ Three things are easy to get wrong:
 - **Some events are saved before the work they describe.** `model.request.started` goes in before
   the request is sent, and `tool.call.started` before a tool with outside effects runs. An event
   like that with nothing after it means the server died in the middle.
-
-[The API reference](./reference/api/@rharvey/whorl/events.md#whorlevent) has the exact fields of
-each type.
 
 ## Four rules for reading events
 

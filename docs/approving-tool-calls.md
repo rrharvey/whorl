@@ -6,19 +6,21 @@ Some tools shouldn't run on the model's word alone, such as one that sends an em
 something or spends money. Set `needsApproval` on the tool, and Whorl stops before the call and
 waits for a person to say yes.
 
-The model can't get around this. The check belongs to the tool, so it happens however the model
-asks, and even when a web page has tricked the model into asking.
-
-You can ask every time with `needsApproval: true`, or give a function that decides from the call. A
-payment tool might ask only above a certain amount.
-
-When a call needs a yes, the turn pauses. Your app shows the person what the tool is about to do,
-with its arguments, and sends their answer. On a yes, the tool runs. On a no, it doesn't, and the
-model is told the person declined, with their reason if they gave one. Either way the model then
+Your app shows the person what the tool is about to do and sends their answer. On a yes, the tool
+runs. On a no, it doesn't, and the model is told the person declined. Either way the model then
 carries on.
 
-Nothing has to keep running while the person decides, and your server can restart. Who decided is
-saved with the answer, and goes in the [audit trail](./event-log.md#the-audit-trail).
+The model can't get around this. The check belongs to the tool, so it happens even when a web page
+has tricked the model into asking.
+
+## How the wait works
+
+- **You choose when to ask.** Use `needsApproval: true` for every call, or give a function that
+  decides from the call. A payment tool might ask only above a certain amount.
+- **Nothing has to keep running** while the person decides. The turn is paused and saved, so your
+  server can restart.
+- **The answer is kept.** Who decided is saved with it, and goes in the [audit
+  trail](./event-log.md#the-audit-trail). If the person gave a reason for a no, the model reads it.
 
 ## Mark a tool
 
