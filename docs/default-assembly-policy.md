@@ -2,11 +2,13 @@
 
 <!-- covers: packages/whorl/src/run/default.ts packages/whorl/src/run/evict.ts packages/whorl/src/run/compaction.ts packages/whorl/src/run/slot-assembly.ts -->
 
-Whorl ships one [assembly policy](./glossary.md#assembly-policy), `whorl/default`, so an agent works without any assembly
-code of its own. An assembly policy decides what goes into each request to the model and
-in what order. This page lists what the default policy does, rule by rule. Read
-[`context-assembly.md`](./context-assembly.md) first. It explains the [steps](./glossary.md#step) the policy
-runs inside.
+Before each call to the model, something has to decide what goes into the request, in what
+order, and what to drop when it does not all fit. The code that decides is called an
+[assembly policy](./glossary.md#assembly-policy). Whorl comes with one, `whorl/default`, and uses it unless
+you write your own. This page lists what it does, rule by rule.
+
+[How the prompt is built](./context-assembly.md) explains the idea. Read it first if you are
+new to Whorl.
 
 The request has three regions: the system region, the transcript, and the [slot](./glossary.md#slot) block.
 The system region holds the system prompt, then the [skill](./glossary.md#skill) catalog when the agent has

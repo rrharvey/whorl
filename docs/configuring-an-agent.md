@@ -2,17 +2,16 @@
 
 <!-- covers: packages/whorl/src/agent/** packages/devtools/src/serve.ts packages/devtools/src/serve-config.ts packages/devtools/src/config-file.ts -->
 
-`defineAgent` in `@rharvey/whorl` is the one place an agent is described. A
-definition holds the model, the system prompt and its version, the model settings, per-step
-settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [slots](./glossary.md#slot), the [resolvers](./glossary.md#resolver), the
-pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrails](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
-development UI, a production server, and an eval suite all run the same agent.
+You describe an agent once, with `defineAgent` from `@rharvey/whorl`. The smallest
+definition is a model and a system prompt. Most agents add tools, and everything else has
+a default you can leave alone until you need it. The development UI, your production server
+and your evals all run that one definition, so what you test is what you ship.
 
 A definition leaves out what belongs to where the agent runs: the model provider and its
 API key, the database, the caller's identity, the secret key for keyed hashes, and the
 price sheet.
 
-Three hosts place a definition:
+A program that runs the agent is called a [host](./glossary.md#host). Whorl gives you three:
 
 - `whorl-dev` is the local development UI. `createAgent` builds the config file it loads.
 - `createHttpHost` in `@rharvey/whorl/http` is the production server. It takes
@@ -141,7 +140,7 @@ the prompt relies on that. So a reference names a version of the note, and the r
 reads that version. A hook reads `context.scope` to learn whose turn it is, because one
 hook serves every [conversation](./glossary.md#conversation), and `context.host` for the host's own values. `addBy` lists who may write a slot. A hook writes as
 `system`, and a tool writes as `model`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
-[`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
+[`customizing-the-prompt.md`](./customizing-the-prompt.md) covers hooks and resolvers.
 
 **The [log](./glossary.md#log) keeps a reference's hash, never its text.** The host's
 store is the only place that text lives. If a resolver reads the current state of a
@@ -363,7 +362,7 @@ export const weather = defineAgent({
 A tool call that runs out fails with `tool-timeout` and the run goes on. A turn or a model
 request that runs out fails the run with `turn-timeout` or `model-call-timeout`. Time the
 run spends paused for an approval or a client-side tool does not count against the turn.
-[How a turn runs](./how-a-turn-runs.md#when-a-turn-runs-out-of-time) covers the details.
+[A turn in detail](./turn-in-detail.md#when-a-turn-runs-out-of-time) covers the details.
 
 ## Tools from an MCP server
 

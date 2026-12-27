@@ -2,12 +2,13 @@
 
 <!-- covers: packages/whorl/src/metrics/host-record.ts packages/whorl/src/metrics/host-recorder.ts packages/whorl/src/metrics/host-cost.ts packages/whorl/src/sqlite-stores/host-records.ts packages/postgres/src/stores/host-records.ts -->
 
-A tool handler often calls services whorl never sees, such as a paid forecast search, an
-embedding API or a small model that writes a summary. Whorl records only what the [run](./glossary.md#run)
-observes, so those calls stay out of the [log](./glossary.md#log). A [host](./glossary.md#host) that keeps its own table of them
-hands the dev tools a `hostRecords` provider, and the [run report](./glossary.md#run-report) nests each row under the
-tool call that made it. A host with no table of its own can use the recorder whorl ships
-instead.
+A tool often calls services of its own, such as a paid forecast search or a small model that
+writes a summary. Whorl cannot see inside a tool, so it does not know those calls happened
+or what they cost. If your code records them, the dev tools show each one under the tool
+call that made it and add it to the cost of the turn. This page shows how.
+
+You can use the recorder Whorl ships, or keep a table of your own and tell the dev tools how
+to read it.
 
 `createHostRecorder` in `@rharvey/whorl/metrics` builds the recorder. A handler wraps each outside
 call in `recorder.record`, which times the call, notes whether it finished or threw, and

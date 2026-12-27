@@ -2,12 +2,10 @@
 
 <!-- covers: packages/openai/src/** -->
 
-`@rharvey/whorl-openai` runs a Whorl agent on OpenAI's models. It has the same two
-halves as every provider package. `openaiRenderer`, the [renderer](./glossary.md#renderer), turns the
-[blocks](./glossary.md#block) an [assembly policy](./glossary.md#assembly-policy) chose into
-the exact bytes of a request. `openaiAdapter`, the [adapter](./glossary.md#adapter), sends them, streams the answer and
-retries what can be retried. For any other host that copies OpenAI's API, such as Ollama
-or Groq, use `chatCompletionsProvider()` from the same package, which
+`@rharvey/whorl-openai` runs a Whorl agent on OpenAI's models. You pass `openaiProvider()`
+to your agent, set `OPENAI_API_KEY`, and everything else about the agent stays the same.
+For any other service that copies OpenAI's API, such as Ollama or Groq, use
+`chatCompletionsProvider()` from the same package, which
 [`openai-compatible-hosts.md`](./openai-compatible-hosts.md) covers.
 
 The package talks to the Responses API, the one OpenAI recommends for new work. It is the
@@ -18,10 +16,10 @@ carries everything the model needs and OpenAI keeps no copy.
 
 Four things behave differently from the Anthropic package:
 
-- **Reasoning stays hidden.** OpenAI returns its reasoning encrypted. The adapter stores
-  it and the renderer sends it back, but the dev tools show only `reasoningTokens`.
-- **Usage is translated.** OpenAI counts cached tokens inside its input figure, and the
-  adapter takes them out so the counts mean what they mean for every provider.
+- **Reasoning stays hidden.** OpenAI returns its reasoning encrypted. Whorl stores it and
+  sends it back on the next step, but the dev tools show only `reasoningTokens`.
+- **Usage is translated.** OpenAI counts cached tokens inside its input figure, and
+  Whorl takes them out so the counts mean what they mean for every provider.
 - **Cache marks go only to models that take them.** GPT-5.6 and later do, and earlier
   models refuse them.
 - **Stop sequences are refused.** The Responses API has no such field, so a step that
@@ -71,7 +69,9 @@ double. It needs only `responses.create` in its streaming form.
 
 ## How the request is built
 
-The renderer writes one item per message, call and result, in the order the policy chose.
+Two pieces of the package do the work. The [renderer](./glossary.md#renderer) turns what
+the agent has to say into the bytes of a request, and the [adapter](./glossary.md#adapter)
+sends it and reads the answer. The renderer writes one item per message, call and result, in the order the policy chose.
 
 | Whorl                    | Responses API                               |
 | ------------------------ | ------------------------------------------- |

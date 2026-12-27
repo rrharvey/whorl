@@ -2,17 +2,20 @@
 
 <!-- covers: packages/whorl/src/run/guardrail.ts -->
 
-A [guardrail](./glossary.md#guardrail) is host code that checks a [step](./glossary.md#step)'s final text before the client sees it or the
-conversation stores it. A weather app might refuse any reply that holds a link, because a
-forecast page in a tool result could talk the model into writing one. The [host](./glossary.md#host) passes a
-list of `Guardrail` checks with the [run](./glossary.md#run), and Whorl asks them in that order.
+Sometimes your code should read what the model wrote before the user does. A weather app
+might refuse any reply that holds a link, because a forecast page a tool fetched could talk
+the model into writing one. A [guardrail](./glossary.md#guardrail) is a function you write that makes that
+check. You list your guardrails on the agent, and Whorl asks them in order.
 
-On a covered step the loop holds back the text [deltas](./glossary.md#delta). Once the model has answered, the
-loop hands the whole text to `check`, along with the calls the model asked for beside it
-and the [path](./glossary.md#path) the step was assembled from. The verdict is `allow`, `replace`, `edit` or `retry`. An
-allow sends the text as written. A replace sends the host's own text, and an edit sends
-the model's text with parts changed. A retry drops the text and asks the model to write
-the step again, with a note from the host.
+A turn can call the model several times, and each call is a [step](./glossary.md#step). You choose which
+steps a guardrail covers. On a covered step Whorl holds the text back until the model has
+finished, then hands the whole text to your function, `check`. It answers in one of four
+ways:
+
+- **`allow`** sends the text as the model wrote it.
+- **`replace`** sends your own text instead.
+- **`edit`** sends the model's text with parts changed.
+- **`retry`** drops the text and asks the model to write it again, with a note from you.
 
 Every check writes `guardrail.evaluated`. When the text changes, the [event](./glossary.md#event) keeps what
 the model wrote, tagged `internal` so no client is ever sent it. The [conversation](./glossary.md#conversation) holds

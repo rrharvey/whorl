@@ -2,169 +2,101 @@
 
 <!-- covers: packages/whorl/src/run/policy.ts packages/whorl/src/run/render.ts packages/whorl/src/run/hook.ts packages/whorl/src/run/resolver.ts packages/whorl/src/run/read.ts -->
 
-This is the third page of the reading path in [`start-here.md`](./start-here.md). Read it
-to learn what Whorl sends the model on each [step](./glossary.md#step), where each part comes from, and how
-Whorl can later prove what it sent. It also matters if you write a [hook](./glossary.md#hook), a [resolver](./glossary.md#resolver) or
-your own [assembly policy](./glossary.md#assembly-policy).
+A model remembers nothing between calls. Every time Whorl calls one, it has to send
+everything the model should know: its instructions, the conversation so far, and any other
+facts it needs. This page explains how Whorl builds that request, and how you can check
+later exactly what was sent.
 
-A [turn](./glossary.md#turn) is one user message and the agent's reply. Each step of a turn makes one call to
-the model. Before that call, Whorl assembles the request from three sources:
+A [turn](./glossary.md#turn) is one user message and the agent's reply. A turn has one or more
+[steps](./glossary.md#step), and each step makes one call to the model. Whorl builds a new request for each
+step from three sources:
 
-- the system prompt the agent declared
-- the messages on the [conversation](./glossary.md#conversation)'s current branch
-- the [slots](./glossary.md#slot), named pieces of host state the model sees beside the messages, such as a
-  user's settings or the files open in an editor
+- **The system prompt** you wrote for the agent.
+- **The messages** in the [conversation](./glossary.md#conversation) so far.
+- **[Slots](./glossary.md#slot)**, which hold facts that can change while the conversation goes on, such as a
+  user's settings or the files open in an editor. The model sees their current values
+  beside the messages.
 
-An assembly policy decides what goes in and in what order. Whorl's default policy,
-`whorl/default`, covers most agents ([`default-assembly-policy.md`](./default-assembly-policy.md)).
-A [renderer](./glossary.md#renderer) then turns the policy's choices into the bytes one provider expects.
+Something has to decide what goes in, in what order, and what to drop when it does not all
+fit. Whorl comes with rules for that, and most agents never change them. The code that
+holds the rules is called an [assembly policy](./glossary.md#assembly-policy).
 
-Whorl asks every policy to follow one rule: build the request only from what the [log](./glossary.md#log)
-recorded, with code whose version the log also records. The log is where Whorl writes
-every [event](./glossary.md#event). When a policy keeps the rule, the dev tools can rebuild any past request
-byte for byte and check it against the hash Whorl recorded when it was sent.
+Whorl also records what went into each request in the [log](./glossary.md#log), the ordered list of
+everything that happens in a conversation. So when an agent says something odd, the
+[dev tools](./devtools.md) can rebuild the exact request behind it and show you what the model
+was told.
 
-Work that needs the network or the clock runs before assembly, in a proposal hook. A hook
-changes the request only through recorded writes, such as a slot write. A resolver turns
-a slot's stored reference into text, and Whorl checks its output against a hash recorded
-when the reference was written.
-
-## One step, start to finish
+This is page 3 of the [reading path](./start-here.md#the-reading-path).
 
 ```mermaid
 flowchart LR
-  hooks[Proposal hooks] -->|slot writes, messages| log[(Log)]
-  log --> path[Path and slot state]
-  path --> resolvers[Resolvers turn refs into text]
-  resolvers --> decide[Policy decide]
-  decide -->|blocks + deviations| render[Renderer]
-  render --> request[Request to the model]
-  decide -.->|context.assembled| log
+  prompt[System prompt] --> build[Build the request]
+  messages[Messages so far] --> build
+  slots[Slots] --> build
+  build --> model([Model])
+  build -->|what went in| log[(Log)]
 ```
 
-1. Proposal hooks run and write what they found to the log.
-2. Whorl reads the [path](./glossary.md#path) and replays the slot writes along it to get each slot's current
-   members ([`conversation.md`](./conversation.md#slot-state-is-computed-from-the-log)).
-3. Resolvers turn each reference member into text.
-4. The policy's `decide` picks the [blocks](./glossary.md#block) to send and records every choice the messages
-   alone do not explain, such as a dropped old message, as a [deviation](./glossary.md#deviation).
-5. The renderer turns the blocks into the provider's request. After a [guardrail](./glossary.md#guardrail) asked for
-   a retry, the loop first adds the guardrail's notes as one user block at the end. The
-   policy never sees them
-   ([`checking-a-reply.md`](./checking-a-reply.md#asking-the-model-to-try-again)).
-6. Whorl writes `context.assembled`, the record of everything that decided the request,
-   with a hash of the exact bytes sent. [`context-record.md`](./context-record.md)
-   describes it field by field.
+## An example
 
-## The assembly policy
+Say a user has asked a weather agent about Lisbon. The agent has one tool, `get_forecast`,
+and a slot that holds the user's settings. The model has called the tool and has its answer.
+The next request holds, in this order:
 
-A policy is an object with an `id`, a numeric `version`, and two functions:
+| Part           | What the model reads                                      |
+| -------------- | --------------------------------------------------------- |
+| System prompt  | "You answer questions about the weather."                 |
+| A short notice | Which text is information, and which text is instructions |
+| User message   | "Will it rain in Lisbon tomorrow?"                        |
+| Tool call      | The model's own request for `get_forecast` with `Lisbon`  |
+| Tool result    | "Light rain, high of 17°C"                                |
+| Settings slot  | "units: metric"                                           |
 
-- `decide` chooses what goes into the request and returns the deviations that explain
-  its choices.
-- `replay` builds the same blocks from recorded deviations, without deciding again. A
-  rebuild calls it.
+The list of tools the model may call goes with it. The model now has what it needs, and
+answers. The first request of the turn was the same, without the tool call and its result.
 
-A policy reads its input and its configuration and nothing else. The input holds the
-path, the slots, any summaries in force, the step index, and the model and its settings.
-The only clock is `assembledAt`, a time the loop takes once per step and records. Bump
-`version` whenever the policy's behavior changes. Set your own policy as `policy` on the
-agent definition, and every host that runs the agent uses it: `runTurn`, `createHttpHost`,
-`whorl-dev` and replays. Without one, the loop uses `DEFAULT_POLICY`. The definition's
-`assembly` field passes more settings to the policy, such as the estimator and the
-headroom.
+Two things in that list may surprise you:
 
-[Record 0033](./decisions/0033-assembly-decides-then-renders.md) explains why deciding
-and rendering are separate.
+- **The notice.** Whorl adds it when an agent has tools or slots. A web page or a file can
+  hold text that tries to give the model orders, so the notice tells the model not to follow
+  orders it finds there. [Marking slot content as data](./slot-content-trust.md) shows the
+  wording.
+- **The slot goes last.** Providers charge less when the front of a request matches the one
+  before. Slot values change more often than old messages, so Whorl puts them at the end.
+  [Caching the front of the request](./provider-caching.md) explains the saving.
 
-## Proposal hooks
+## When it does not all fit
 
-A proposal hook is a function that runs before assembly on every step, including the
-first step after a paused run resumes. It may read the network, the clock, a search index
-or anything else. It never sees the request. It changes it only through three calls on
-its context:
+A model can read only so much at once, and a long conversation outgrows that. You set the
+limit with `budgetLimit` on the agent. Whorl estimates the size of each request before it
+sends it. When a request is too big, Whorl leaves out the oldest messages until it fits.
 
-- `propose` writes one slot operation, checked and recorded like any other slot write.
-- `appendMessage` adds a message after the current one.
-- `compact` asks for a range of old messages to be summarized. The summary runs as a
-  child run, and Whorl records `context.compacted` when it succeeds.
+Nothing is deleted. The messages stay in the conversation and in the log, and the user still
+sees them. Only the model stops seeing them. Whorl always keeps the system prompt, the slots
+and the newest user message. If those alone are too big, the turn fails with an error that
+says so, because cutting them would change what the user asked.
 
-Retrieval shows the pattern. The hook queries a search index and writes what it found as
-slot members. The log then records exactly what the hook found.
+Dropping old messages can lose something that matters. An agent can also
+[summarize them](./conversation.md#summaries), so the model reads a short version instead.
 
-If a hook throws, the step fails. A hook with `bestEffort: true` is skipped instead, and
-Whorl records a `proposal-hook-skipped` deviation.
+## Checking what was sent
 
-One set of hooks serves every turn a [host](./glossary.md#host) runs, so each hook gets a
-[`ProposalHookContext`](./reference/api/@rharvey/whorl/run.md#proposalhookcontext) that
-says whose turn it is: the [tenant](./glossary.md#tenant) and conversation, the [run](./glossary.md#run), the step index, the clock
-value and the path. An agent definition holds its hooks beside its tools
-([`configuring-an-agent.md`](./configuring-an-agent.md)).
+Open a turn in the dev tools, then a step, then **Request**. You see every part of the
+request in order, exactly as the model read it.
 
-## Slot members and resolvers
+Whorl does not save a copy of each request, because each one repeats most of the one before
+it. It saves what went into the request, and a hash, a short fingerprint of the exact bytes.
+The dev tools build the request again and compare fingerprints. When they match, what you
+see is what the model saw. When a request cannot be built again, the dev tools say so and
+give the reason. [The context record](./context-record.md) has the details.
 
-A slot member is one of two kinds:
+## Making it your own
 
-- A `value` member holds its text, and the log records it.
-- A `ref` member holds a reference and a version id. A resolver turns the pair into
-  text.
+- **Give the model facts of your own.** [Slots and hooks](./user-guide.md#5-give-the-model-state-slots-and-hooks) in the user
+  guide shows how to load a user's settings at the start of each turn.
+- **Add your own code to the process.** [Changing how the prompt is built](./customizing-the-prompt.md)
+  covers hooks, stored references and writing your own rules.
+- **See every rule.** [The default assembly policy](./default-assembly-policy.md) lists what
+  Whorl does with each part.
 
-A resolver is host code with an `id`, a `version` and one function,
-`resolve(ref, versionId)`. A ticket resolver might turn a ticket id into the ticket's
-text. When anything writes a `ref` member, Whorl runs the resolver once and records the
-hash of its output beside the reference. This hash is the pin. The log holds the pin,
-never the text.
-
-Before every step, Whorl runs the resolver again for every `ref` member and compares the
-hash with the pin. Whorl keeps no cache of resolver output. If the hashes differ, the
-step uses the fresh text, records a `slot-member-drifted` deviation, and marks the step
-`snapshot-only`. A resolver should return the same text for the same reference and
-version, and bump its version when its output changes.
-
-`whorl-dev` checks a resolver before a second step would show the problem. The first time a
-turn reads a reference, it calls the resolver twice, and when the two answers differ the
-turn fails with `unstable-resolver`. Other hosts call it once.
-
-A source with no stable versions, such as a file edited in place, has two fixes. The host
-copies each version into its own store when it writes the pin, and the resolver reads the
-copy. Or the hook reads the content itself and writes a `value` member.
-
-A slot changes only when something writes to it. A tool that edits a file returns a slot
-operation naming the new version beside its result. A file watcher that notices an
-outside edit writes a slot operation as `system`.
-
-## Fitting the budget
-
-The policy has to decide what to cut before the request goes out, and the provider's
-token count arrives only after. So the policy measures with an [estimator](./glossary.md#estimator), which gets a
-byte count and returns a size. The default, `whorl/chars-4@1`, divides bytes by four.
-The policy drops whole old messages until the request fits, and records each drop as an
-`evicted` deviation, so a rebuild repeats the cut without measuring again. If the
-finished request is still over `budgetLimit`, the step fails with `over-hard-limit`.
-[`default-assembly-policy.md`](./default-assembly-policy.md#fitting-the-budget) has the
-rules.
-
-## When a request cannot be rebuilt
-
-Each step's record carries `contextIntegrity`:
-
-- `reconstructible`: a rebuild can produce the request again.
-- `snapshot-only`: the record still says what went out, through its hash, but nothing can
-  produce those bytes again.
-
-The default policy marks a step `snapshot-only` when a resolver's output does not
-match its pin, or when a member renderer that declared `reconstructible: false` wrote
-part of the request.
-
-Two kinds of replay answer opposite questions:
-
-- **The dev tools' rebuild** answers "what did this step send?" It refuses a step written
-  by a policy or renderer version other than the one this build carries.
-- **An eval replay** (`replayRun` or `replayCase`) answers "what would the current code
-  send?" It runs the current code as a new run, recorded with `sourceRunId`.
-
-Keep credentials out of the model's context. A tool should read them from host
-configuration when it runs. Content that carries one anyway, such as a key a user pasted,
-should be tagged `secret` ([`content-parts.md`](./content-parts.md)).
-
-Next on the reading path: [`surviving-a-crash.md`](./surviving-a-crash.md).
+Next on the reading path: [What is stored, and how it survives a crash](./surviving-a-crash.md).

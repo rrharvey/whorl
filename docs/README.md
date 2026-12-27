@@ -2,7 +2,7 @@
 
 The pages are grouped by what you are doing. If you are new to Whorl, read the five
 pages of the reading path below in order. Together they explain what Whorl is and how it
-works, in about 7,500 words. Then [`user-guide.md`](./user-guide.md) walks you through
+works, in about 5,200 words. Then [`user-guide.md`](./user-guide.md) walks you through
 building an agent. Every page opens with a short summary that carries the key points.
 [`glossary.md`](./glossary.md) defines the words Whorl uses.
 
@@ -11,9 +11,9 @@ building an agent. Every page opens with a short summary that carries the key po
 | Step | Document                                               | What it covers                                                     |
 | ---- | ------------------------------------------------------ | ------------------------------------------------------------------ |
 | 1    | [`start-here.md`](./start-here.md)                     | What Whorl is, the one idea behind it, a five-minute try, packages |
-| 2    | [`how-a-turn-runs.md`](./how-a-turn-runs.md)           | One message in, one answer out, with every event it writes         |
-| 3    | [`context-assembly.md`](./context-assembly.md)         | How the prompt is built for each model call                        |
-| 4    | [`surviving-a-crash.md`](./surviving-a-crash.md)       | What is stored, and how a conversation survives a crash            |
+| 2    | [`how-a-turn-runs.md`](./how-a-turn-runs.md)           | One message in, one answer out, and what happens between           |
+| 3    | [`context-assembly.md`](./context-assembly.md)         | What the model is sent on each call, and how to check it           |
+| 4    | [`surviving-a-crash.md`](./surviving-a-crash.md)       | What is saved, what a crash can lose, and what happens next        |
 | 5    | [`seeing-what-happened.md`](./seeing-what-happened.md) | The dev tools, the run report, cost, diagnostics and audit         |
 
 ## Build an agent
@@ -24,6 +24,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | [`user-guide.md`](./user-guide.md)                               | From an empty folder to a running agent, then tools, slots, a guardrail and skills |
 | [`configuring-an-agent.md`](./configuring-an-agent.md)           | One agent definition, and how whorl-dev, a server, and an eval place it            |
+| [`customizing-the-prompt.md`](./customizing-the-prompt.md)       | Hooks, resolvers and your own rules for what the model is sent                     |
 | [`skills.md`](./skills.md)                                       | Instructions the model loads when a task needs them, and how long they stay        |
 | [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
 | [`step-settings.md`](./step-settings.md)                         | Picking the model, tools and system prompt for each step of a turn                 |
@@ -57,6 +58,7 @@ Serve real users, store the log, track cost, and delete data.
 | [`deleting-a-conversation.md`](./deleting-a-conversation.md)         | The two-step deletion lifecycle, and what survives it                                       |
 | [`postgres.md`](./postgres.md)                                       | The Postgres driver and stores: locks, `LISTEN/NOTIFY`, costs, and tests                    |
 | [`running-on-several-machines.md`](./running-on-several-machines.md) | Going from one process to several, and routing a conversation                               |
+| [`crash-recovery.md`](./crash-recovery.md)                           | When events reach the disk, and recovering turns a crash cut short                          |
 | [`metrics.md`](./metrics.md)                                         | Token counts, timings, and where dollar figures come from                                   |
 | [`diagnostics.md`](./diagnostics.md)                                 | What went wrong in a run, sampling, and where records go                                    |
 | [`opentelemetry.md`](./opentelemetry.md)                             | Sending each run, model call and tool call to your tracing service                          |
@@ -76,6 +78,7 @@ How Whorl works inside, beyond the reading path. Read these to change Whorl or t
 | Document                                                           | What it covers                                                                      |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | [`event-log.md`](./event-log.md)                                   | Who writes the log, who reads it, and what each reader keeps                        |
+| [`turn-in-detail.md`](./turn-in-detail.md)                         | Every event one turn writes, in order, and its time limits                          |
 | [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay                        |
 | [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                                   |
 | [`provider-caching.md`](./provider-caching.md)                     | Where the policy marks the cached front of the request, and why                     |
@@ -86,7 +89,7 @@ How Whorl works inside, beyond the reading path. Read these to change Whorl or t
 | [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream                  |
 | [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection                    |
 | [`glossary.md`](./glossary.md)                                     | Every Whorl term, defined in one or two sentences                                   |
-| [`writing.md`](./writing.md)                                       | How to write a page: five targets and one example per kind of page                  |
+| [`writing.md`](./writing.md)                                       | How to write a page: six targets and one example per kind of page                   |
 | [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision                      |
 
 ## Reference

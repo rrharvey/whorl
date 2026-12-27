@@ -1,7 +1,7 @@
 # How to write Whorl's docs
 
 This guide is for anyone writing a page, a README, a code comment or a commit message
-for Whorl. It sets five targets for the voice, and shows one short example for each kind
+for Whorl. It sets six targets for the voice, and shows one short example for each kind
 of page. The [user guide](./user-guide.md) is the model to read before you start.
 
 The checks do the mechanical part for you. `pnpm docs:check` fails on a broken link, a
@@ -20,10 +20,18 @@ its own. Keep the page under 3,000 words, and split it when it grows past that. 
 says what the code does today. The full reasons and the options that lost go in a
 decision record in `docs/decisions/`. Open questions go in GitHub issues.
 
-## The five targets
+## The six targets
 
 **Lead with the reader's goal.** Open with what the thing does for the reader and when
 to use it. Then say how it works.
+
+**Open with something the reader already knows.** The first paragraph describes a problem
+or a situation in plain words, with no Whorl term the page has not explained. Never open with
+who should read the page, which page comes before it, or a list of parts the reader has not
+met. A glossary link does not count as an explanation. The five pages of the
+[reading path](./start-here.md#the-reading-path) go further: the whole page is for someone
+new. Put how to extend Whorl, internal class names and edge cases on another page, and link
+it at the end.
 
 **Name who acts.** The subject of a sentence is the class, package, person or reader
 that does the thing. "The `LogWriter` assigns `seq` numbers," never "seq assignment

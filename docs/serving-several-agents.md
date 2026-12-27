@@ -2,13 +2,15 @@
 
 <!-- covers: packages/whorl/src/conversation/agents.ts packages/whorl/src/http/host.ts packages/whorl/src/agent/definition.ts packages/whorl/src/agent/index.ts packages/devtools/src/agents.ts packages/devtools/src/send.ts -->
 
-A [host](./glossary.md#host) can run more than one agent over one database, such as a `notes` agent beside a
-`weather` agent under the same [tenant](./glossary.md#tenant). Each agent has a name, and the name goes in three
-places. `run.started` records which agent ran,
-so metrics and the dev tools can tell the [runs](./glossary.md#run) apart. A `conversation.agent.bound` [event](./glossary.md#event) at
-seq 1 of a [conversation](./glossary.md#conversation) records which agent the conversation belongs to. And one
-`createHttpHost` call serves every agent, picking the agent for each request from that
-binding.
+One server can run several agents over one database, such as a `notes` agent and a
+`weather` agent for the same users. You give each agent a name and pass them all to one
+`createHttpHost` call. Each [conversation](./glossary.md#conversation) belongs to one agent, and the
+server picks the right one for every message.
+
+Whorl records the name in two places. The first [event](./glossary.md#event) of a conversation,
+`conversation.agent.bound`, says which agent the conversation belongs to. Whorl calls that
+the binding. Every turn's `run.started` event says which agent ran, so metrics and the dev
+tools can tell the agents apart.
 
 The binding is the rule that keeps two agents apart. The first message of a conversation
 names its agent, and the host writes the binding in the same batch as that message. Every

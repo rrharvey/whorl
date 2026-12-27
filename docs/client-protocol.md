@@ -59,7 +59,7 @@ The host answers 401 for no identity and 403 for no access, before the route run
 with `{"error":"access-denied"}` is about this one conversation. A client stops reconnecting
 its stream, because asking again gets the same answer. The host may also end an open stream
 when it takes a user's access away, and the reconnect then gets that 403. The
-schema leaves identity out of every request shape. The reference host's `identity` [resolver](./glossary.md#resolver) is in [`hosting.md`](./hosting.md).
+schema leaves identity out of every request shape. The reference host's `identity` function is in [`hosting.md`](./hosting.md).
 
 The protocol's own query parameters are three:
 

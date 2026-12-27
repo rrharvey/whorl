@@ -2,11 +2,9 @@
 
 <!-- covers: packages/devtools/src/report.ts packages/devtools/ui/src/run-report.ts -->
 
-The [run report](./glossary.md#run-report) answers two questions about one [turn](./glossary.md#turn): how long it took, and what it cost
-in full. The dev tools server builds it, and `GET /runs/:id/report` and
-`whorl runs report` print the same object. The [conversation](./glossary.md#conversation) report adds a whole
-conversation up from the same reports. The web UI draws both from the conversation's
-timeline.
+The [run report](./glossary.md#run-report) answers two questions about one [turn](./glossary.md#turn): how long it took,
+and what it cost in full. You see it in the dev tools' web UI, and `whorl runs report` prints
+it as JSON. A second report adds up a whole [conversation](./glossary.md#conversation).
 
 The report joins three sources. The [run](./glossary.md#run)'s own stream says when each [step](./glossary.md#step), model call,
 reply check and tool call started and ended. The metrics rows say what each model call

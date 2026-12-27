@@ -24,8 +24,8 @@ open.
 One [host](./glossary.md#host) can serve several named agents over one database, and each conversation is bound
 to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
 
-`@rharvey/whorl/http` never reads a [tenant](./glossary.md#tenant) or a [principal](./glossary.md#principal) from a request body. An identity [resolver](./glossary.md#resolver) the host
-author supplies names the caller, and every read and write is keyed by the tenant it
+`@rharvey/whorl/http` never reads a [tenant](./glossary.md#tenant) or a [principal](./glossary.md#principal) from a request body. You supply a
+function, the identity resolver, that says who is calling, and every read and write is keyed by the tenant it
 returns.
 
 **Users who share a tenant can open each other's conversations unless you set `canAccess`.**
@@ -56,7 +56,7 @@ is durable before the route answers, so nothing is left in flight.
 `messages`, `branches` and `path` take an `expectedHeadNodeId`, the message the client believes
 is newest. When the conversation's [head](./glossary.md#head) has moved on, the host answers 409 with the real
 head, and the client refreshes instead of adding a message to a branch nobody is on
-([Races on the head](./surviving-a-crash.md#races-on-the-head)). The other routes need no such
+([Races on the head](./crash-recovery.md#races-on-the-head)). The other routes need no such
 check, because they name a run or the whole conversation.
 
 Every route that writes an event reads the `traceparent` header, the standard way one service

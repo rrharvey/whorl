@@ -25,14 +25,14 @@ local SQLite file. The last sections of this page walk through it and map the pa
 ## The reading path
 
 1. **What Whorl is.** This page.
-2. [How a turn runs](./how-a-turn-runs.md): one user message becoming one answer, and the
-   events written along the way.
-3. [How the prompt is built](./context-assembly.md): how Whorl decides what the model sees
-   on each call.
-4. [What is stored, and how it survives a crash](./surviving-a-crash.md): the log, the
-   views built from it, and what happens when a process dies mid-turn.
-5. [Seeing what happened](./seeing-what-happened.md): the dev tools, the [run report](./glossary.md#run-report), the
-   cost figures and the [traces](./glossary.md#trace).
+2. [How a turn runs](./how-a-turn-runs.md): what your agent does between a user's
+   message and its answer.
+3. [How the prompt is built](./context-assembly.md): what the model is sent on each call, and
+   how to check it.
+4. [What is stored, and how it survives a crash](./surviving-a-crash.md): what is
+   saved, what a crash can lose, and what happens next.
+5. [Seeing what happened](./seeing-what-happened.md): how to find out what the model saw, what
+   a turn cost, and why one failed.
 
 ## The one idea
 
