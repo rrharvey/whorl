@@ -3,6 +3,20 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.5.1
+
+Your code and config need no changes, and stored conversations read as before.
+
+Fixed:
+
+- An experiment's spend ceiling could be checked before all the spend was in. After each
+  trial, the runner now also waits for the usage of every run beneath it, such as one your own
+  code starts under a trial. An experiment with such runs can now reach its ceiling sooner. It
+  stops with `ceiling-unenforceable` if it cannot read one of them.
+
+The docs now show how a tool can record its own outside calls, such as a paid search, with
+`createHostRecorder`, and how to check that the log matches what the model was sent.
+
 ## 0.5.0
 
 Your code and config need no changes, and stored conversations read as before.
