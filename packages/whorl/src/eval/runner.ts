@@ -53,9 +53,13 @@
  * spend so far. The host answers from its own records and whorl's. Without the
  * hook, the ceiling counts the model calls whorl made and nothing else.
  *
- * The runner waits for each trial's own stream. The totals query also follows
- * `parentRunId` to include the sub-runs the meter has already folded, even
- * when a summary carries no eval block of its own.
+ * **A trial's sub-runs are waited on too.** A sub-run, such as a summary, has
+ * a stream of its own and carries no eval block. After the wait on the trial's
+ * stream, the runner finds every sub-run under the trial's run and waits for
+ * the meter to reach the end of each one. The totals query then follows
+ * `parentRunId` from each trial to add their rows. The runner looks for
+ * sub-runs once, when the trial has ended, so one that host code starts or
+ * keeps writing after that is outside the reading.
  */
 
 import type { CommandContext, SecretHashKey } from '../conversation/index.js'
@@ -83,6 +87,7 @@ import {
   type ExperimentDeclaration,
   type SpendCeiling,
 } from './experiment.js'
+import { subRunsOf } from './fixtures.js'
 import { checkSeedable, replayCase } from './replay-case.js'
 import { ReplayError } from './replay.js'
 import type { AnyScorer } from './scorer.js'
@@ -1015,6 +1020,10 @@ async function askHost(
  * wait for. Every other trial is waited on, including one that threw after its
  * run had already made model calls — that spend is real and this is the only
  * thing that puts its stream in front of the meter.
+ *
+ * The meter is also waited on for every sub-run under the trial's run, because
+ * each has a stream of its own that nothing else asks the meter to read. A
+ * sub-run the meter cannot read stops the experiment the same way.
  */
 async function catchUp(
   request: ExperimentRunRequest,
@@ -1038,6 +1047,7 @@ async function catchUp(
 
   try {
     await request.spend.metrics.waitFor(stream, tail)
+    await meterSubRuns(request, trial)
   } catch (error) {
     return meterUnreadable(error)
   }
@@ -1058,6 +1068,34 @@ async function catchUp(
     }
   }
   return undefined
+}
+
+/** How many sub-runs the runner reads and waits on at once. */
+const SUB_RUN_WAITS = 8
+
+/**
+ * Waits for the meter to reach the end of every sub-run under a trial's run.
+ *
+ * A sub-run has a stream of its own, and the meter reads only the streams it
+ * is asked to read. Without this wait, the rows of a sub-run could be missing
+ * from the total the ceiling is checked against.
+ *
+ * The sub-runs are listed once, after the trial has ended. A sub-run that host
+ * code starts or keeps writing after that is outside this wait.
+ */
+async function meterSubRuns(request: ExperimentRunRequest, trial: TrialRecord): Promise<void> {
+  const scope = { tenantId: request.declaration.tenantId, conversationId: trial.conversationId }
+  const subRuns = await subRunsOf(request.driver, scope, trial.runId)
+  for (let at = 0; at < subRuns.length; at += SUB_RUN_WAITS) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- a few at a time, so a trial with many sub-runs cannot flood the driver
+    await Promise.all(
+      subRuns.slice(at, at + SUB_RUN_WAITS).map(async (subRun) => {
+        const tail = await streamTail(request.driver, subRun)
+        // Opened and never written: it holds no spend and nothing to wait for.
+        if (tail > 0) await request.spend.metrics.waitFor(subRun, tail)
+      }),
+    )
+  }
 }
 
 function meterUnreadable(error: unknown): {

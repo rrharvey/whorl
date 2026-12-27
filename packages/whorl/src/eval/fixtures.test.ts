@@ -31,7 +31,7 @@ import {
   type ToolCallRequestedPayload,
 } from '../run/index.js'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { loadFixtures } from './fixtures.js'
+import { loadFixtures, subRunsOf } from './fixtures.js'
 
 const TENANT_ID = tenantId('tenant_1')
 const CONVERSATION_ID = conversationId('conv_1')
@@ -423,5 +423,51 @@ describe('loading fixtures', () => {
     const set = await loadFixtures(driver, SCOPE, SOURCE_RUN)
 
     expect(set.fixtures).toHaveLength(0)
+  })
+})
+
+describe('finding the sub-runs of a run', () => {
+  it('finds none under a run that started nothing', async () => {
+    await record(driver, SOURCE_RUN, undefined, [{ call: 'call_1', name: 'search' }])
+    await record(driver, OTHER_RUN, undefined, [{ call: 'call_2', name: 'search' }])
+
+    expect(await subRunsOf(driver, SCOPE, SOURCE_RUN)).toEqual([])
+  })
+
+  it('finds a sub-run and its own sub-run, and leaves out the run itself', async () => {
+    await record(driver, SOURCE_RUN, undefined, [{ call: 'call_1', name: 'search' }])
+    await record(driver, CHILD_RUN, SOURCE_RUN, [{ call: 'call_2', name: 'search' }])
+    await record(driver, GRANDCHILD_RUN, CHILD_RUN, [{ call: 'call_3', name: 'search' }])
+
+    expect(await subRunsOf(driver, SCOPE, SOURCE_RUN)).toEqual([
+      stream(CHILD_RUN),
+      stream(GRANDCHILD_RUN),
+    ])
+    expect(await subRunsOf(driver, SCOPE, CHILD_RUN)).toEqual([stream(GRANDCHILD_RUN)])
+  })
+
+  it('reads only the runs opened after it in a conversation that holds earlier ones', async () => {
+    // Two runs share the conversation, each with a sub-run. Finding the second
+    // run's sub-run must not read the first run or anything under it.
+    const reads: StreamId[] = []
+    class CountsReads extends MemoryDriver {
+      override read(
+        from: StreamId,
+        fromSeq: number,
+        limit: number,
+      ): ReturnType<MemoryDriver['read']> {
+        reads.push(from)
+        return super.read(from, fromSeq, limit)
+      }
+    }
+    const counting = new CountsReads()
+    await record(counting, OTHER_RUN, undefined, [{ call: 'call_1', name: 'search' }])
+    await record(counting, GRANDCHILD_RUN, OTHER_RUN, [{ call: 'call_2', name: 'search' }])
+    await record(counting, SOURCE_RUN, undefined, [{ call: 'call_3', name: 'search' }])
+    await record(counting, CHILD_RUN, SOURCE_RUN, [{ call: 'call_4', name: 'search' }])
+    reads.length = 0
+
+    expect(await subRunsOf(counting, SCOPE, SOURCE_RUN)).toEqual([stream(CHILD_RUN)])
+    expect(reads).toEqual([stream(CHILD_RUN)])
   })
 })
