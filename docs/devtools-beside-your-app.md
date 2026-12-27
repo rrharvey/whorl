@@ -9,6 +9,10 @@ Run the dev tools next to your app while you work on it. Use the app the way a u
 each message, model call and tool call appears in the dev tools as it happens. Open any
 model call to read the exact request it was sent.
 
+You don't need an app to use the dev tools. They have a chat of their own, which
+[Run your first agent](./start-here.md) sets up. This page is for when you have an app and want to
+use that instead.
+
 This works because your app already saves every step in its database, and the dev tools read the
 same database. Your app needs no extra code and never talks to them.
 
