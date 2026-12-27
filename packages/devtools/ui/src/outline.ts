@@ -77,6 +77,8 @@ export type OutlineNode =
   | {
       /** A trace row whose detail is a body of its own: a check, an outside call, a cancelled request. */
       readonly kind: 'guardrail' | 'record' | 'cancelled'
+      /** A check's place among the checks that read its step. */
+      readonly checkAt?: number
       readonly id: string
       readonly depth: number
       readonly row: TraceRow
@@ -209,16 +211,41 @@ export function buildOutline(input: {
 
   if (input.conversation)
     roots.push({ kind: 'conversation', id: CONVERSATION_ROW, depth: 0, children: [] })
+  let first = true
   for (const run of input.runs) {
     // A run beneath another already sits under the row that started it.
     if (byId.has(runRowId(run.runId))) continue
-    const node =
+    const built =
       run.report === undefined ? bareRun(run) : reportedRun(run.report, 0, `run`, undefined)
+    const node: OutlineNode = first ? withoutFirstDiff(built) : built
+    first &&= node === built
     roots.push(node)
     index(node, undefined)
   }
   for (const root of roots) if (!byId.has(root.id)) index(root, undefined)
   return { roots, byId, parentOf }
+}
+
+/**
+ * A run without the last section of its first model call, which compares a
+ * request with the one before it. The conversation's first request has none.
+ */
+function withoutFirstDiff(run: OutlineNode): OutlineNode {
+  const at = run.children.findIndex((child) => child.kind === 'model')
+  if (at < 0) return run
+  return {
+    ...run,
+    children: run.children.map((child, index) =>
+      index === at
+        ? {
+            ...child,
+            children: child.children.filter(
+              (each) => each.kind !== 'call-section' || each.section !== 'diff',
+            ),
+          }
+        : child,
+    ),
+  }
 }
 
 function runSection(
@@ -344,6 +371,7 @@ function nest(
   const out: OutlineNode[] = []
   let at = from
   let checks = 0
+  const checksOfStep = new Map<number | undefined, number>()
   while (at < to) {
     const row = rows[at]
     if (row === undefined) break
@@ -409,8 +437,10 @@ function nest(
         break
       case 'guardrail':
         checks += 1
+        checksOfStep.set(row.stepIndex, (checksOfStep.get(row.stepIndex) ?? -1) + 1)
         out.push({
           kind: 'guardrail',
+          checkAt: checksOfStep.get(row.stepIndex) ?? 0,
           id: `check:${enc(row.runId)}:${row.stepIndex ?? ''}:${checks}`,
           depth,
           row,

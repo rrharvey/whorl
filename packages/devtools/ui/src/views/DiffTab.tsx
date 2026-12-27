@@ -18,7 +18,7 @@ import { errorMessage } from '../components/Notice.jsx'
 import { fieldWords } from '../field-words.js'
 import { formatExactBytes, formatInt, formatShare } from '../format.js'
 import { blockText, diffRequests, type BlockChange, type RebuiltRequest } from '../request-diff.js'
-import { Callout, CliFoot, Exact } from './pieces.jsx'
+import { Callout, Exact, Fold } from './pieces.jsx'
 import { blockName } from './RequestTab.jsx'
 import { Fact } from './RunSections.jsx'
 
@@ -48,7 +48,18 @@ const MARKS: Readonly<Record<BlockChange['status'], string>> = {
   changed: '~',
 }
 
-function Change(props: { readonly change: BlockChange; readonly index: number }) {
+/** The changes in order, with neighbours that are the same kept together so they can fold into one line. */
+function stretches(changes: readonly BlockChange[]): readonly (readonly BlockChange[])[] {
+  const out: BlockChange[][] = []
+  for (const change of changes) {
+    const last = out.at(-1)
+    if (change.status === 'same' && last?.at(-1)?.status === 'same') last.push(change)
+    else out.push([change])
+  }
+  return out
+}
+
+function Change(props: { readonly change: BlockChange }) {
   const block = () => props.change.after ?? props.change.before
   return (
     <article class={`dblk dblk-${props.change.status}`}>
@@ -174,41 +185,23 @@ export function DiffTab(props: {
                   <Callout kind="note">The two request bodies are byte for byte the same.</Callout>
                 }
               >
-                <div class="strip">
-                  <div
-                    class="strip-cell"
-                    title="The offset of the first byte of this request's body that differs from the request before. A provider's cache can serve nothing past it."
-                  >
-                    <span class="strip-value mono">{formatInt(found.sharedPrefixBytes)}</span>
-                    <span class="strip-label mono">first changed byte</span>
-                  </div>
-                  <div
-                    class="strip-cell"
-                    title="The share of this request's body in front of the first changed byte."
-                  >
-                    <span class="strip-value mono">
-                      {formatShare(found.sharedPrefixBytes, found.afterBytes)}
-                    </span>
-                    <span class="strip-label mono">shared prefix</span>
-                  </div>
-                  <div class="strip-cell">
-                    <span class="strip-value mono">{formatInt(found.beforeBytes)}</span>
-                    <span class="strip-label mono">bytes before</span>
-                  </div>
-                  <div class="strip-cell">
-                    <span class="strip-value mono">{formatInt(found.afterBytes)}</span>
-                    <span class="strip-label mono">bytes now</span>
-                  </div>
-                  <Show when={props.cacheReadTokens !== undefined}>
-                    <div
-                      class="strip-cell"
-                      title="Tokens of this call the cache covered. Recorded as cacheReadTokens."
-                    >
-                      <span class="strip-value mono">{formatInt(props.cacheReadTokens ?? 0)}</span>
-                      <span class="strip-label mono">{fieldWords('cacheReadTokens')}</span>
-                    </div>
-                  </Show>
-                </div>
+                <Fact
+                  label="same from the start"
+                  hint="How much of this request matches the last one before the first difference. A provider's cache can serve nothing past that point."
+                >
+                  {formatShare(found.sharedPrefixBytes, found.afterBytes)} · the first difference is
+                  at byte {formatInt(found.sharedPrefixBytes)}
+                </Fact>
+                <Fact label="size">
+                  {formatExactBytes(found.beforeBytes)} before, {formatExactBytes(found.afterBytes)}{' '}
+                  now
+                </Fact>
+                <Show when={props.cacheReadTokens !== undefined}>
+                  <Fact field="cacheReadTokens" hint="Tokens of this call the cache covered.">
+                    {formatInt(props.cacheReadTokens ?? 0)}{' '}
+                    {props.cacheReadTokens === 1 ? 'token' : 'tokens'}
+                  </Fact>
+                </Show>
               </Show>
               <Show when={found.settingsChanged.length > 0}>
                 <Fact
@@ -223,23 +216,22 @@ export function DiffTab(props: {
                   changed
                 </Fact>
               </Show>
-              <For each={found.blocks}>
-                {(change, at) => <Change change={change} index={at()} />}
+              <For each={stretches(found.blocks)}>
+                {(stretch) => (
+                  <Show
+                    when={stretch.length > 1}
+                    fallback={<For each={stretch}>{(change) => <Change change={change} />}</For>}
+                  >
+                    <Fold title={`${stretch.length} parts are the same`}>
+                      <For each={stretch}>{(change) => <Change change={change} />}</For>
+                    </Fold>
+                  </Show>
+                )}
               </For>
             </>
           )}
         </Match>
       </Switch>
-      <Show when={props.previous} keyed>
-        {(previous) => (
-          <CliFoot
-            command={`whorl runs request ${previous.runId} --step ${previous.stepIndex} --conversation ${props.conversationId}`}
-          />
-        )}
-      </Show>
-      <CliFoot
-        command={`whorl runs request ${props.current.runId} --step ${props.current.stepIndex} --conversation ${props.conversationId}`}
-      />
     </div>
   )
 }

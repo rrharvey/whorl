@@ -72,6 +72,16 @@ export function Callout(props: {
   return <div class={`callout callout-${props.kind}`}>{props.children}</div>
 }
 
+/** Facts most readers never need, shut until asked for. */
+export function Fold(props: { readonly title: string; readonly children: JSX.Element }) {
+  return (
+    <details class="ctx-fold">
+      <summary>{props.title}</summary>
+      {props.children}
+    </details>
+  )
+}
+
 /** The command that prints the same data as the section above it. */
 export function CliFoot(props: { readonly command: string }) {
   return (

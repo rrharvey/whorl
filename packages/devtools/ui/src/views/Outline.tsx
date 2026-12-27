@@ -61,7 +61,7 @@ import {
   type Outline as OutlineTree,
   type OutlineNode,
 } from '../outline.js'
-import { CallSectionBody, callSectionSummary } from './CallPanel.jsx'
+import { CallSectionBody, callSectionSummary, CheckDetail } from './CallPanel.jsx'
 import { ConversationPanel } from './ConversationPanel.jsx'
 import type { StepRef } from './DiffTab.jsx'
 import { HostRecordDetail } from './HostRecordDetail.jsx'
@@ -984,7 +984,24 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
           )}
         </Show>
       )
-    case 'guardrail':
+    case 'guardrail': {
+      const call = createMemo(() =>
+        callDetail(env.events, node.row.runId, node.row.stepIndex ?? 0, env.timeline.calls),
+      )
+      return (
+        <div class="tab-body">
+          <Show
+            when={call()}
+            keyed
+            fallback={<p class="rail-hint">This step is not on the path on screen.</p>}
+          >
+            {(found) => (
+              <CheckDetail call={found} at={node.checkAt ?? 0} onInspect={env.onInspect} />
+            )}
+          </Show>
+        </div>
+      )
+    }
     case 'cancelled':
       return (
         <div class="tab-body">
@@ -1006,13 +1023,10 @@ function Body(props: { readonly node: OutlineNode; readonly env: OutlineEnv }) {
                   kind: 'call',
                   runId: node.row.runId,
                   stepIndex: node.row.stepIndex ?? 0,
-                  ...(node.kind === 'guardrail' ? { section: 'response' as const } : {}),
                 })
               }
             >
-              {node.kind === 'guardrail'
-                ? "the whole check, in the model call's Response"
-                : 'the model call'}
+              the model call
             </button>
           </Show>
         </div>

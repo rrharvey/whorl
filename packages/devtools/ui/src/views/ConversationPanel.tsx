@@ -47,19 +47,19 @@ export function ConversationPanel(props: {
     const cells: StripCell[] = []
     cells.push(
       {
-        label: 'wall',
+        label: 'first event to last',
         value: formatExactMs(report.wallMs),
         hint: "The conversation's first event to its last, the time between runs included.",
       },
       {
-        label: 'in runs',
+        label: 'time in runs',
         value: formatExactMs(report.runMs),
         hint: "Each run's first event to its last, added up.",
       },
     )
     if (report.activeMs !== report.runMs) {
       cells.push({
-        label: 'active',
+        label: 'less waiting for answers',
         value: formatExactMs(report.activeMs),
         hint: 'The time in runs less the waits on a client-side tool.',
       })

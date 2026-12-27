@@ -21,7 +21,7 @@ import { Payload } from '../components/Payload.jsx'
 import { describeEvent } from '../event-detail.js'
 import { formatExactMs, formatInt, formatRollup } from '../format.js'
 import { costGaps, type ToolCallNode } from '../run-report.js'
-import { Callout, CliFoot } from './pieces.jsx'
+import { Callout, CliFoot, Fold } from './pieces.jsx'
 import { Fact, PartFact } from './RunSections.jsx'
 
 type Call = ChatToolCall<TimelineEvent>
@@ -148,6 +148,19 @@ export function ToolBody(props: {
   )
 }
 
+function yesNo(value: boolean): string {
+  return value ? 'yes' : 'no'
+}
+
+/** The tool a call asked for, off its event. The call's id when the event is not on the path. */
+function nameOf(toolCallId: string, events: readonly TimelineEvent[]): string {
+  const asked = events.find(
+    (event) => event.type === 'tool.call.requested' && event.toolCallId === toolCallId,
+  )
+  const name = fields(asked?.payload)['name']
+  return typeof name === 'string' ? name : toolCallId
+}
+
 /** One titled group of a tool call's details. */
 function Group(props: { readonly title: string; readonly children: JSX.Element }) {
   return (
@@ -193,88 +206,94 @@ export function ToolDetails(props: {
   const outcomes = () => slotOutcomesOf(props.call, props.events)
   return (
     <div class="tab-body">
-      <Group title="how it ran">
-        <Show when={props.call.durationMs !== undefined}>
-          <Fact field="durationMs" hint="How long the tool ran, by its own measure.">
-            {formatExactMs(props.call.durationMs)}
-          </Fact>
-        </Show>
-        <Show when={props.node !== undefined && props.node.outsideMs > 0 ? props.node : undefined}>
-          {(node) => (
-            <Fact
-              label="in outside calls"
-              hint="Time the outside calls your code recorded cover, overlaps counted once."
-            >
-              {formatExactMs(node().outsideMs)}
+      <Show when={props.call.events.some((event) => event.type !== 'tool.call.requested')}>
+        <Group title="how it ran">
+          <Show when={props.call.durationMs !== undefined}>
+            <Fact field="durationMs" hint="How long the tool ran, by its own measure.">
+              {formatExactMs(props.call.durationMs)}
             </Fact>
-          )}
-        </Show>
-        <Show when={props.node?.ownMs !== undefined}>
-          <Fact
-            label="in the tool itself"
-            hint="The call's time less its outside calls and any run beneath it."
+          </Show>
+          <Show
+            when={props.node !== undefined && props.node.outsideMs > 0 ? props.node : undefined}
           >
-            {formatExactMs(props.node?.ownMs)}
-          </Fact>
-        </Show>
-        <Show when={props.node === undefined ? undefined : formatRollup(props.node.cost)} keyed>
-          {(spent) => (
+            {(node) => (
+              <Fact
+                label="in outside calls"
+                hint="Time the outside calls your code recorded cover, overlaps counted once."
+              >
+                {formatExactMs(node().outsideMs)}
+              </Fact>
+            )}
+          </Show>
+          <Show
+            when={props.node?.ownMs !== undefined && props.node.ownMs !== props.call.durationMs}
+          >
             <Fact
-              label="cost"
-              hint={
-                props.node === undefined || costGaps(props.node.cost).length === 0
-                  ? 'The outside calls under this call and any run beneath it, added up.'
-                  : `A floor, not the bill. Left out: ${costGaps(props.node.cost).join(', ')}.`
-              }
+              label="in the tool itself"
+              hint="The call's time less its outside calls and any run beneath it."
             >
-              {spent}
+              {formatExactMs(props.node?.ownMs)}
             </Fact>
-          )}
-        </Show>
-        <Show when={typeof started('effectful') === 'boolean'}>
-          <Fact field="effectful" hint="Whether the tool changes something outside the run.">
-            {String(started('effectful'))}
-          </Fact>
-        </Show>
-        <Show when={props.call.status === 'completed'}>
-          <Fact field="isError" hint="Whether the tool marked its answer as a failure.">
-            {String(props.call.isError)}
-          </Fact>
-        </Show>
-        <Show when={expired()} keyed>
-          {(found) => (
-            <>
-              <Fact field="timeoutMs" hint="How long the run would wait for an answer.">
-                {formatExactMs(Number(found['timeoutMs']))}
+          </Show>
+          <Show when={props.node === undefined ? undefined : formatRollup(props.node.cost)} keyed>
+            {(spent) => (
+              <Fact
+                label="cost"
+                hint={
+                  props.node === undefined || costGaps(props.node.cost).length === 0
+                    ? 'The outside calls under this call and any run beneath it, added up.'
+                    : `A floor, not the bill. Left out: ${costGaps(props.node.cost).join(', ')}.`
+                }
+              >
+                {spent}
               </Fact>
-              <Fact field="waitedMs" hint="How long it had waited when the call expired.">
-                {formatExactMs(Number(found['waitedMs']))}
+            )}
+          </Show>
+          <Show when={typeof started('effectful') === 'boolean'}>
+            <Fact field="effectful" hint="Whether the tool changes something outside the run.">
+              {yesNo(started('effectful') === true)}
+            </Fact>
+          </Show>
+          <Show when={props.call.status === 'completed'}>
+            <Fact field="isError" hint="Whether the tool marked its answer as a failure.">
+              {yesNo(props.call.isError)}
+            </Fact>
+          </Show>
+          <Show when={expired()} keyed>
+            {(found) => (
+              <>
+                <Fact field="timeoutMs" hint="How long the run would wait for an answer.">
+                  {formatExactMs(Number(found['timeoutMs']))}
+                </Fact>
+                <Fact field="waitedMs" hint="How long it had waited when the call expired.">
+                  {formatExactMs(Number(found['waitedMs']))}
+                </Fact>
+              </>
+            )}
+          </Show>
+          <Show when={typeof decidedBy() === 'string'}>
+            <Fact field="decidedBy" hint="Who let the call run, from its approval event.">
+              {String(decidedBy())}
+            </Fact>
+          </Show>
+          <Show when={fulfilledBy()} keyed>
+            {(actor) => (
+              <Fact label="answered by" hint="Who answered the call, as recorded.">
+                {actor.kind} · {actor.principal}
               </Fact>
-            </>
-          )}
-        </Show>
-        <Show when={typeof decidedBy() === 'string'}>
-          <Fact field="decidedBy" hint="Who let the call run, from its approval event.">
-            {String(decidedBy())}
-          </Fact>
-        </Show>
-        <Show when={fulfilledBy()} keyed>
-          {(actor) => (
-            <Fact label="answered by" hint="Who answered the call, as recorded.">
-              {actor.kind} · {actor.principal}
-            </Fact>
-          )}
-        </Show>
-        <Show when={answeredBy()} keyed>
-          {(found) => (
-            <Fact field="fulfilledBy" hint="What produced the answer, as recorded.">
-              {'kind' in found && Object.keys(found).length === 1
-                ? String(found.kind)
-                : JSON.stringify(found)}
-            </Fact>
-          )}
-        </Show>
-      </Group>
+            )}
+          </Show>
+          <Show when={answeredBy()} keyed>
+            {(found) => (
+              <Fact field="fulfilledBy" hint="What produced the answer, as recorded.">
+                {'kind' in found && Object.keys(found).length === 1
+                  ? String(found.kind)
+                  : JSON.stringify(found)}
+              </Fact>
+            )}
+          </Show>
+        </Group>
+      </Show>
       <Show when={batchOf(props.call)} keyed>
         {(batch) => (
           <Group title={`ran beside other calls · at most ${batch.concurrency} at once`}>
@@ -289,9 +308,10 @@ export function ToolDetails(props: {
                   <button
                     type="button"
                     class="link-button mono"
+                    title={`Go to the call, ${id}`}
                     onClick={() => props.onInspect({ kind: 'tool', toolCallId: id })}
                   >
-                    {id}
+                    {nameOf(id, props.events)}
                   </button>
                 )}
               </For>
@@ -335,9 +355,8 @@ export function ToolDetails(props: {
           </For>
         </Group>
       </Show>
-      <Group title="ids and record">
+      <Fold title="ids and hashes">
         <Fact field="toolCallId">{props.call.toolCallId}</Fact>
-        <Fact label="name">{props.call.name}</Fact>
         <Show when={typeof started('idempotencyKey') === 'string'}>
           <Fact
             field="idempotencyKey"
@@ -351,7 +370,7 @@ export function ToolDetails(props: {
             field="honorsIdempotencyKey"
             hint="Whether the tool promised that running it twice with one key changes things once."
           >
-            {String(started('honorsIdempotencyKey'))}
+            {yesNo(started('honorsIdempotencyKey') === true)}
           </Fact>
         </Show>
         <Show when={candidates()} keyed>
@@ -370,8 +389,8 @@ export function ToolDetails(props: {
         <For each={props.call.result?.parts}>
           {(part) => <PartFact part={part} label="result" />}
         </For>
-      </Group>
-      <Group title={`events · ${props.call.events.length}`}>
+      </Fold>
+      <Fold title={`events · ${props.call.events.length}`}>
         <table class="ptable">
           <thead>
             <tr>
@@ -400,31 +419,31 @@ export function ToolDetails(props: {
             </For>
           </tbody>
         </table>
-        <div class="chat-links">
+      </Fold>
+      <div class="chat-links">
+        <button
+          type="button"
+          class="link-button"
+          onClick={() => props.onShowEvents({ kind: 'tool', toolCallId: props.call.toolCallId })}
+        >
+          show in Events
+        </button>
+        <Show when={props.call.runId !== undefined && props.call.stepIndex !== undefined}>
           <button
             type="button"
             class="link-button"
-            onClick={() => props.onShowEvents({ kind: 'tool', toolCallId: props.call.toolCallId })}
+            onClick={() =>
+              props.onInspect({
+                kind: 'call',
+                runId: props.call.runId ?? '',
+                stepIndex: props.call.stepIndex ?? 0,
+              })
+            }
           >
-            show events
+            the model call that asked for it
           </button>
-          <Show when={props.call.runId !== undefined && props.call.stepIndex !== undefined}>
-            <button
-              type="button"
-              class="link-button"
-              onClick={() =>
-                props.onInspect({
-                  kind: 'call',
-                  runId: props.call.runId ?? '',
-                  stepIndex: props.call.stepIndex ?? 0,
-                })
-              }
-            >
-              the model call that asked for it
-            </button>
-          </Show>
-        </div>
-      </Group>
+        </Show>
+      </div>
       <Show when={props.call.runId} keyed>
         {(runId) => (
           <CliFoot

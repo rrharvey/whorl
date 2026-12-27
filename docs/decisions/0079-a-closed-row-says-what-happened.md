@@ -19,8 +19,9 @@ square. A status appears only when it is worth reading. A row exists only if a d
 know when to open it. Each fact has one home: the chat holds one line per tool call, and the
 inspector holds the detail and every total. JSON is laid out to read, one press from the
 exact text, and copying always copies the exact text. The body of a request is always exact.
-Opened rows use plain words too, with the
-recorded field name in the hover. The Events view keeps the names.
+Each part of a
+request starts as one line too. Opened rows use plain words, with the recorded field name in the
+hover. The Events view keeps the names.
 
 ## Consequences
 

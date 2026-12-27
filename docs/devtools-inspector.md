@@ -22,7 +22,8 @@ are the things the run did, and each starts with a colored square and a word:
 - **tool** is a tool of yours that ran, with the arguments it was given.
 - **outside call** is a call your tool's own code made and [recorded](./host-records.md), such as a
   paid search. It sits under the tool that made it.
-- **check** is a [check on the reply](./checking-a-reply.md).
+- **check** is a [check on the reply](./checking-a-reply.md). It opens to the verdict, the reasons
+  and any text the check held back.
 
 The **status** column is blank when all went well, so a word there is worth reading. An orange `▲`
 means the model was sent something you might not expect, such as a conversation with old messages
@@ -68,7 +69,8 @@ was sent. If it doesn't, a warning says so, on the closed row too. If it can't b
 because a [slot](./glossary.md#slot)'s source text has changed, you see the parts that were recorded.
 
 **Parts** shows the request piece by piece: the system prompt, the conversation, the slots, then the
-tools and settings. Marks point out what isn't obvious:
+tools and settings. Each piece starts as one line, so a long conversation reads as a list. Click one
+to see its exact text, or **open all**. Marks point out what isn't obvious:
 
 - `added by Whorl`: Whorl wrote this part, such as the list of skills.
 - `kept`: old, and still sent because a tool sets `keepNewestResults`.
@@ -88,10 +90,10 @@ what the model didn't see.
   are under "response details".
 - **Usage and timing** shows what the call cost, split by kind of token. Then it splits the time into
   building the request, waiting for the first token, and writing. It lists every retry. The token
-  counts exactly as the model service sent them are at the end.
+  counts exactly as the model service sent them are under "token details".
 - **Changes since the last request** compares the request with the one before it. Model services
-  charge less for a start that hasn't changed, so look here when caching isn't helping. It shows the
-  first place the two differ.
+  charge less for a start that hasn't changed, so look here when caching isn't helping. It shows how
+  much of the start is the same, then what was added. The first request has no such row.
 
 ## The run as a whole
 
@@ -124,7 +126,7 @@ kind of outside call.
 
 ## The same answers in the terminal
 
-Each section ends with the command that prints the same thing as JSON, with a copy button. A coding
+Most sections end with the command that prints the same thing as JSON, with a copy button. A coding
 agent can run them to look into a problem on its own:
 
 - `whorl runs request` prints the rebuilt request.

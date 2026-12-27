@@ -240,6 +240,16 @@ export function runFacts(
   }
 }
 
+/** One status a run had, with the call it waited on when it was paused. */
+function statusWords(status: Readonly<Record<string, unknown>>): string {
+  const about = [
+    status['waitingFor'] === undefined ? '' : `for ${recordedText(status['waitingFor'])}`,
+    status['toolCallId'] === undefined ? '' : `on call ${recordedText(status['toolCallId'])}`,
+  ].filter((part) => part !== '')
+  const word = recordedText(status['status'], '?')
+  return about.length === 0 ? word : `${word} (${about.join(' ')})`
+}
+
 /** The body of one run-wide row. */
 export function RunSectionBody(props: {
   readonly section: RunSection
@@ -370,19 +380,14 @@ export function RunSectionBody(props: {
               </Fact>
             )}
           </For>
-          <For each={facts().statuses}>
-            {(status) => (
-              <Fact label="status changed" hint="Recorded by a run.status.changed event.">
-                {recordedText(status['status'], '?')}
-                {status['toolCallId'] === undefined
-                  ? ''
-                  : ` · call ${recordedText(status['toolCallId'])}`}
-                {status['waitingFor'] === undefined
-                  ? ''
-                  : ` · waiting for ${recordedText(status['waitingFor'])}`}
-              </Fact>
-            )}
-          </For>
+          <Show when={facts().statuses.length > 0}>
+            <Fact
+              label="went through"
+              hint="Each status the run had, in order, from its run.status.changed events."
+            >
+              {facts().statuses.map(statusWords).join(', then ')}
+            </Fact>
+          </Show>
           <Show when={props.run} keyed>
             {(run) => (
               <>
@@ -672,13 +677,13 @@ export function CostSection(props: {
         </For>
         <Show when={recordCount() > 0}>
           <Fact
-            label="outside calls made"
+            label="how many outside calls"
             hint={`The outside calls under this ${whole()} and the runs beneath, by how each was costed.`}
           >
             <span class="mono">
               {[
-                `${records().priced} priced`,
-                `${records().stated} with your amount`,
+                records().priced > 0 ? `${records().priced} priced` : '',
+                records().stated > 0 ? `${records().stated} with your amount` : '',
                 records().unpriced > 0 ? `${records().unpriced} with no price` : '',
                 records().uncosted > 0 ? `${records().uncosted} with nothing to price` : '',
               ]

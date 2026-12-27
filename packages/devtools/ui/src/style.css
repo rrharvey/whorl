@@ -2674,7 +2674,8 @@ button:disabled {
   background: repeating-linear-gradient(135deg, var(--surface) 0 2px, var(--warning) 2px 4px);
 }
 
-.phase-first-token {
+.phase-first-token,
+.phase-response {
   background: var(--kind-model);
 }
 
@@ -3200,6 +3201,60 @@ button:disabled {
 
 .ol-body .blk-part {
   padding-left: var(--ol-indent);
+}
+
+/* A part of the request while it is shut: one line, however long its text. */
+summary.blk-head {
+  flex-wrap: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.blk-head::-webkit-details-marker {
+  display: none;
+}
+
+summary.blk-head::before {
+  content: '▸';
+  width: 8px;
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.blk[open] > summary.blk-head::before {
+  content: '▾';
+}
+
+.blk[open] > summary.blk-head {
+  flex-wrap: wrap;
+}
+
+summary.blk-head > :not(.blk-preview) {
+  flex-shrink: 0;
+}
+
+.blk-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.ol-body .blk-size {
+  font-weight: 400;
+}
+
+.blk[open] > summary .blk-shut-only,
+.blk:not([open]) > summary .blk-node {
+  display: none;
+}
+
+/* Long text takes the room it needs. The inspector is the one thing that scrolls. */
+.ol-body :is(.exact, .ctx-request) {
+  max-height: none;
 }
 
 .ol-body .strip,

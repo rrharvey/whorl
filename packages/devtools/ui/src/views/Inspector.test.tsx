@@ -844,7 +844,7 @@ describe('the inspector', () => {
 })
 
 describe("a model call's sections", () => {
-  it('lists the blocks of the request in order, each with its size and full text', async () => {
+  it('lists the blocks of the request in order, one line each until opened', async () => {
     const { container } = open()
     openSection(container, 1, 'request')
     await settle()
@@ -856,10 +856,15 @@ describe("a model call's sections", () => {
       'slots',
       'transcript',
     ])
+    const opened = () => blocks.map((each) => each.hasAttribute('open'))
+    expect(opened()).toStrictEqual([false, false, false])
+    expect(blocks[2]?.querySelector('.blk-preview')?.textContent).toBe('what do I need?')
+    fireEvent.click(button(shown, 'open all'))
+    expect(opened()).toStrictEqual([true, true, true])
     expect(blocks[1]?.textContent).toContain(NOTE)
     expect(blocks[1]?.textContent).toContain('slot · pinned-note · external')
     expect(blocks[2]?.textContent).toContain('what do I need?')
-    expect(blocks[2]?.textContent).toContain('15 B · 4 tok est.')
+    expect(blocks[2]?.textContent).toContain('15 B · about 4 tokens')
     expect(blocks[2]?.textContent).toContain('cache breakpoint')
     expect(shown.textContent).toContain('whorl runs request r1 --step 1 --conversation c1')
   })
@@ -1051,6 +1056,7 @@ describe("a model call's sections", () => {
     // The provider's own usage object, as it sent it, stays shut at the end.
     const raw = shown.querySelector('details')
     expect(raw?.open).toBe(false)
+    expect(raw?.textContent).toContain('token details')
     expect(raw?.textContent).toContain('token counts as the model provider sent them')
     expect(raw?.textContent).toContain('prompt_tokens')
     expect(text).toContain('0.002440 USD')
@@ -1108,7 +1114,7 @@ describe("a model call's sections", () => {
     await settle()
     expect(asked('/steps/0/request')).toBe(1)
     const shown = rowBody(container, 'call:r1:1/diff')
-    expect(shown.textContent).toContain('first changed byte')
+    expect(shown.textContent).toContain('the first difference is at byte')
     // The slot block is new, and the system section and the message are not.
     const changes = [...shown.querySelectorAll<HTMLElement>('.dblk')].map((each) =>
       each.className.replace('dblk dblk-', ''),
@@ -1117,14 +1123,11 @@ describe("a model call's sections", () => {
     expect(shown.querySelector('.dblk-added')?.textContent).toContain(NOTE)
   })
 
-  it('says there is nothing to compare with on the first model call', async () => {
+  it('has no row to compare the first request, which has none before it', () => {
     const { container } = open()
-    openSection(container, 0, 'diff')
-    await settle()
-    expect(rowBody(container, 'call:r1:0/diff').textContent).toContain(
-      'first model call on this path',
-    )
-    expect(asked('/request')).toBe(1)
+    openRows(container, 'run:r1', 'call:r1:0')
+    expect(container.querySelector('[data-row="call:r1:0/usage"]')).not.toBeNull()
+    expect(container.querySelector('[data-row="call:r1:0/diff"]')).toBeNull()
   })
 })
 

@@ -48,7 +48,14 @@ export interface Retry {
  * stretch runs between.
  */
 export interface Phase {
-  readonly kind: 'assembly' | 'attempt' | 'wait' | 'first-token' | 'streaming' | 'closing'
+  readonly kind:
+    | 'assembly'
+    | 'attempt'
+    | 'response'
+    | 'wait'
+    | 'first-token'
+    | 'streaming'
+    | 'closing'
   readonly label: string
   readonly from: string
   readonly startTs: number
@@ -346,7 +353,8 @@ function phasesOf(
     }
   } else {
     add(
-      'attempt',
+      // An attempt is drawn as a failure, so one that was answered is not one.
+      response.type === 'model.response.completed' ? 'response' : 'attempt',
       retries.length === 0 ? 'request to response' : `attempt ${retries.length + 1}`,
       `${sent} → ${closed}`,
       attemptStart,

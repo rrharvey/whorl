@@ -18,7 +18,7 @@ import type {
   StepVerification,
   TimelineEvent,
 } from '../../../dist/advanced.js'
-import { createMemo, For, Match, Show, Switch, type JSX } from 'solid-js'
+import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import {
   guardrailCheck,
   inputTotal,
@@ -47,7 +47,7 @@ import {
 import type { CallSection } from '../outline.js'
 import { DiffTab, type StepRef } from './DiffTab.jsx'
 import { Payload } from '../components/Payload.jsx'
-import { Callout, CliFoot, Exact, ExactParts } from './pieces.jsx'
+import { Callout, CliFoot, Exact, ExactParts, Fold } from './pieces.jsx'
 import { RequestTab } from './RequestTab.jsx'
 import { Fact, PartFact, type RunAnswers } from './RunSections.jsx'
 
@@ -75,115 +75,22 @@ function cutShort(reason: string | undefined): string | undefined {
     : stopPhrase(reason)
 }
 
-/** Facts most readers never need, shut until asked for. */
-function Fold(props: { readonly title: string; readonly children: JSX.Element }) {
-  return (
-    <details class="ctx-fold">
-      <summary>{props.title}</summary>
-      {props.children}
-    </details>
-  )
-}
-
 /**
- * What came back. Anything that went wrong is first, then the reply and the
- * tools it asked for, then what each check decided. Ids and counts are folded
- * away at the end.
+ * One check on the reply: what it decided, why, and any text it held back. It
+ * shows under the check's own row, and in the Response of the call it read.
  */
-function ResponseTab(props: {
+export function CheckDetail(props: {
   readonly call: Call
-  readonly tree: ConversationTreeView
-  readonly conversationId: string
+  /** Its place among the checks that read this step. */
+  readonly at: number
   readonly onInspect: (thing: Thing) => void
 }) {
-  const reply = createMemo(() => {
-    const nodeId = props.call.replyNodeId
-    return nodeId === undefined
-      ? undefined
-      : props.tree.nodes.find((node) => node.nodeId === nodeId)
-  })
+  const event = () => props.call.guardrails[props.at]
   return (
-    <div class="tab-body">
-      <Show
-        when={props.call.response}
-        fallback={<p class="rail-hint">No response has been recorded for this step.</p>}
-      >
-        <Show when={props.call.failure} keyed>
-          {(failure) => (
-            <Callout kind="bad">
-              {props.call.abandoned === true
-                ? 'The model call never finished'
-                : 'The model call failed'}
-              <Show when={failure.code}> · code {failure.code}</Show>
-              <Show when={failure.status !== undefined}> · status {failure.status}</Show>
-              <Show when={failure.retriable !== undefined}>
-                {failure.retriable === true
-                  ? ' · worth trying again'
-                  : ' · trying again will not help'}
-              </Show>
-              <Show when={failure.message}>
-                <span class="callout-detail">{failure.message}</span>
-              </Show>
-              <Show when={props.call.abandoned === true}>
-                <span class="callout-detail">
-                  The process that sent the request died, and recovery closed the call later. No
-                  response was recorded, and the provider may have billed it.
-                </span>
-              </Show>
-            </Callout>
-          )}
-        </Show>
-        <Show when={props.call.partial} keyed>
-          {(parts) => (
-            <div class="req-group">
-              <p class="mono req-group-title">what streamed before the call failed</p>
-              <ExactParts
-                parts={parts.flatMap((part) => {
-                  const read = recordedPart(part)
-                  return read === undefined ? [] : [read]
-                })}
-              />
-            </div>
-          )}
-        </Show>
-        <Show when={cutShort(props.call.stopReason)} keyed>
-          {(why) => <Callout kind="warn">The model stopped because {why}.</Callout>}
-        </Show>
-      </Show>
-
-      <Show when={reply()} keyed>
-        {(node) => (
-          <>
-            <Show when={node.interrupted}>
-              <p class="rail-hint">The reply was cut off part-way.</p>
-            </Show>
-            <Payload parts={node.parts} label="reply" startOpen />
-            <For each={node.toolCalls}>
-              {(asked) => (
-                <Payload
-                  parts={[asked.arguments]}
-                  label={`asked for ${asked.name}`}
-                  action={
-                    <button
-                      type="button"
-                      class="link-button"
-                      title={`Go to the call, ${asked.toolCallId}`}
-                      onClick={() =>
-                        props.onInspect({ kind: 'tool', toolCallId: asked.toolCallId })
-                      }
-                    >
-                      go to call
-                    </button>
-                  }
-                />
-              )}
-            </For>
-          </>
-        )}
-      </Show>
-
-      <For each={props.call.guardrails.map(guardrailCheck)}>
-        {(check, at) => (
+    <Show when={event()} keyed>
+      {(found) => {
+        const check = guardrailCheck(found)
+        return (
           <div class="req-group">
             <p class="mono req-group-title">
               check · {check.guardrailId ?? '?'}
@@ -192,7 +99,7 @@ function ResponseTab(props: {
               <Show when={props.call.guardrails.length > 1}>
                 <span class="dim">
                   {' '}
-                  · check {at() + 1} of {props.call.guardrails.length}
+                  · check {props.at + 1} of {props.call.guardrails.length}
                 </span>
               </Show>{' '}
               <span title="What the check decided about the model's text.">
@@ -319,7 +226,111 @@ function ResponseTab(props: {
               <JsonView value={check.event.payload} label="as recorded" />
             </Fold>
           </div>
+        )
+      }}
+    </Show>
+  )
+}
+
+/**
+ * What came back. Anything that went wrong is first, then the reply and the
+ * tools it asked for, then what each check decided. Ids and counts are folded
+ * away at the end.
+ */
+function ResponseTab(props: {
+  readonly call: Call
+  readonly tree: ConversationTreeView
+  readonly conversationId: string
+  readonly onInspect: (thing: Thing) => void
+}) {
+  const reply = createMemo(() => {
+    const nodeId = props.call.replyNodeId
+    return nodeId === undefined
+      ? undefined
+      : props.tree.nodes.find((node) => node.nodeId === nodeId)
+  })
+  return (
+    <div class="tab-body">
+      <Show
+        when={props.call.response}
+        fallback={<p class="rail-hint">No response has been recorded for this step.</p>}
+      >
+        <Show when={props.call.failure} keyed>
+          {(failure) => (
+            <Callout kind="bad">
+              {props.call.abandoned === true
+                ? 'The model call never finished'
+                : 'The model call failed'}
+              <Show when={failure.code}> · code {failure.code}</Show>
+              <Show when={failure.status !== undefined}> · status {failure.status}</Show>
+              <Show when={failure.retriable !== undefined}>
+                {failure.retriable === true
+                  ? ' · worth trying again'
+                  : ' · trying again will not help'}
+              </Show>
+              <Show when={failure.message}>
+                <span class="callout-detail">{failure.message}</span>
+              </Show>
+              <Show when={props.call.abandoned === true}>
+                <span class="callout-detail">
+                  The process that sent the request died, and recovery closed the call later. No
+                  response was recorded, and the provider may have billed it.
+                </span>
+              </Show>
+            </Callout>
+          )}
+        </Show>
+        <Show when={props.call.partial} keyed>
+          {(parts) => (
+            <div class="req-group">
+              <p class="mono req-group-title">what streamed before the call failed</p>
+              <ExactParts
+                parts={parts.flatMap((part) => {
+                  const read = recordedPart(part)
+                  return read === undefined ? [] : [read]
+                })}
+              />
+            </div>
+          )}
+        </Show>
+        <Show when={cutShort(props.call.stopReason)} keyed>
+          {(why) => <Callout kind="warn">The model stopped because {why}.</Callout>}
+        </Show>
+      </Show>
+
+      <Show when={reply()} keyed>
+        {(node) => (
+          <>
+            <Show when={node.interrupted}>
+              <p class="rail-hint">The reply was cut off part-way.</p>
+            </Show>
+            <Payload parts={node.parts} label="reply" startOpen />
+            <For each={node.toolCalls}>
+              {(asked) => (
+                <Payload
+                  parts={[asked.arguments]}
+                  label={`asked for ${asked.name}`}
+                  action={
+                    <button
+                      type="button"
+                      class="link-button"
+                      title={`Go to the call, ${asked.toolCallId}`}
+                      onClick={() =>
+                        props.onInspect({ kind: 'tool', toolCallId: asked.toolCallId })
+                      }
+                    >
+                      go to call
+                    </button>
+                  }
+                />
+              )}
+            </For>
+          </>
         )}
+      </Show>
+
+      <For each={props.call.guardrails}>
+        {(_, at) => <CheckDetail call={props.call} at={at()} onInspect={props.onInspect} />}
       </For>
 
       <Show when={props.call.missedToolCall !== undefined}>
@@ -445,6 +456,16 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
                 </tr>
               )}
             </For>
+            <Show when={props.call.usage?.reasoningTokens} keyed>
+              {(reasoning) => (
+                <tr title="Output tokens the model spent thinking. The output row counts and prices them. Recorded as reasoningTokens.">
+                  <td class="dim">{fieldWords('reasoningTokens')}</td>
+                  <td class="num mono dim">{formatInt(reasoning)}</td>
+                  <td />
+                  <td />
+                </tr>
+              )}
+            </Show>
           </tbody>
           <tfoot>
             <tr>
@@ -461,44 +482,14 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
             </tr>
           </tfoot>
         </table>
-        <Show when={cost()} keyed>
+        <Show when={cost()?.state === 'priced' ? undefined : cost()} keyed>
           {(found) => (
-            <Show
-              when={found.state === 'priced'}
-              fallback={
-                <Fact label="cost" hint="Why this call has no price.">
-                  no price · {'reason' in found ? found.reason : ''}
-                  {'field' in found && found.field !== undefined
-                    ? ` · ${fieldWords(found.field)}`
-                    : ''}
-                </Fact>
-              }
-            >
-              <Fact
-                field="priceSheetVersion"
-                hint="The price sheet the rates and the cost came from."
-              >
-                {found.priceSheetVersion}
-              </Fact>
-            </Show>
-          )}
-        </Show>
-        <Show when={props.call.usage?.reasoningTokens} keyed>
-          {(reasoning) => (
-            <Fact
-              field="reasoningTokens"
-              hint="Output tokens the model spent thinking. Priced as output."
-            >
-              {formatInt(reasoning)}
+            <Fact label="cost" hint="Why this call has no price.">
+              no price · {'reason' in found ? found.reason : ''}
+              {'field' in found && found.field !== undefined ? ` · ${fieldWords(found.field)}` : ''}
             </Fact>
           )}
         </Show>
-        <Fact
-          label="all input"
-          hint="New input, input read from the cache and input written to it, added up."
-        >
-          {formatInt(sent())}
-        </Fact>
         <Show
           when={props.call.usage?.cacheReadTokens !== undefined}
           fallback={
@@ -515,16 +506,37 @@ function Usage(props: { readonly call: Call; readonly timeline: ConversationTime
           </Fact>
         </Show>
       </Show>
-      <Show when={props.call.renderedBytes !== undefined}>
-        <Fact field="renderedBytes" hint="The size of the request body.">
-          {formatExactBytes(props.call.renderedBytes ?? 0)}
-        </Fact>
-      </Show>
-      <Show when={props.call.providerUsage !== undefined}>
-        <Fold title="token counts as the model provider sent them">
-          <JsonView value={props.call.providerUsage} label="usage" />
-        </Fold>
-      </Show>
+      <Fold title="token details">
+        <Show when={props.call.usage}>
+          <Fact
+            label="all input"
+            hint="New input, input read from the cache and input written to it, added up."
+          >
+            {formatInt(sent())}
+          </Fact>
+        </Show>
+        <Show when={cost()?.state === 'priced' ? cost() : undefined} keyed>
+          {(found) => (
+            <Fact
+              field="priceSheetVersion"
+              hint="The price sheet the rates and the cost came from."
+            >
+              {found.priceSheetVersion}
+            </Fact>
+          )}
+        </Show>
+        <Show when={props.call.renderedBytes !== undefined}>
+          <Fact field="renderedBytes" hint="The size of the request body.">
+            {formatExactBytes(props.call.renderedBytes ?? 0)}
+          </Fact>
+        </Show>
+        <Show when={props.call.providerUsage !== undefined}>
+          <JsonView
+            value={props.call.providerUsage}
+            label="token counts as the model provider sent them"
+          />
+        </Show>
+      </Fold>
     </div>
   )
 }
@@ -567,7 +579,7 @@ function Timing(props: { readonly call: Call }) {
     }
   }
   return (
-    <>
+    <div class="req-group">
       <p class="mono req-group-title">where the time went</p>
       <Show
         when={props.call.phases.length > 0}
@@ -614,7 +626,7 @@ function Timing(props: { readonly call: Call }) {
       </Show>
       <Show when={rate()} keyed>
         {(found) => (
-          <Fact label="output tokens / s" hint={found.hint}>
+          <Fact label="tokens a second" hint={found.hint}>
             {found.value}
           </Fact>
         )}
@@ -672,8 +684,7 @@ function Timing(props: { readonly call: Call }) {
         </div>
       </Show>
 
-      <div class="req-group">
-        <p class="mono req-group-title">events of this step · {props.call.events.length}</p>
+      <Fold title={`events of this step · ${props.call.events.length}`}>
         <table class="ptable">
           <thead>
             <tr>
@@ -702,8 +713,8 @@ function Timing(props: { readonly call: Call }) {
             </For>
           </tbody>
         </table>
-      </div>
-    </>
+      </Fold>
+    </div>
   )
 }
 
@@ -832,7 +843,6 @@ export function CallSectionBody(props: {
           error={props.answers.requestError}
           context={contextBefore(props.events, props.call, props.tree.nodes)}
           slots={props.answers.slots?.steps.find((step) => step.stepIndex === props.call.stepIndex)}
-          renderedBytes={props.call.renderedBytes}
           nodes={props.tree.nodes}
           onInspect={props.onInspect}
         />
@@ -849,9 +859,6 @@ export function CallSectionBody(props: {
         <div class="tab-body">
           <Usage call={props.call} timeline={props.timeline} />
           <Timing call={props.call} />
-          <CliFoot
-            command={`whorl runs cost ${props.call.runId} --conversation ${props.conversationId}`}
-          />
           <CliFoot
             command={`whorl runs trace ${props.call.runId} --step ${props.call.stepIndex} --conversation ${props.conversationId}`}
           />

@@ -28,6 +28,7 @@ import type {
   StepSlots,
 } from '../../../dist/advanced.js'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { Payload } from '../components/Payload.jsx'
 import { isNotConfigured } from '../api.js'
 import { textsOf, type Thing } from '../chat.js'
 import { Badge } from '../components/Badge.jsx'
@@ -39,7 +40,7 @@ import type { Context } from '../folds.js'
 import { formatExactBytes, formatInt, formatShare } from '../format.js'
 import type { RebuiltRequest } from '../request-diff.js'
 import { deviationReason, deviationWords, isNotable, type Deviation } from '../row-words.js'
-import { Callout, CliFoot, Exact, ExactParts } from './pieces.jsx'
+import { Callout, CliFoot, Exact } from './pieces.jsx'
 import { Fact } from './RunSections.jsx'
 
 type Node = ConversationTreeView['nodes'][number]
@@ -169,7 +170,7 @@ function AsConfigured(props: {
               block is exactly what was sent, even though the rest of the request could not be
               rebuilt.
             </p>
-            <Block block={block} index={0} drifted={new Set()} onInspect={props.onInspect} />
+            <Block block={block} index={0} drifted={new Set()} open onInspect={props.onInspect} />
           </>
         )}
       </Show>
@@ -283,9 +284,9 @@ export function ToolsOffered(props: {
 
 /** What one part is, beyond its text: a tool's name and call id, a slot's source and trust. */
 function partMeta(part: RequestPart): string {
-  if (part.kind === 'tool-call') return `tool-call · ${part.name ?? ''} · ${part.toolCallId ?? ''}`
+  if (part.kind === 'tool-call') return `asked for ${part.name ?? ''} · ${part.toolCallId ?? ''}`
   if (part.kind === 'tool-result') {
-    return `tool-result · ${part.toolCallId ?? ''}${part.isError === true ? ' · isError' : ''}`
+    return `answer to ${part.toolCallId ?? ''}${part.isError === true ? ' · marked as an error' : ''}`
   }
   if (part.kind === 'data') return `slot · ${part.source ?? ''} · ${part.trust ?? ''}`
   if (part.kind === 'media') return `media${part.name === undefined ? '' : ` · ${part.name}`}`
@@ -304,22 +305,50 @@ export function blockName(block: RequestBlock): string {
   return block.role === 'assistant' ? 'message · the model' : `message · ${block.role}`
 }
 
-/** One block of the request: where it sits, who speaks, what it weighs, and its full text. */
+/** The start of what a block says, for its line while it is shut. */
+function blockPreview(block: RequestBlock): string {
+  return block.parts
+    .map((part) =>
+      part.kind === 'tool-call' ? `asked for ${part.name ?? ''} ${part.text}` : part.text,
+    )
+    .map((text) => text.slice(0, PREVIEW_CHARS).replaceAll(/\s+/g, ' ').trim())
+    .filter((text) => text !== '')
+    .join(' · ')
+    .slice(0, PREVIEW_CHARS)
+}
+
+/** Longer than a line can show, so the screen's width does the cutting. */
+const PREVIEW_CHARS = 240
+
+/**
+ * One block of the request: where it sits, who speaks, what it weighs, and its
+ * full text. It starts as one line, so a long conversation reads as a list.
+ */
 export function Block(props: {
   readonly block: RequestBlock
   readonly index: number
   readonly drifted: ReadonlySet<string>
   /** The stretches of messages a summary stands in for, off the step's record. */
   readonly substitutions?: StepRecord['substitutions'] | undefined
+  /** Whether its text shows from the start. */
+  readonly open?: boolean
   readonly onInspect: (thing: Thing) => void
 }) {
   return (
-    <article class="blk" data-region={props.block.region}>
-      <header class="blk-head">
+    <details class="blk" data-region={props.block.region} open={props.open === true}>
+      <summary class="blk-head">
         <span class="blk-n mono">{props.index + 1}</span>
         <span class="blk-name" title={`region ${props.block.region}, role ${props.block.role}`}>
           {blockName(props.block)}
         </span>
+        <Show when={props.block.parts.some((part) => props.drifted.has(part.source ?? ''))}>
+          <span
+            class="mark mark-dev blk-shut-only"
+            title="Some of this text had changed since it was added to the slot. The model read the new text."
+          >
+            ▲ changed since it was added
+          </span>
+        </Show>
         <Show when={props.block.nodeId} keyed>
           {(nodeId) => (
             <button
@@ -381,16 +410,17 @@ export function Block(props: {
             cache breakpoint
           </span>
         </Show>
+        <span class="blk-preview blk-shut-only">{blockPreview(props.block)}</span>
         <span
           class="blk-size mono"
           title="Bytes of every string the block puts in the request. The token figure is the recorded estimator's, and it is an estimate."
         >
           {formatExactBytes(props.block.bytes)}
           <Show when={props.block.estimatedTokens !== undefined}>
-            {` · ${formatInt(props.block.estimatedTokens ?? 0)} tok est.`}
+            {` · about ${formatInt(props.block.estimatedTokens ?? 0)} tokens`}
           </Show>
         </span>
-      </header>
+      </summary>
       <For each={props.block.parts}>
         {(part) => (
           <div class="blk-part">
@@ -438,16 +468,15 @@ export function Block(props: {
       >
         {(reasoning) => (
           <div class="blk-part">
-            <p class="blk-part-meta mono">
-              stored reasoning · sent back to {reasoning.provider} ·{' '}
-              {formatExactBytes(reasoning.content.bytes)} · tagged{' '}
-              {reasoning.content.tags.join(', ') || 'none'}
-            </p>
-            <ExactParts parts={[reasoning.content]} />
+            <Payload
+              parts={[reasoning.content]}
+              label={`kept for ${reasoning.provider}`}
+              hint="the model's stored reasoning, sent back to it"
+            />
           </div>
         )}
       </Show>
-    </article>
+    </details>
   )
 }
 
@@ -828,13 +857,12 @@ export function RequestTab(props: {
   /** What the record alone says the call was sent, for when nothing was rebuilt. */
   readonly context: Context
   readonly slots: StepSlots | undefined
-  /** The size of the request body, off `model.request.started`. */
-  readonly renderedBytes: number | undefined
   /** The conversation's messages, so the ones a request left out can be read. */
   readonly nodes: readonly Node[]
   readonly onInspect: (thing: Thing) => void
 }) {
   const [view, setView] = createSignal<'parts' | 'body'>('parts')
+  const [allOpen, setAllOpen] = createSignal(false)
   const rebuilt = createMemo((): RebuiltRequest | undefined => {
     const request = props.request
     return request !== undefined && 'body' in request ? request : undefined
@@ -936,17 +964,17 @@ export function RequestTab(props: {
               </span>
               <span class="mono dim">
                 {request.blocks.length} {request.blocks.length === 1 ? 'part' : 'parts'}
-                {' · '}
-                {request.tools.length} {request.tools.length === 1 ? 'tool' : 'tools'} offered
-                <Show when={props.renderedBytes !== undefined}>
-                  {` · ${formatExactBytes(props.renderedBytes ?? 0)}`}
+                <Show when={sizeLine(request.blocks)} keyed>
+                  {(line) => ` · ${line}`}
                 </Show>
               </span>
+              <Show when={view() === 'parts'}>
+                <button type="button" class="link-button" onClick={() => setAllOpen((was) => !was)}>
+                  {allOpen() ? 'close all' : 'open all'}
+                </button>
+              </Show>
             </div>
             <Show when={view() === 'parts'} fallback={<Body request={request} />}>
-              <Show when={sizeLine(request.blocks)} keyed>
-                {(line) => <p class="rail-hint">{line}</p>}
-              </Show>
               <LeftOutAt at="top" record={request.record} nodes={props.nodes} />
               <For each={request.blocks}>
                 {(block, at) => (
@@ -962,6 +990,7 @@ export function RequestTab(props: {
                       index={at()}
                       drifted={driftedSources(request.record)}
                       substitutions={request.record.substitutions}
+                      open={allOpen()}
                       onInspect={props.onInspect}
                     />
                   </>

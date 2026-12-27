@@ -59,13 +59,14 @@ describe('the outline of a conversation', () => {
     ])
   })
 
-  it('gives a model call its four parts, and a tool call its details and the run it started', () => {
+  it('gives a model call its parts, and a tool call its details and the run it started', () => {
     expect(ids(outline.byId.get('call:r1:0')?.children ?? [])).toStrictEqual([
       'call:r1:0/request',
       'call:r1:0/response',
       'call:r1:0/usage',
-      'call:r1:0/diff',
     ])
+    // Only the conversation's first request has none before it to compare with.
+    expect(ids(outline.byId.get('call:r3:0')?.children ?? [])).toContain('call:r3:0/diff')
     expect(ids(outline.byId.get('tool:t%201')?.children ?? [])).toStrictEqual([
       'tool:t%201/details',
       'run:r2',

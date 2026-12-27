@@ -137,6 +137,8 @@ describe('callDetail', () => {
     expect(plain?.phases.map((phase) => [phase.label, phase.from, phase.ms])).toStrictEqual([
       ['request to response', 'request sent → end of the answer', 80],
     ])
+    // Drawn as an answer. Only an attempt that failed is drawn as one.
+    expect(plain?.phases[0]?.kind).toBe('response')
     expect(plain?.usage).toBeUndefined()
   })
 
@@ -149,7 +151,7 @@ describe('callDetail', () => {
       'r1',
       0,
     )
-    expect(odd?.phases.map((phase) => phase.kind)).toStrictEqual(['attempt'])
+    expect(odd?.phases.map((phase) => phase.kind)).toStrictEqual(['response'])
   })
 
   it('carries the failure of a call that failed', () => {
