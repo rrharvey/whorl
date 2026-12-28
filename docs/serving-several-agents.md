@@ -57,7 +57,7 @@ conversation:
 | The conversation                  | The message names        | What happens                            |
 | --------------------------------- | ------------------------ | --------------------------------------- |
 | New                               | An agent                 | That agent gets it for good             |
-| New                               | Nothing                  | The default agent gets it               |
+| New                               | Nothing                  | The agent you choose, or the default    |
 | Has an agent                      | The same one, or nothing | That agent answers                      |
 | Has an agent                      | Another one              | Refused with a 409 error, `other-agent` |
 | Has an agent you don't serve      | Anything                 | Refused the same way                    |
@@ -65,6 +65,40 @@ conversation:
 
 The last row covers conversations from before you named your agent. It is a good reason to set
 `name` even when you have only one.
+
+### Choosing by who is calling
+
+You may want some users to get a different agent, such as a new version you are trying on a few
+accounts. Set `agentForNewConversation`, and the browser doesn't have to know which agent it gets:
+
+<!-- docs-check setup
+import type { HttpHostSharedOptions, MultiAgentHostOptions } from '@rharvey/whorl/http'
+import { createHttpHost } from '@rharvey/whorl/http'
+declare const options: HttpHostSharedOptions
+declare const agents: MultiAgentHostOptions['agents']
+declare const trialAccounts: ReadonlySet<string>
+-->
+
+```ts
+const host = createHttpHost({
+  ...options,
+  agents, // weather and weather-next
+  defaultAgent: 'weather',
+  agentForNewConversation: ({ tenantId }) =>
+    trialAccounts.has(tenantId) ? 'weather-next' : undefined,
+})
+```
+
+It gets what your [`identity`](./hosting.md#who-is-calling) function returned, and may be async.
+Return `undefined` for the default agent.
+
+- **It decides only for new conversations,** and only when the message names no agent. When your
+  answer for a user changes, their older conversations stay with the agent they have.
+- **A name that isn't in `agents` is a 500 error,** and nothing is saved. Falling back to the default
+  would hide the mistake.
+- **It doesn't limit who may use an agent.** A browser can still name any agent you serve.
+
+The reasons are in [record 0081](./decisions/0081-a-host-chooses-a-new-conversations-agent.md).
 
 ### Listing by agent
 

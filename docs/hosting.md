@@ -80,6 +80,10 @@ requests under that path to the host.
 `insecureLocalDevIdentity()` treats everyone as the same user. It is only for trying things out on
 your own computer.
 
+If you serve several agents, you can also
+[choose a new conversation's agent](./serving-several-agents.md#choosing-by-who-is-calling) from
+these ids.
+
 ### Handing tools your own values
 
 A tool often needs more than ids, such as a database connection for the signed-in customer. Return
