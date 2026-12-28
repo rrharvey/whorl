@@ -1116,6 +1116,10 @@ whole length of the stream and would read as a reader that fell behind.
 readonly stalledRuns: readonly StalledRunView[];
 ```
 
+Runs that asked the model something and have written nothing for two
+minutes. A younger wait is left out, because a model that is still
+answering leaves the same record behind as a process that died.
+
 ***
 
 ### ReportStep

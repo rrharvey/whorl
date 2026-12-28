@@ -47,6 +47,11 @@ export interface HealthReport {
    * first record yet. Empty when the caller named none.
    */
   readonly notStarted: readonly string[]
+  /**
+   * Runs that asked the model something and have written nothing for two
+   * minutes. A younger wait is left out, because a model that is still
+   * answering leaves the same record behind as a process that died.
+   */
   readonly stalledRuns: readonly StalledRunView[]
   /** Every call this reads, not just how many — a caller acting on this needs the run and call ids. */
   readonly expiredSuspensions: readonly SuspensionWait[]
@@ -98,6 +103,14 @@ export interface HealthOptions {
 const DEFAULT_FAULT_LINES = 20
 
 /**
+ * How long a model call may go without an answer before its run is reported as
+ * stalled. The log holds nothing between a request and its response, so only
+ * the wait tells a slow answer from a dead process. Most answers finish well
+ * inside this.
+ */
+const STALLED_AFTER_MS = 2 * 60 * 1000
+
+/**
  * Reader lag on the conversation's own stream, stalled runs, suspensions past
  * their deadline, and — when told where to look — the fault channel's own
  * tail. All of it is a query, not state — nothing here is itself a reader
@@ -137,11 +150,9 @@ export async function healthReport(
   return {
     readerLag: lags,
     notStarted,
-    stalledRuns: stalled.map((run) => ({
-      stream: run.stream,
-      lastType: run.lastType,
-      ageMs: now() - run.lastTs,
-    })),
+    stalledRuns: stalled
+      .map((run) => ({ stream: run.stream, lastType: run.lastType, ageMs: now() - run.lastTs }))
+      .filter((run) => run.ageMs >= STALLED_AFTER_MS),
     expiredSuspensions: expired,
     ...(faults === undefined ? {} : { faults }),
     ...(marked === undefined

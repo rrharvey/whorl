@@ -73,7 +73,13 @@ const events: readonly TimelineEvent[] = [
   event(2, 200, 'run.completed', { runId: 'r1' }),
 ]
 
-function open(report: unknown) {
+/** A run that has asked the model and heard nothing back yet. */
+const unanswered: readonly TimelineEvent[] = [
+  event(1, 100, 'run.started', { runId: 'r1' }),
+  event(2, 200, 'model.request.started', { runId: 'r1' }),
+]
+
+function open(report: unknown, first: readonly TimelineEvent[] = events) {
   vi.stubGlobal(
     'fetch',
     vi.fn(() =>
@@ -85,7 +91,7 @@ function open(report: unknown) {
       ),
     ),
   )
-  const [timeline, setTimeline] = createSignal(timelineOf(events, [run('r1', 3)]))
+  const [timeline, setTimeline] = createSignal(timelineOf(first, [run('r1', 3)]))
   const { container } = render(() => (
     <StreamWorkspace
       scope={{ conversationId: 'c1' }}
@@ -125,11 +131,28 @@ describe('the health strip', () => {
   })
 
   it('names where a stalled run stopped', async () => {
-    const { container } = open(STALLED)
+    const { container } = open(STALLED, unanswered)
     await settle()
 
     expect(strip(container)).toContain('model.request.started')
     expect(strip(container)).toContain('run 3')
+  })
+
+  it('drops the stalled warning once the run moves again, without asking again', async () => {
+    const { container, setTimeline } = open(STALLED, unanswered)
+    await settle()
+    expect(strip(container)).toContain('stalled')
+
+    setTimeline(
+      timelineOf(
+        [...unanswered, event(3, 300, 'model.response.completed', { runId: 'r1' })],
+        [run('r1', 3)],
+      ),
+    )
+    await settle()
+
+    expect(container.querySelector('.health-strip')).toBeNull()
+    expect(asked()).toBe(1)
   })
 
   it('warns that a projection is behind, which is why a number may read low', async () => {
