@@ -7,6 +7,7 @@ import {
   findMarkedConversations,
   MESSAGE_APPENDED,
   openConversation,
+  type ConversationWriter,
   type ToolCall,
 } from '../conversation/index.js'
 import {
@@ -1624,6 +1625,103 @@ async function messageNodeIds(driver: StorageDriver, convo: string): Promise<str
       .map((event) => (event.payload as { nodeId: string }).nodeId)
   )
 }
+
+describeBothHandlers('a conversation another process writes to', () => {
+  /** Opens the conversation the way a second process would, which takes it over from the host. */
+  const openElsewhere = (driver: StorageDriver, convo: string): Promise<ConversationWriter> =>
+    openConversation(
+      driver,
+      { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) },
+      { secretHashKey: SECRET_HASH_KEY },
+    )
+
+  const elsewhere = {
+    traceId: traceId('trace_elsewhere'),
+    initiator: 'user' as const,
+    principal: principalId('someone-else'),
+  }
+
+  const say = async (writer: ConversationWriter, text: string): Promise<string> => {
+    const said = await writer.appendMessage({
+      ...elsewhere,
+      expectedHeadNodeId: writer.head,
+      role: 'user',
+      parts: [inlineText(text, ['user-content'])],
+    })
+    if (!said.ok) throw new Error(`expected the write to land, got ${said.reason}`)
+    return said.head
+  }
+
+  it('takes the next message on the first try', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'one', null)
+
+    const other = await openElsewhere(driver, convo)
+    const head = await say(other, 'two')
+
+    // `sendAndSettle` expects a 202, with no refusal before it.
+    await sendAndSettle(baseUrl, convo, 'three', head)
+    expect(await messageNodeIds(driver, convo)).toHaveLength(5)
+  })
+
+  it('names the real head when it refuses, and leaves the other writer working', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'one', null)
+
+    const other = await openElsewhere(driver, convo)
+    const head = await say(other, 'two')
+    expect(await currentHead(baseUrl, convo)).toBe(head)
+
+    // A refusal writes nothing, so it must not take the conversation over.
+    const next = await say(other, 'three')
+    expect(await currentHead(baseUrl, convo)).toBe(next)
+  })
+
+  it('moves to and branches from a message the other process wrote', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'one', null)
+
+    const first = await openElsewhere(driver, convo)
+    const older = await say(first, 'two')
+    const newer = await say(first, 'three')
+    const moved = await postCommand(baseUrl, `/conversations/${convo}/path`, {
+      expectedHeadNodeId: newer,
+      toNodeId: older,
+    })
+    expect(moved.status).toBe(200)
+
+    const second = await openElsewhere(driver, convo)
+    const last = await say(second, 'four')
+    const branched = await postCommand(baseUrl, `/conversations/${convo}/branches`, {
+      expectedHeadNodeId: last,
+      fromNodeId: last,
+      reason: 'fork',
+      text: 'five',
+    })
+    expect(branched.status).toBe(200)
+
+    const unknown = await postCommand(baseUrl, `/conversations/${convo}/path`, {
+      expectedHeadNodeId: last,
+      toNodeId: 'never-a-node',
+    })
+    expect(unknown.status).toBe(400)
+  })
+
+  it('answers 410 once the other process deleted it', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'one', null)
+
+    const other = await openElsewhere(driver, convo)
+    const head = await say(other, 'two')
+    await other.markDeleted({ ...elsewhere, reason: 'user-request' })
+
+    expect((await postMessage(baseUrl, convo, 'three', head)).status).toBe(410)
+  })
+})
 
 describeBothHandlers('the conversation commands that start no run', () => {
   it('cuts a branch at an older node and answers with the head it left', async () => {

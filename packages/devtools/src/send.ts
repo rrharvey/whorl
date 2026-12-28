@@ -119,25 +119,36 @@ export class ConversationWriters {
   }
 
   /**
-   * Runs `use` with this conversation's writer. When another process opened a
-   * writer on the conversation since this one was opened, such as the `whorl`
-   * CLI archiving it, the old writer's write is rejected and the writer stays
-   * broken. So this drops it and runs `use` once more on a fresh writer. The
-   * rejected write wrote nothing, and the fresh writer reads the log again
-   * before it accepts anything.
+   * Runs `use` with this conversation's writer. Another process, such as the
+   * app these dev tools sit beside or the `whorl` CLI archiving a
+   * conversation, may have written to it since this writer was opened.
+   *
+   * - **A write is then rejected,** and the writer stays broken. So this drops
+   *   it and runs `use` once more on a fresh writer. The rejected write wrote
+   *   nothing, and the fresh writer reads the log again before it accepts
+   *   anything.
+   * - **A refusal may be wrong,** because it is decided from the writer's own
+   *   copy of the conversation. So the writer catches up and `use` runs once
+   *   more. That leaves the conversation with the other process, because opening
+   *   a fresh writer here would end a turn it is still running.
    */
   async using<T>(
     scope: ConversationScope,
     principal: CommandContext['principal'],
     use: (conversation: ConversationWriter) => Promise<T>,
   ): Promise<T> {
-    const held = await this.writer(scope, principal)
+    const opening = this.writer(scope, principal)
+    const held = await opening
     try {
+      const result = await use(held)
+      if (!changedNothing(result) || !(await held.catchUp(this.#driver))) return result
       return await use(held)
     } catch (error) {
       if (!(error instanceof StaleEpochError)) throw error
       const key = `${scope.tenantId} ${scope.conversationId}`
-      if (this.#open.get(key) !== undefined) this.#open.delete(key)
+      // Only this writer. Another request may have replaced it already, and a
+      // turn may be running on the replacement.
+      if (this.#open.get(key) === opening) this.#open.delete(key)
       await held.close().catch(() => undefined)
       return use(await this.writer(scope, principal))
     }
@@ -210,6 +221,15 @@ export class ConversationWriters {
 }
 
 /**
+ * Whether a command answered from the writer's copy of the conversation and
+ * wrote nothing: it was refused, or it found the conversation already as asked.
+ */
+function changedNothing(result: unknown): boolean {
+  if (typeof result !== 'object' || result === null) return false
+  return ('ok' in result && result.ok === false) || ('changed' in result && !result.changed)
+}
+
+/**
  * A message to send from the dev tools, with the head it follows.
  *
  * @advanced
@@ -262,6 +282,15 @@ export type SendMessageOutcome =
       readonly error: string
     }
 
+type Refused = Extract<SendMessageOutcome, { ok: false }>
+
+/** A message that was written, with what starting its run needs. */
+interface Accepted {
+  readonly conversation: ConversationWriter
+  readonly agent: HostOptions
+  readonly asked: Extract<ApplyResult, { ok: true }>
+}
+
 /**
  * Appends the message — or, with `fork`, cuts a branch at an older node and
  * appends there — and starts a run, then answers without waiting for it. The
@@ -293,13 +322,9 @@ export async function sendMessage(
     ],
   }
   const served = servedAgents(host)
-  let opened: {
-    conversation: ConversationWriter
-    agent: HostOptions
-    asked: ApplyResult
-  }
+  let opened: Accepted
   try {
-    const outcome = await writers.using(scope, context.principal, async (writer) => {
+    const write = async (writer: ConversationWriter): Promise<Accepted | Refused> => {
       // Chosen before anything is written, so a refused message leaves no trace.
       const agent = await chooseAgent(driver, served, writer, input.agent)
       if ('ok' in agent) return agent
@@ -312,8 +337,16 @@ export async function sendMessage(
               fromNodeId: input.fork.fromNodeId,
               reason: input.fork.reason,
             })
+      if (!asked.ok) {
+        // Two first messages at once: the other one bound the conversation.
+        if (asked.reason === 'other-agent') return otherAgent(served, asked.agent)
+        return asked.reason === 'stale-head'
+          ? { ok: false, reason: 'stale-head', actualHead: asked.actualHead }
+          : { ok: false, reason: 'deleted' }
+      }
       return { conversation: writer, agent, asked }
-    })
+    }
+    const outcome = await writers.using(scope, context.principal, write)
     if ('ok' in outcome) return outcome
     opened = outcome
   } catch (error) {
@@ -327,13 +360,6 @@ export async function sendMessage(
     }
   }
   const { conversation, agent, asked } = opened
-  if (!asked.ok) {
-    // Two first messages at once: the other one bound the conversation.
-    if (asked.reason === 'other-agent') return otherAgent(served, asked.agent)
-    return asked.reason === 'stale-head'
-      ? { ok: false, reason: 'stale-head', actualHead: asked.actualHead }
-      : { ok: false, reason: 'deleted' }
-  }
 
   // A message sent to an archived conversation brings it back to the list,
   // the way a mail app treats a reply in an archived thread. The archive is the

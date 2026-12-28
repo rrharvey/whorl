@@ -139,26 +139,37 @@ describe('ConversationPool', () => {
 
     await expect(fenced.conversation.appendMessage(COMMAND)).rejects.toThrow(StaleEpochError)
     // Without eviction, the pool would keep returning the dead writer forever.
-    poolA.evict(SCOPE_A)
+    fenced.evict()
     const reopened = await poolA.lease(SCOPE_A)
     expect(reopened.conversation).not.toBe(fenced.conversation)
     const result = await reopened.conversation.appendMessage(COMMAND)
     expect(result.ok).toBe(true)
   })
 
-  it('evict on a conversation the pool never opened is a no-op', () => {
+  it('evicting a dead writer twice leaves its replacement alone', async () => {
+    // Two requests can find the same writer dead. The second to say so must not
+    // close the writer the first has already opened in its place.
     const pool = new ConversationPool(driver(), { secretHashKey: SECRET_HASH_KEY })
-    expect(() => pool.evict(SCOPE_A)).not.toThrow()
+    const one = await pool.lease(SCOPE_A)
+    const two = await pool.lease(SCOPE_A)
+
+    one.evict()
+    const replacement = await pool.lease(SCOPE_A)
+    two.evict()
+
+    expect((await pool.lease(SCOPE_A)).conversation).toBe(replacement.conversation)
+    const result = await replacement.conversation.appendMessage(COMMAND)
+    expect(result.ok).toBe(true)
   })
 
   it('evict swallows what the dead writer throws on close', async () => {
     const pool = new ConversationPool(wrap(driver(), { failClose: true }), {
       secretHashKey: SECRET_HASH_KEY,
     })
-    await pool.lease(SCOPE_A)
+    const lease = await pool.lease(SCOPE_A)
     // The background close rejects; nothing here may throw or leave an
     // unhandled rejection — vitest fails the test if one escapes.
-    expect(() => pool.evict(SCOPE_A)).not.toThrow()
+    expect(() => lease.evict()).not.toThrow()
     await new Promise((resolve) => setTimeout(resolve, 10))
   })
 })

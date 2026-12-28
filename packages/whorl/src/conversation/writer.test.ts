@@ -9,7 +9,7 @@ import {
   type NodeId,
 } from '../events/index.js'
 import { decodeEvent } from '../events/codec.js'
-import type { ConversationScope, StorageDriver } from '../log/index.js'
+import { StaleEpochError, type ConversationScope, type StorageDriver } from '../log/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AppendMessageCommand, CommandContext } from './commands.js'
@@ -399,6 +399,50 @@ describe('movePath', () => {
     await expect(
       writer.movePath({ ...CONTEXT, expectedHeadNodeId: undefined, toNodeId: nodeId('elsewhere') }),
     ).rejects.toThrow('is not a node in this conversation')
+  })
+})
+
+describe('catching up with another writer', () => {
+  it('reads what the other writer wrote, and says when there is nothing new', async () => {
+    const store = driver()
+    const behind = await open(store)
+    expect(await behind.catchUp(store)).toBe(false)
+
+    const other = await open(store)
+    const first = await other.appendMessage(send(undefined, 'one', { agent: 'notes' }))
+    if (!first.ok) throw new Error('expected the write to land')
+    expect(behind.empty).toBe(true)
+
+    expect(await behind.catchUp(store)).toBe(true)
+    expect(behind.head).toBe(first.head)
+    expect(behind.agent).toBe('notes')
+    expect(behind.empty).toBe(false)
+    expect(await behind.catchUp(store)).toBe(false)
+
+    const second = await other.appendMessage(send(first.head, 'two'))
+    if (!second.ok) throw new Error('expected the write to land')
+    expect(await behind.catchUp(store)).toBe(true)
+    expect(currentPath(behind.tree)).toHaveLength(2)
+  })
+
+  it('does not take the conversation back, so its own write is still rejected', async () => {
+    const store = driver()
+    const behind = await open(store)
+    const other = await open(store)
+    const first = await other.appendMessage(send(undefined, 'one'))
+    if (!first.ok) throw new Error('expected the write to land')
+
+    await behind.catchUp(store)
+    await expect(behind.appendMessage(send(first.head, 'two'))).rejects.toThrow(StaleEpochError)
+    expect((await other.appendMessage(send(first.head, 'two'))).ok).toBe(true)
+  })
+
+  it('does not mistake its own write in flight for someone else’s', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const writing = writer.appendMessage(send(undefined, 'one'))
+    expect(await writer.catchUp(store)).toBe(false)
+    expect((await writing).ok).toBe(true)
   })
 })
 

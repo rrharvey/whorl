@@ -752,6 +752,12 @@ function applyResultResponse(result: ApplyResult): Response {
   return json(200, { head: result.head, seq: result.seq })
 }
 
+/** Whether a conversation command answered no: a refusal, or a response that says so. */
+function isRefusal(result: unknown): boolean {
+  if (result instanceof Response) return true
+  return typeof result === 'object' && result !== null && 'ok' in result && result.ok === false
+}
+
 /** What every route that runs a conversation command reads out of the request first. */
 interface CommandRequest {
   readonly fields: Record<string, unknown>
@@ -787,7 +793,8 @@ async function readCommandRequest(
 }
 
 /**
- * Refuses a node id this conversation has never held.
+ * The refusal for a node id this conversation has never held, or `undefined`
+ * for one it has.
  *
  * The writer throws a plain `TypeError` for one, which is right for an
  * in-process caller that can only name a node it saw, and would reach an HTTP
@@ -795,9 +802,13 @@ async function readCommandRequest(
  * command itself answers and the caller gets the same 410 every other route
  * gives instead of a complaint about the id.
  */
-function requireKnownNode(writer: ConversationWriter, node: NodeId, field: string): void {
-  if (writer.deleted || writer.tree.nodes.has(node)) return
-  throw new HttpError(400, `"${field}" is not a node in this conversation`)
+function unknownNode(
+  writer: ConversationWriter,
+  node: NodeId,
+  field: string,
+): Response | undefined {
+  if (writer.deleted || writer.tree.nodes.has(node)) return undefined
+  return json(400, { error: `"${field}" is not a node in this conversation` })
 }
 
 /**
@@ -1278,7 +1289,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
   /**
    * Runs a command against a leased writer, retrying once when another process
-   * has taken it over. The fresh open takes it back and the command gets a clean try.
+   * has taken the conversation over. The fresh open takes it back and the
+   * command gets a clean try.
    * Taken over twice in a row means the other process is actively writing right
    * now, so give up with a 503 and let the client retry.
    *
@@ -1293,24 +1305,43 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   ): Promise<{ readonly result: T; readonly lease: ConversationLease }> {
     let lease = await leaseOrDeleted(scope)
     try {
-      return { result: await command(lease.conversation), lease }
+      return { result: await decide(lease.conversation, command), lease }
     } catch (error) {
       lease.release()
       if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
       if (!(error instanceof StaleEpochError)) throw error
-      pool.evict(scope)
+      lease.evict()
       lease = await leaseOrDeleted(scope)
       try {
-        return { result: await command(lease.conversation), lease }
+        return { result: await decide(lease.conversation, command), lease }
       } catch (retried) {
         lease.release()
         if (retried instanceof StaleEpochError) {
-          pool.evict(scope)
+          lease.evict()
           throw new HttpError(503, 'another host is writing this conversation')
         }
         throw retried
       }
     }
+  }
+
+  /**
+   * Runs a command, and runs it once more when it was refused on an out of date
+   * copy of the conversation.
+   *
+   * A refusal is decided from the writer's own copy and writes nothing, so it
+   * never finds out that another process has written since. Only a write does.
+   * Catching up settles it without taking the conversation from that process,
+   * so a request that is refused anyway disturbs nobody. When the second try
+   * goes on to write, the write is rejected and `withConversation` reopens.
+   */
+  async function decide<T>(
+    conversation: ConversationWriter,
+    command: (conversation: ConversationWriter) => Promise<T>,
+  ): Promise<T> {
+    const result = await command(conversation)
+    if (!isRefusal(result) || !(await conversation.catchUp(options.driver))) return result
+    return command(conversation)
   }
 
   /**
@@ -1484,6 +1515,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         parts,
         ...(choice.name === undefined ? {} : { agent: choice.name }),
       })
+      if (!asked.ok) return { ok: false as const, response: rejectionResponse(asked) }
       return { ok: true as const, choice, asked }
     })
     const conversation = lease.conversation
@@ -1492,10 +1524,6 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       return outcome.response
     }
     const { choice, asked } = outcome
-    if (!asked.ok) {
-      lease.release()
-      return rejectionResponse(asked)
-    }
 
     // Everything from here down is inside one try, so no throw can leave the
     // lease held. Nothing in it is expected to throw, and "expected" is not a
@@ -1529,7 +1557,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
           // Another host took over our writer mid-run. The run stays failed —
           // that is the epoch doing its job — but the pooled writer is dead and
           // must not be handed to the next request.
-          if (error instanceof StaleEpochError) pool.evict(scope)
+          if (error instanceof StaleEpochError) lease.evict()
           // Nowhere left to report this to — the stream and `GET /runs/:id` are
           // how a caller learns what happened after the `202`.
           console.error('runTurn failed', error)
@@ -1583,7 +1611,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const { result, lease } = await withConversation<ApplyResult | Response>(scope, (writer) => {
       const choice = chooseAgent(served, writer, undefined)
       if (!choice.ok) return Promise.resolve(choice.response)
-      requireKnownNode(writer, fromNodeId, 'fromNodeId')
+      const unknown = unknownNode(writer, fromNodeId, 'fromNodeId')
+      if (unknown !== undefined) return Promise.resolve(unknown)
       return writer.createBranch({
         ...context,
         expectedHeadNodeId,
@@ -1617,7 +1646,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const { result, lease } = await withConversation<ApplyResult | Response>(scope, (writer) => {
       const choice = chooseAgent(served, writer, undefined)
       if (!choice.ok) return Promise.resolve(choice.response)
-      requireKnownNode(writer, toNodeId, 'toNodeId')
+      const unknown = unknownNode(writer, toNodeId, 'toNodeId')
+      if (unknown !== undefined) return Promise.resolve(unknown)
       return writer.movePath({ ...context, expectedHeadNodeId, toNodeId })
     })
     lease.release()
@@ -1753,7 +1783,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       void run
         .catch((error: unknown) => {
           // See the same branch in `handleSendMessage`.
-          if (error instanceof StaleEpochError) pool.evict(scope)
+          if (error instanceof StaleEpochError) lease.evict()
           console.error('resumeTurn failed', error)
         })
         .finally(() => {
