@@ -67,6 +67,9 @@ function calledName(events: readonly DurableEvent[], toolCallId: ToolCallId): st
  */
 export async function cancelPausedRun(request: CancelPausedRunRequest): Promise<boolean> {
   const { conversation, runId } = request
+  // The run may have paused in another process, whose messages this writer has
+  // not read. Without them the closing message below would look out of place.
+  await conversation.catchUp(request.driver)
   if (conversation.deleted) return false
   const stream: StreamId = { scope: 'run', ...conversation.scope, runId }
   const events = await readStream(request.driver, stream)

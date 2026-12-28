@@ -349,7 +349,7 @@ recordStatus(
    status, 
    toolCallId?, 
    waitingFor?
-): Promise<void>;
+): Promise<StaleEpochError | undefined>;
 ```
 
 Writes a `run.status.changed` marker to the conversation stream, so a
@@ -360,6 +360,10 @@ written, so an error here is swallowed. A marker left stale that way
 self-corrects — a client that adopts the run reads the run stream, and
 that stream is the source of truth. Sub-agent runs write no markers; the
 conversation's own run is the one a client should follow.
+
+Answers with the `StaleEpochError` when another process has taken the
+conversation over. The run can write no message after that, so a caller
+that has done nothing yet can stop here.
 
 ###### Parameters
 
@@ -377,7 +381,7 @@ conversation's own run is the one a client should follow.
 
 ###### Returns
 
-`Promise`\<`void`\>
+`Promise`\<[`StaleEpochError`](log.md#staleepocherror) \| `undefined`\>
 
 ##### stage()
 
@@ -9450,6 +9454,10 @@ same step loop `runTurn` runs, picked up mid-run.
 
 A run waiting for a client-side tool takes a `result`. A run waiting for
 approval takes a `decision`, and a yes runs the call before the run goes on.
+
+Throws a `StaleEpochError` when another process has taken the conversation
+over. If that happened before the resume, the answer is not used and the run
+still waits for it, so open the conversation again and resume once more.
 
 #### Type Parameters
 

@@ -65,6 +65,7 @@ import {
 } from './agents.js'
 import { agentRunConfig, type AgentsHostOptions, type HostOptions } from './host.js'
 import { checkingAnswers } from './unstable.js'
+import { suspendedCall } from './runs.js'
 
 /**
  * The writers this server has open, one per conversation, kept for the life of
@@ -431,6 +432,11 @@ async function chooseAgent(
  * Firing this and forgetting it, the way a normal send does, would drop those
  * refusals on the floor; the caller has to see them.
  *
+ * When another process took the conversation over while the run was suspended,
+ * the answer goes in once more on a fresh writer. That is only right while the
+ * run still waits for it. A run that lost the conversation after using the
+ * answer stays failed, and its conversation stays with the other process.
+ *
  * @internal
  */
 export async function resumeSuspendedCall(
@@ -443,19 +449,33 @@ export async function resumeSuspendedCall(
   toolCallId: ToolCallId,
   answer: { readonly result: ToolResult } | { readonly decision: ToolCallDecision },
 ): Promise<TurnResult> {
-  const conversation = await writers.writer(scope, context.principal)
-  const turn = resumeTurn({
-    driver,
-    conversation,
-    context,
-    ...checkingAnswers(agentRunConfig(host)),
-    ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
-    runId: target,
-    toolCallId,
-    ...answer,
-  })
+  const resume = async (
+    conversation: ConversationWriter,
+  ): Promise<{ readonly result: TurnResult } | { readonly lost: StaleEpochError }> => {
+    try {
+      const result = await resumeTurn({
+        driver,
+        conversation,
+        context,
+        ...checkingAnswers(agentRunConfig(host)),
+        ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
+        runId: target,
+        toolCallId,
+        ...answer,
+      })
+      return { result }
+    } catch (error) {
+      if (!(error instanceof StaleEpochError)) throw error
+      const waiting = await suspendedCall(driver, scope, target)
+      if (waiting?.toolCallId === toolCallId) throw error
+      return { lost: error }
+    }
+  }
+  const turn = writers.using(scope, context.principal, resume)
   writers.follow(turn)
-  return turn
+  const outcome = await turn
+  if ('lost' in outcome) throw outcome.lost
+  return outcome.result
 }
 
 /**

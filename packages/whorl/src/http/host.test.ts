@@ -1710,6 +1710,122 @@ describeBothHandlers('a conversation another process writes to', () => {
     expect(unknown.status).toBe(400)
   })
 
+  /** Sends the answer the paused call waits for, and waits for the run to finish. */
+  const answerAndSettle = async (baseUrl: string, convo: string, runId: string): Promise<void> => {
+    const res = await postCommand(baseUrl, `/runs/${runId}/tool-result`, {
+      conversationId: convo,
+      toolCallId: APPROVE_CALL.toolCallId,
+      result: { content: 'yes' },
+    })
+    expect(res.status).toBe(202)
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+  }
+
+  const pausing = { assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] } }
+
+  it('carries a paused run on after the other process took the conversation over', async () => {
+    const { baseUrl, driver } = await setup({
+      ...pausing,
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'thanks' }]),
+    })
+    const convo = freshConversationId()
+    const runId = await pausedRun(baseUrl, convo)
+
+    // Archiving moves no head, so the answer still belongs where it was asked.
+    const other = await openElsewhere(driver, convo)
+    await other.archive(elsewhere)
+
+    await answerAndSettle(baseUrl, convo, runId)
+    // The question, the call, its answer and the reply, each once.
+    expect(await messageNodeIds(driver, convo)).toHaveLength(4)
+  })
+
+  it('runs an approved call once after the other process took the conversation over', async () => {
+    let runs = 0
+    const approve: ToolHandler = {
+      declaration: { ...CLIENT_TOOL, clientSide: false },
+      needsApproval: true,
+      run: () => {
+        runs += 1
+        return { content: 'done' }
+      },
+    }
+    const { baseUrl, driver } = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'all done' }]),
+      tools: toolRegistry([approve]),
+    })
+    const convo = freshConversationId()
+    const runId = await pausedRun(baseUrl, convo)
+    await openElsewhere(driver, convo)
+
+    const decided = await postCommand(baseUrl, `/runs/${runId}/tool-decision`, {
+      conversationId: convo,
+      toolCallId: APPROVE_CALL.toolCallId,
+      decision: { approved: true },
+    })
+    expect(decided.status).toBe(202)
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+    expect(runs).toBe(1)
+    expect(await messageNodeIds(driver, convo)).toHaveLength(4)
+  })
+
+  /** A first host with the conversation open, and a run that then paused in a second one. */
+  const pausedElsewhere = async (): Promise<{
+    baseUrl: string
+    driver: StorageDriver
+    convo: string
+    runId: string
+  }> => {
+    const { baseUrl, driver } = await setup({
+      ...pausing,
+      adapter: scriptedAdapter([{ text: 'hello' }, { text: 'thanks' }]),
+    })
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'one', null)
+
+    const otherHost = createHttpHost({
+      driver,
+      identity: headerIdentity,
+      secretHashKey: SECRET_HASH_KEY,
+      renderer: jsonRenderer,
+      ...pausing,
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }]),
+      model: 'fake-1',
+      modelSettings: { maxOutputTokens: 64 },
+      now: () => NOW,
+      pollIntervalMs: 15,
+    })
+    const other = await serve(otherHost)
+    try {
+      const head = await currentHead(other.baseUrl, convo)
+      const sent = await postMessage(other.baseUrl, convo, 'please approve', head)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const { runId } = (await sent.json()) as { runId: string }
+      await waitFor(
+        async () =>
+          (await fetchRunState(other.baseUrl, runId, 't1', convo)).pausedToolCallId ===
+          APPROVE_CALL.toolCallId,
+      )
+      return { baseUrl, driver, convo, runId }
+    } finally {
+      await otherHost.close()
+      await other.close()
+    }
+  }
+
+  it('answers a run that paused in the other process', async () => {
+    const { baseUrl, driver, convo, runId } = await pausedElsewhere()
+    await answerAndSettle(baseUrl, convo, runId)
+    expect(await messageNodeIds(driver, convo)).toHaveLength(6)
+  })
+
+  it('stops a run that paused in the other process', async () => {
+    const { baseUrl, driver, convo, runId } = await pausedElsewhere()
+    expect((await cancelRun(baseUrl, runId, convo)).status).toBe(202)
+    // The waiting call is closed on the conversation too, not only on the run.
+    expect(await messageNodeIds(driver, convo)).toHaveLength(5)
+  })
+
   it('answers 410 once the other process deleted it', async () => {
     const { baseUrl, driver } = await setup()
     const convo = freshConversationId()

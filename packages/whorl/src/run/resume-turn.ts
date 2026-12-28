@@ -329,6 +329,10 @@ function offeredIn(
  * A run waiting for a client-side tool takes a `result`. A run waiting for
  * approval takes a `decision`, and a yes runs the call before the run goes on.
  *
+ * Throws a `StaleEpochError` when another process has taken the conversation
+ * over. If that happened before the resume, the answer is not used and the run
+ * still waits for it, so open the conversation again and resume once more.
+ *
  * @stable
  */
 export async function resumeTurn<Schema extends ReplySchema | undefined = undefined>(
@@ -356,6 +360,10 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
     code,
     message,
   })
+
+  // The run may have paused in another process, or another process may have
+  // written since. Everything below is judged on the conversation as it is now.
+  await request.conversation.catchUp(request.driver)
 
   // Everything else this function validates comes off the run stream, which
   // says nothing about whether the conversation still exists. So this check has
@@ -471,7 +479,12 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
   const turnLimit = limitTurn(request.signal, config.turnTimeoutMs, workingTimeMs(events))
   const live = withSignal(request, turnLimit.signal)
   try {
-    await run.recordStatus('running')
+    // The first write of the resume, before the answer is recorded or an
+    // approved call runs. When another process has taken the conversation over,
+    // stopping here leaves the run paused, so the caller can open the
+    // conversation again and resume it.
+    const takenOver = await run.recordStatus('running')
+    if (takenOver !== undefined) throw takenOver
     const refs: StageRefs = {
       ...(state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }),
       toolCallId: request.toolCallId,
