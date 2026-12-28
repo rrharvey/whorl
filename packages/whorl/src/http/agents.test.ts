@@ -23,8 +23,13 @@ import {
   type Renderer,
 } from '../run/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
-import { afterEach, describe, expect, it } from 'vitest'
-import { createHttpHost, type HttpHost, type HttpHostAgent } from './host.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createHttpHost,
+  type HttpHost,
+  type HttpHostAgent,
+  type MultiAgentHostOptions,
+} from './host.js'
 import type { IdentityResolver } from './identity.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
@@ -299,6 +304,187 @@ describe('a host serving several agents', () => {
     expect(() =>
       createHttpHost({ ...base, agents: { 'two words': agent('x') }, defaultAgent: 'two words' }),
     ).toThrow(/agent name/)
+  })
+})
+
+describe('a host that chooses the agent for a new conversation', () => {
+  type Choose = NonNullable<MultiAgentHostOptions['agentForNewConversation']>
+
+  function choosingHost(
+    store: StorageDriver,
+    agentForNewConversation: Choose,
+    resolver: IdentityResolver = identity,
+  ): HttpHost {
+    const host = createHttpHost({
+      driver: store,
+      identity: resolver,
+      secretHashKey: SECRET_HASH_KEY,
+      agents: { weather: agent('sunny'), notes: agent('noted') },
+      defaultAgent: 'weather',
+      agentForNewConversation,
+    })
+    hosts.push(host)
+    return host
+  }
+
+  async function lastHead(store: StorageDriver, convo: string): Promise<string> {
+    const last = (await events(store, convo)).findLast((event) => event.type === MESSAGE_APPENDED)
+    if (last === undefined) throw new Error('no message on the log')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a message.appended payload is the node
+    return (last.payload as { nodeId: string }).nodeId
+  }
+
+  it('asks with the identity the resolver returned, and binds the answer', async () => {
+    const store = driver()
+    const seen: unknown[] = []
+    const who = { tenantId: 't1', principal: 'usr_1', hostContext: { plan: 'trial' } }
+    const host = choosingHost(
+      store,
+      (asked) => {
+        seen.push(asked)
+        return Promise.resolve('notes')
+      },
+      () => who,
+    )
+    const run = await accepted(await send(host, 'conv_c', { text: 'hi', expectedHeadNodeId: null }))
+    expect(await settledTexts(store, 'conv_c', 2)).toStrictEqual(['hi', 'noted'])
+    expect((await events(store, 'conv_c'))[0]?.payload).toStrictEqual({ agent: 'notes' })
+    expect(await runAgent(store, 'conv_c', run)).toBe('notes')
+    expect(seen).toStrictEqual([who])
+  })
+
+  it('gives the conversation to the default agent when the answer is undefined', async () => {
+    const store = driver()
+    const host = choosingHost(store, () => undefined)
+    await accepted(await send(host, 'conv_c', { text: 'hi', expectedHeadNodeId: null }))
+    expect(await settledTexts(store, 'conv_c', 2)).toStrictEqual(['hi', 'sunny'])
+    expect((await events(store, 'conv_c'))[0]?.payload).toStrictEqual({ agent: 'weather' })
+  })
+
+  it('does not ask when the message names an agent', async () => {
+    const store = driver()
+    let asked = 0
+    const host = choosingHost(store, () => {
+      asked += 1
+      return 'notes'
+    })
+    await accepted(
+      await send(host, 'conv_c', { text: 'hi', expectedHeadNodeId: null, agent: 'weather' }),
+    )
+    expect(await settledTexts(store, 'conv_c', 2)).toStrictEqual(['hi', 'sunny'])
+    expect(asked).toBe(0)
+  })
+
+  it('keeps a started conversation with its agent when the answer changes', async () => {
+    const store = driver()
+    const answers = ['notes', 'weather']
+    const host = choosingHost(store, () => answers.shift())
+    await accepted(await send(host, 'conv_c', { text: 'hi', expectedHeadNodeId: null }))
+    await settledTexts(store, 'conv_c', 2)
+    const expectedHeadNodeId = await lastHead(store, 'conv_c')
+    await accepted(await send(host, 'conv_c', { text: 'more', expectedHeadNodeId }))
+    expect(await settledTexts(store, 'conv_c', 4)).toStrictEqual(['hi', 'noted', 'more', 'noted'])
+    expect(answers).toStrictEqual(['weather'])
+  })
+
+  it('serves a conversation with messages and no binding as the default agent', async () => {
+    const store = driver()
+    const writer = await openConversation(
+      store,
+      { tenantId: TENANT, conversationId: conversationId('conv_old') },
+      { secretHashKey: SECRET_HASH_KEY },
+    )
+    const first = await writer.appendMessage({
+      traceId: traceId('trace_1'),
+      initiator: 'user',
+      principal: principalId('usr_1'),
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [inlineText('an old message', ['user-content'])],
+    })
+    await writer.close()
+    if (!first.ok) throw new Error('setup failed')
+    const host = choosingHost(store, () => 'notes')
+    await accepted(await send(host, 'conv_old', { text: 'hi', expectedHeadNodeId: first.head }))
+    expect(await settledTexts(store, 'conv_old', 3)).toStrictEqual([
+      'an old message',
+      'hi',
+      'sunny',
+    ])
+  })
+
+  it.each([
+    ['answers an agent it does not serve', () => 'calendar', /not one of agents/],
+    [
+      'throws',
+      () => {
+        throw new Error('plans are down')
+      },
+      /plans are down/,
+    ],
+  ] satisfies [string, Choose, RegExp][])(
+    'answers 500 and saves nothing when the function %s',
+    async (_, choose, message) => {
+      const store = driver()
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const host = choosingHost(store, choose)
+      const res = await send(host, 'conv_c', { text: 'hi', expectedHeadNodeId: null })
+      expect(res.status).toBe(500)
+      expect(await res.text()).toMatch(message)
+      expect(logged).toHaveBeenCalledOnce()
+      logged.mockRestore()
+      expect(await events(store, 'conv_c')).toStrictEqual([])
+    },
+  )
+
+  it('refuses the later of two first messages as stale, whatever agent each was given', async () => {
+    const store = driver()
+    const answers = ['notes', 'weather']
+    const host = choosingHost(store, () => Promise.resolve(answers.shift()))
+    const body = { text: 'hi', expectedHeadNodeId: null }
+    const both = await Promise.all([send(host, 'conv_c', body), send(host, 'conv_c', body)])
+    expect(both.map((res) => res.status).toSorted((a, b) => a - b)).toStrictEqual([202, 409])
+    const refused = both.find((res) => res.status === 409)
+    expect(await refused?.json()).toMatchObject({ error: 'stale-head' })
+    await settledTexts(store, 'conv_c', 2)
+  })
+
+  it('follows a binding another message wrote while the function was deciding', async () => {
+    const store = driver()
+    const asked = Promise.withResolvers<undefined>()
+    const answer = Promise.withResolvers<string>()
+    const host = choosingHost(store, () => {
+      asked.resolve(undefined)
+      return answer.promise
+    })
+    const body = { text: 'hi', expectedHeadNodeId: null }
+    const waiting = send(host, 'conv_c', body)
+    await asked.promise
+    await accepted(await send(host, 'conv_c', { ...body, agent: 'notes' }))
+    answer.resolve('weather')
+    const res = await waiting
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ error: 'stale-head' })
+    await settledTexts(store, 'conv_c', 2)
+  })
+
+  it('asks once for a message it has to try again after another process wrote', async () => {
+    const store = driver()
+    let asked = 0
+    const host = choosingHost(store, async () => {
+      asked += 1
+      // A second process opens the same conversation, which takes it over.
+      const other = await openConversation(
+        store,
+        { tenantId: TENANT, conversationId: conversationId('conv_c') },
+        { secretHashKey: SECRET_HASH_KEY },
+      )
+      await other.close()
+      return 'notes'
+    })
+    await accepted(await send(host, 'conv_c', { text: 'hi', expectedHeadNodeId: null }))
+    expect(await settledTexts(store, 'conv_c', 2)).toStrictEqual(['hi', 'noted'])
+    expect(asked).toBe(1)
   })
 })
 

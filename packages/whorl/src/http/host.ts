@@ -391,6 +391,8 @@ export interface SingleAgentHostOptions extends HttpHostSharedOptions, HttpHostA
   readonly agents?: never
   /** Absent: only a host with several agents names a default. */
   readonly defaultAgent?: never
+  /** Absent: only a host with several agents has one to choose. */
+  readonly agentForNewConversation?: never
 }
 
 /**
@@ -407,11 +409,29 @@ export interface MultiAgentHostOptions extends HttpHostSharedOptions {
   /** Every agent this host serves, by name. */
   readonly agents: Readonly<Record<string, HttpHostAgent>>
   /**
-   * The agent a new conversation gets when its first message names none, and
-   * the one that serves a conversation with no binding. It has to be a key of
+   * The agent a new conversation gets when its first message names none and
+   * `agentForNewConversation` does not choose one. It also serves every
+   * conversation that has messages and no binding. It has to be a key of
    * `agents`.
    */
   readonly defaultAgent: string
+  /**
+   * Chooses the agent for a new conversation from who is calling, such as to
+   * try an agent on a few accounts first. The host calls it when a first
+   * message names no agent, with the identity the resolver returned. It
+   * answers a key of `agents`, or `undefined` for `defaultAgent`.
+   *
+   * A message that names an agent keeps it, and a conversation that has started
+   * keeps its agent, so a new answer moves nothing. The message can still be
+   * refused after the call, so an answer does not mean a conversation was
+   * started.
+   *
+   * An answer that is not a key of `agents` gets a 500 and saves nothing, and
+   * so does a throw.
+   */
+  readonly agentForNewConversation?: (
+    identity: ResolvedIdentity,
+  ) => string | undefined | Promise<string | undefined>
 }
 
 /**
@@ -1487,6 +1507,23 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     })
   }
 
+  /**
+   * The agent the host author chose for this caller's new conversation, or
+   * `undefined` for the default. An answer this host cannot serve is the host's
+   * bug, so it is reported and never replaced with the default.
+   */
+  async function agentForCaller(caller: Caller): Promise<string | undefined> {
+    const name = await options.agentForNewConversation?.({
+      tenantId: caller.tenantId,
+      principal: caller.principal,
+      ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
+    })
+    if (name !== undefined && !served.byName.has(name)) {
+      throw new HttpError(500, `agentForNewConversation answered "${name}", not one of agents`)
+    }
+    return name
+  }
+
   async function handleSendMessage(
     request: Request,
     caller: Caller,
@@ -1502,19 +1539,42 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const expectedHeadNodeId = readExpectedHead(fields)
     const requested = readAgent(fields)
 
+    // Kept for the whole request, because the command below can run again and
+    // the host author's function should be asked once.
+    let forCaller: Promise<string | undefined> | undefined
+    const choose = async (writer: ConversationWriter): Promise<AgentChoice> => {
+      if (requested === undefined && writer.empty) {
+        const name = await (forCaller ??= agentForCaller(caller))
+        // Another message may have started the conversation during the wait. The
+        // agent that one bound then answers this message too.
+        if (writer.empty) return chooseAgent(served, writer, name)
+      }
+      return chooseAgent(served, writer, requested)
+    }
+
     // The agent is chosen inside the command, against the writer's state at the
     // moment the message lands, so a binding written by a request just ahead in
     // line is the one this request sees.
     const { result: outcome, lease } = await withConversation(scope, async (writer) => {
-      const choice = chooseAgent(served, writer, requested)
+      const append = (name: string | undefined): Promise<ApplyResult> =>
+        writer.appendMessage({
+          ...context,
+          expectedHeadNodeId,
+          role: 'user',
+          parts,
+          ...(name === undefined ? {} : { agent: name }),
+        })
+      let choice = await choose(writer)
       if (!choice.ok) return choice
-      const asked = await writer.appendMessage({
-        ...context,
-        expectedHeadNodeId,
-        role: 'user',
-        parts,
-        ...(choice.name === undefined ? {} : { agent: choice.name }),
-      })
+      let asked = await append(choice.name)
+      // This message named no agent, so it cannot be for the wrong one. Another
+      // first message was still being saved when the agent was chosen. Its
+      // binding is in place now and never changes, so one more try settles it.
+      if (!asked.ok && asked.reason === 'other-agent' && requested === undefined) {
+        choice = chooseAgent(served, writer, undefined)
+        if (!choice.ok) return choice
+        asked = await append(choice.name)
+      }
       if (!asked.ok) return { ok: false as const, response: rejectionResponse(asked) }
       return { ok: true as const, choice, asked }
     })

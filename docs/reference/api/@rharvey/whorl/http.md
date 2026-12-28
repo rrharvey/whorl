@@ -997,6 +997,35 @@ hosts sharing a conversation would keep turning each other's writes away.
 
 #### Properties
 
+##### agentForNewConversation?
+
+```ts
+readonly agentForNewConversation?: (identity) => string | Promise<string | undefined> | undefined;
+```
+
+Chooses the agent for a new conversation from who is calling, such as to
+try an agent on a few accounts first. The host calls it when a first
+message names no agent, with the identity the resolver returned. It
+answers a key of `agents`, or `undefined` for `defaultAgent`.
+
+A message that names an agent keeps it, and a conversation that has started
+keeps its agent, so a new answer moves nothing. The message can still be
+refused after the call, so an answer does not mean a conversation was
+started.
+
+An answer that is not a key of `agents` gets a 500 and saves nothing, and
+so does a throw.
+
+###### Parameters
+
+###### identity
+
+[`ResolvedIdentity`](#resolvedidentity)
+
+###### Returns
+
+`string` \| `Promise`\<`string` \| `undefined`\> \| `undefined`
+
 ##### agents
 
 ```ts
@@ -1100,8 +1129,9 @@ conversations to every other user.
 readonly defaultAgent: string;
 ```
 
-The agent a new conversation gets when its first message names none, and
-the one that serves a conversation with no binding. It has to be a key of
+The agent a new conversation gets when its first message names none and
+`agentForNewConversation` does not choose one. It also serves every
+conversation that has messages and no binding. It has to be a key of
 `agents`.
 
 ##### driver
@@ -1373,6 +1403,14 @@ the agent, and a name here that differs from its key is refused at startup.
 ###### Inherited from
 
 [`HttpHostAgent`](#httphostagent).[`agent`](#agent)
+
+##### agentForNewConversation?
+
+```ts
+readonly agentForNewConversation?: undefined;
+```
+
+Absent: only a host with several agents has one to choose.
 
 ##### agents?
 
