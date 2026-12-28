@@ -4,6 +4,7 @@ import { principalId, tenantId, traceId } from '@rharvey/whorl/events'
 import { inlineText, type ProposalHook } from '@rharvey/whorl/run'
 import { proposalHookRegistry } from '@rharvey/whorl/run/advanced'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
+import { toolRegistry } from '@rharvey/whorl/tools'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   APPROVE,
@@ -1132,6 +1133,89 @@ describe('answering a suspended run', () => {
       const { body: after } = await suspended(runId)
       expect(after).toEqual({ call: null })
     })
+  })
+
+  it('carries the run on after another process took the conversation over', async () => {
+    const { body } = await send({
+      principal: PRINCIPAL,
+      text: 'please approve this',
+      expectedHeadNodeId: null,
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const runId = (body as { runId: string }).runId
+    await waitForSuspension(runId)
+
+    const app = await openConversation(driver, SCOPE, { secretHashKey: SECRET_HASH_KEY })
+    await app.close()
+
+    const { status, body: resumed } = await resume(runId, {
+      principal: PRINCIPAL,
+      toolCallId: 'call_approve',
+      result: { content: 'approved' },
+    })
+    expect(status).toBe(200)
+    expect(resumed).toMatchObject({ status: 'completed' })
+  })
+
+  it('approves a call that paused in another process', async () => {
+    let runs = 0
+    const approving = (steps: Parameters<typeof scriptedModel>[0]) => ({
+      ...freshSuspendingHost(),
+      assembly: { budgetLimit: 100_000 },
+      adapter: scriptedModel(steps),
+      tools: toolRegistry([
+        {
+          declaration: {
+            name: 'approve',
+            description: 'Does the thing a person approved',
+            inputSchema: { type: 'object' },
+            schemaVersion: '1',
+            effectful: false,
+          },
+          needsApproval: true,
+          run: () => {
+            runs += 1
+            return { content: 'done' }
+          },
+        },
+      ]),
+    })
+    const here = createDevtoolsServer({ driver, host: approving([{ text: 'hello' }]) })
+    const elsewhere = createDevtoolsServer({
+      driver,
+      host: approving([
+        { text: '', toolCalls: [{ id: 'call_approve', name: 'approve', args: {} }] },
+      ]),
+    })
+    const messages = `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`
+    try {
+      const herePort = addressOf(await here.listen(0)).port
+      const elsewherePort = addressOf(await elsewhere.listen(0)).port
+      await postTo(herePort, messages, {
+        principal: PRINCIPAL,
+        text: 'hi',
+        expectedHeadNodeId: null,
+      })
+      const { body } = await postTo(elsewherePort, messages, {
+        principal: PRINCIPAL,
+        text: 'please approve this',
+        expectedHeadNodeId: await settledHead(herePort),
+      })
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+      const runId = (body as { runId: string }).runId
+      await waitForSuspension(runId)
+
+      const { body: resumed } = await postTo(
+        herePort,
+        `/runs/${runId}/resume?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+        { principal: PRINCIPAL, toolCallId: 'call_approve', decision: { approved: true } },
+      )
+      expect(resumed).toMatchObject({ status: 'completed' })
+      expect(runs).toBe(1)
+    } finally {
+      await here.close()
+      await elsewhere.close()
+    }
   })
 
   it('refuses a result for a call the run is not waiting on', async () => {

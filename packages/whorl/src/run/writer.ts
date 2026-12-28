@@ -51,6 +51,7 @@ import {
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
+import { StaleEpochError } from '../log/driver.js'
 import { openWriter } from '../log/writer.js'
 import {
   CONTEXT_ASSEMBLED,
@@ -460,13 +461,17 @@ export class RunWriter {
    * self-corrects — a client that adopts the run reads the run stream, and
    * that stream is the source of truth. Sub-agent runs write no markers; the
    * conversation's own run is the one a client should follow.
+   *
+   * Answers with the `StaleEpochError` when another process has taken the
+   * conversation over. The run can write no message after that, so a caller
+   * that has done nothing yet can stop here.
    */
   async recordStatus(
     status: RunStatusChangedPayload['status'],
     toolCallId?: ToolCallId,
     waitingFor?: PauseReason,
-  ): Promise<void> {
-    if (this.#parentRunId !== undefined) return
+  ): Promise<StaleEpochError | undefined> {
+    if (this.#parentRunId !== undefined) return undefined
     const payload: RunStatusChangedPayload = {
       runId: this.runId,
       status,
@@ -480,8 +485,10 @@ export class RunWriter {
         payload,
         this.#context,
       )
-    } catch {
-      // Swallowed on purpose — see the doc comment above.
+      return undefined
+    } catch (error) {
+      // Not thrown on purpose — see the doc comment above.
+      return error instanceof StaleEpochError ? error : undefined
     }
   }
 

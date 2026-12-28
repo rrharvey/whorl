@@ -1713,8 +1713,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const targetRunId = runId(runIdParam)
     const liveKey = liveRunKey(scope.tenantId, targetRunId)
 
-    const lease = await leaseOrDeleted(scope)
-    const conversation = lease.conversation
+    let lease = await leaseOrDeleted(scope)
     const context: CommandContext = {
       traceId: traceFromHeaders(request.headers),
       initiator: 'user',
@@ -1728,9 +1727,17 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       lease.release()
       return json(409, { error: 'already-running' })
     }
+    // The run may have paused in another process, so this writer may not know
+    // yet which agent the conversation belongs to.
+    try {
+      await lease.conversation.catchUp(options.driver)
+    } catch (error) {
+      lease.release()
+      throw error
+    }
     // A resume runs the agent the conversation belongs to, the same one whose
     // turn paused.
-    const choice = chooseAgent(served, conversation, undefined)
+    const choice = chooseAgent(served, lease.conversation, undefined)
     if (!choice.ok) {
       lease.release()
       return choice.response
@@ -1764,21 +1771,39 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       liveRuns.set(liveKey, live)
       const key = conversationKey(scope)
 
-      const turn = resumeTurn({
-        driver: options.driver,
-        conversation,
-        context,
-        ...agentTurnFields(choice),
-        ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
-        runId: targetRunId,
-        toolCallId: answeredCallId,
-        ...answered,
-        now,
-        signal: controller.signal,
-        sink: (event) => publishClientEvent(key, event),
-        notifier,
+      const resume = (conversation: ConversationWriter): Promise<void> => {
+        const turn = resumeTurn({
+          driver: options.driver,
+          conversation,
+          context,
+          ...agentTurnFields(choice),
+          ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
+          runId: targetRunId,
+          toolCallId: answeredCallId,
+          ...answered,
+          now,
+          signal: controller.signal,
+          sink: (event) => publishClientEvent(key, event),
+          notifier,
+        })
+        return settleTurn(turn, live, conversation)
+      }
+      const run = resume(lease.conversation).catch(async (error: unknown) => {
+        // Another process took the conversation over. When that happened before
+        // the answer was used, the run still waits for it, so a fresh writer
+        // takes the conversation back and the answer goes in once more.
+        if (!(error instanceof StaleEpochError)) throw error
+        const events = await readStream(options.driver, {
+          scope: 'run',
+          ...scope,
+          runId: targetRunId,
+        })
+        if (reconcile(targetRunId, events).pausedToolCallId !== answeredCallId) throw error
+        lease.evict()
+        lease.release()
+        lease = await pool.lease(scope)
+        await resume(lease.conversation)
       })
-      const run = settleTurn(turn, live, conversation)
       runsInFlight.set(run, scope)
       void run
         .catch((error: unknown) => {
