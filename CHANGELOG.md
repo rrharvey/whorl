@@ -3,6 +3,32 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.6.1
+
+Your code and config need no changes, and stored conversations read as before.
+
+**Choose a new conversation's agent by who is calling.** A host that serves several agents can
+set `agentForNewConversation`, such as to try a new version on a few accounts. The browser does
+not need to know which agent it gets. The choice applies only when a conversation's first message
+names no agent, and conversations that have started keep the agent they have.
+[Serving several agents](https://github.com/rrharvey/whorl/blob/main/docs/serving-several-agents.md#choosing-by-who-is-calling)
+shows how.
+
+**Take turns between your app and the dev tools.** You can now send a message from either one in
+the same conversation, as long as you wait for each answer to finish. Before, your app's server
+refused every message in a conversation after the dev tools wrote to it.
+
+Fixed:
+
+- A run waiting for an approval or a tool result could hang when it was answered after another
+  process had opened its conversation. It now carries on, and an approved call still runs once.
+- The dev tools and `whorl health` called a run stalled while the model was still answering. They
+  now wait two minutes, and the warning goes away when the run moves again.
+
+If you call `resumeTurn` yourself, it now throws `StaleEpochError` before it records the answer
+when another process has taken the conversation over. The run stays paused, so open the
+conversation again and resume once more.
+
 ## 0.6.0
 
 Your code and config need no changes, and stored conversations read as before. If your
