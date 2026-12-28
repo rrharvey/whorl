@@ -416,6 +416,36 @@ never unarchives on its own.
 
 `Promise`\<[`ArchiveResult`](#archiveresult)\>
 
+##### catchUp()
+
+```ts
+catchUp(driver): Promise<boolean>;
+```
+
+Reads what another writer has added to this conversation since this one
+last looked, and answers whether there was anything. `driver` is the one
+this conversation was opened on.
+
+A writer decides from its own copy of the conversation. Once another
+process opens the conversation and writes to it, that copy is out of date,
+and a refusal decided from it may be wrong. So a caller that keeps a writer
+open calls this after a refusal, and runs the command once more when it
+answers true.
+
+It does not take the conversation back. The other process can still write,
+and a write from this one is still rejected with a `StaleEpochError`, which
+is the sign to open the conversation again.
+
+###### Parameters
+
+###### driver
+
+[`StorageDriver`](log.md#storagedriver)
+
+###### Returns
+
+`Promise`\<`boolean`\>
+
 ##### close()
 
 ```ts

@@ -39,8 +39,8 @@
  * When to sweep is not this file's business. `createHttpHost` owns the timer,
  * and a host that sets no interval keeps every writer, as before.
  *
- * There is one other eviction path: `evict`, for a writer another process has
- * rejected. Without it, the first time a second host opens the same
+ * There is one other way out: a lease's `evict`, for a writer another process
+ * has taken over. Without it, the first time a second host opens the same
  * conversation, this host's cached writer fails every request forever.
  */
 
@@ -69,6 +69,20 @@ export interface ConversationLease {
    * out, or a sweep would close a writer another caller still holds.
    */
   release(): void
+  /**
+   * Drops this writer from the pool so the next `lease` opens a fresh one. For
+   * a writer another process has taken over. The old handle is closed in the
+   * background, and whatever its close throws is swallowed, because a dead
+   * writer's cleanup must not take a live request down.
+   *
+   * Only this writer goes. Several requests can find the same writer dead, and
+   * the later ones must not close the replacement the first one opened, because
+   * a run may already be writing through it.
+   *
+   * Other leases are ignored on purpose. A writer that was taken over is
+   * already useless to whoever holds it.
+   */
+  evict(): void
 }
 
 interface Entry {
@@ -128,33 +142,18 @@ export class ConversationPool {
       release: () => {
         if (released) return
         released = true
-        // The captured entry, not a fresh lookup: `evict` may have replaced it,
-        // and this lease belongs to the writer it was taken against.
+        // The captured entry, not a fresh lookup: an eviction may have replaced
+        // it, and this lease belongs to the writer it was taken against.
         held.leases -= 1
       },
+      evict: () => {
+        if (this.#entries.get(key) !== held) return
+        this.#entries.delete(key)
+        void conversation.close().catch(() => {
+          // Already taken over or already closed — either way, gone.
+        })
+      },
     }
-  }
-
-  /**
-   * Drops the cached writer so the next `lease` opens a fresh one. For a writer
-   * another process has taken over. The old handle is closed in the
-   * background, and whatever its close throws is swallowed, because a dead
-   * writer's cleanup must not take a live request down.
-   *
-   * Leases are ignored on purpose. A writer that was taken over is already useless to
-   * whoever holds it, and the caller evicting it is about to take a lease on
-   * its replacement.
-   */
-  evict(scope: ConversationScope): void {
-    const key = poolKey(scope)
-    const entry = this.#entries.get(key)
-    if (entry === undefined) return
-    this.#entries.delete(key)
-    void entry.opening
-      .then((opened) => opened.close())
-      .catch(() => {
-        // Already taken over or already closed — either way, gone.
-      })
   }
 
   /**

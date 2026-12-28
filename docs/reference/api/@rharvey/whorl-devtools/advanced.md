@@ -119,12 +119,18 @@ using<T>(
 ): Promise<T>;
 ```
 
-Runs `use` with this conversation's writer. When another process opened a
-writer on the conversation since this one was opened, such as the `whorl`
-CLI archiving it, the old writer's write is rejected and the writer stays
-broken. So this drops it and runs `use` once more on a fresh writer. The
-rejected write wrote nothing, and the fresh writer reads the log again
-before it accepts anything.
+Runs `use` with this conversation's writer. Another process, such as the
+app these dev tools sit beside or the `whorl` CLI archiving a
+conversation, may have written to it since this writer was opened.
+
+- **A write is then rejected,** and the writer stays broken. So this drops
+  it and runs `use` once more on a fresh writer. The rejected write wrote
+  nothing, and the fresh writer reads the log again before it accepts
+  anything.
+- **A refusal may be wrong,** because it is decided from the writer's own
+  copy of the conversation. So the writer catches up and `use` runs once
+  more. That leaves the conversation with the other process, because opening
+  a fresh writer here would end a turn it is still running.
 
 ###### Type Parameters
 

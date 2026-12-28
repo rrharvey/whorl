@@ -697,6 +697,74 @@ describe('archiving a conversation', () => {
     expect(await list()).toMatchObject({ matched: 1, conversations: [{ archived: false }] })
   })
 
+  it('takes a message after another process wrote one, and names the real head when it refuses', async () => {
+    await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    await settledHead(port)
+
+    const context = {
+      traceId: traceId('trace_app'),
+      initiator: 'user' as const,
+      principal: principalId('app'),
+    }
+    const app = await openConversation(driver, SCOPE, { secretHashKey: SECRET_HASH_KEY })
+    const say = async (text: string): Promise<string> => {
+      const said = await app.appendMessage({
+        ...context,
+        expectedHeadNodeId: app.head,
+        role: 'user',
+        parts: [inlineText(text, ['user-content'])],
+      })
+      if (!said.ok) throw new Error(`expected the write to land, got ${said.reason}`)
+      return said.head
+    }
+
+    const refusedAt = async (): Promise<unknown> =>
+      (
+        await postTo(port, path('messages'), {
+          principal: PRINCIPAL,
+          text: 'too late',
+          expectedHeadNodeId: null,
+        })
+      ).body
+    const first = await say('from the app')
+    expect(await refusedAt()).toMatchObject({ reason: 'stale-head', actualHead: first })
+    // The refusal wrote nothing, so the app still has the conversation.
+    const second = await say('still the app')
+
+    const sent = await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'from the dev tools',
+      expectedHeadNodeId: second,
+    })
+    expect(sent.status).toBe(202)
+  })
+
+  it('archives again after another process unarchived the conversation', async () => {
+    await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    await settledHead(port)
+    await postTo(port, path('archive'), { principal: PRINCIPAL })
+
+    const outside = await openConversation(driver, SCOPE, { secretHashKey: SECRET_HASH_KEY })
+    await outside.unarchive({
+      traceId: traceId('trace_cli'),
+      initiator: 'user',
+      principal: principalId('devtools'),
+    })
+    await outside.close()
+
+    const again = await postTo(port, path('archive'), { principal: PRINCIPAL })
+    expect(again.body).toEqual({ ok: true, archived: true, changed: true })
+    expect(await list('only')).toMatchObject({ matched: 1 })
+  })
+
   it('answers 501 with no host', async () => {
     const readOnly = createDevtoolsServer({ driver })
     try {

@@ -75,7 +75,7 @@ import {
   type TreeEventType,
 } from './events.js'
 import { secretHasher, type SecretHasher, type SecretHashKey } from './content.js'
-import { applyEvent, foldStream, type ConversationTree } from './fold.js'
+import { applyEvent, applyRecords, foldStream, type ConversationTree } from './fold.js'
 import type { MessageNode } from './node.js'
 
 /**
@@ -126,6 +126,9 @@ export class ConversationDeletedError extends Error {
   }
 }
 
+/** How many events one read asks for while a writer catches up. */
+const CATCH_UP_BATCH = 256
+
 /** One shared rejection: it carries nothing, so there is nothing to build per call. */
 const DELETED = { ok: false, reason: 'deleted' } as const
 
@@ -156,6 +159,8 @@ export class ConversationWriter {
   readonly #now: () => number
   readonly #hashSecret: SecretHasher
   #tree: ConversationTree
+  /** The last event {@link catchUp} read, or 0 when no other writer has written. */
+  #caughtUpTo = 0
   /** Serializes commands, so a head check never races a flush in flight. */
   #queue: Promise<unknown> = Promise.resolve()
 
@@ -207,7 +212,7 @@ export class ConversationWriter {
    * message bind the conversation, since the binding has to land at seq 1.
    */
   get empty(): boolean {
-    return this.#log.bufferedSeq === 0
+    return this.#log.bufferedSeq === 0 && this.#caughtUpTo === 0
   }
 
   /**
@@ -404,6 +409,41 @@ export class ConversationWriter {
       const staged = this.#write(type, version, context, payload, refs)
       await this.#log.flushThrough(staged.seq)
       return { seq: staged.seq, eventId: staged.event.id }
+    })
+  }
+
+  /**
+   * Reads what another writer has added to this conversation since this one
+   * last looked, and answers whether there was anything. `driver` is the one
+   * this conversation was opened on.
+   *
+   * A writer decides from its own copy of the conversation. Once another
+   * process opens the conversation and writes to it, that copy is out of date,
+   * and a refusal decided from it may be wrong. So a caller that keeps a writer
+   * open calls this after a refusal, and runs the command once more when it
+   * answers true.
+   *
+   * It does not take the conversation back. The other process can still write,
+   * and a write from this one is still rejected with a `StaleEpochError`, which
+   * is the sign to open the conversation again.
+   */
+  catchUp(driver: StorageDriver): Promise<boolean> {
+    // In line with the commands, so an event this writer has on its way to disk
+    // is never taken for someone else's.
+    return this.#serialize(async () => {
+      const known = Math.max(this.#log.durableSeq, this.#caughtUpTo)
+      let last = known
+      for (;;) {
+        // Each read starts where the last one ended, so these cannot run in parallel.
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        const batch = await driver.read(this.stream, last + 1, CATCH_UP_BATCH)
+        this.#tree = applyRecords(this.#tree, batch)
+        last = batch.at(-1)?.seq ?? last
+        if (batch.length < CATCH_UP_BATCH) break
+      }
+      if (last === known) return false
+      this.#caughtUpTo = last
+      return true
     })
   }
 

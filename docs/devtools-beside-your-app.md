@@ -104,10 +104,9 @@ await server.listen(4319)
 
 ## Good to know
 
-- **Chat in your app's conversations only from your app.** If you send a message from the dev tools
-  into a conversation your app has open, the server refuses your app's next
-  messages there until it restarts or lets the conversation go. To talk to the agent in the dev
-  tools, start a new conversation there.
+- **Take turns.** You can send a message from the dev tools into a conversation your app has open,
+  then go on in your app. Wait for each answer to finish first. A message sent from the other side
+  takes the conversation over, and the answer still being written there is lost.
 - **Keep it on your own computer.** The dev tools have no login and show every conversation in the
   database. Point them at a development database.
 - **An answer appears once it is finished,** not word by word. With SQLite, a message can also take
@@ -118,8 +117,3 @@ await server.listen(4319)
 
 [The dev tools](./devtools.md) covers the rest of the screen, and
 [putting your agent on a server](./hosting.md) covers the app's side.
-
-## Open issues
-
-- A server refuses every message after another process writes to its conversation
-  ([#200](https://github.com/rrharvey/whorl/issues/200))
