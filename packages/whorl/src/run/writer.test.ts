@@ -44,8 +44,8 @@ import {
   STEP_COMPLETED,
   STEP_STARTED,
   type ContextAssembledPayload,
-  TOOL_PROGRESS,
-  type ToolProgress,
+  RUN_PROGRESS,
+  type RunProgress,
   type TransientRunEvent,
 } from './events.js'
 import { resolveConfig } from './policy.js'
@@ -399,12 +399,12 @@ describe('initiator', () => {
   })
 })
 
-/** A transient event the model's own output makes, which leaves out a tool's progress. */
-type ModelDelta = Exclude<TransientRunEvent, ToolProgress>
+/** A transient event the model's own output makes, which leaves out progress. */
+type ModelDelta = Exclude<TransientRunEvent, RunProgress>
 
 function keepDeltas(seen: ModelDelta[]): (event: TransientRunEvent) => void {
   return (event) => {
-    if (event.type !== TOOL_PROGRESS) seen.push(event)
+    if (event.type !== RUN_PROGRESS) seen.push(event)
   }
 }
 

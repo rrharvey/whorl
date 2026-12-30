@@ -34,7 +34,12 @@ const TOOL_CALL_DENIED = 'tool.call.denied'
 const TOOL_CALL_COMPLETED = 'tool.call.completed'
 const TOOL_CALL_FAILED = 'tool.call.failed'
 const TOOL_CALL_EXPIRED = 'tool.call.expired'
-const TOOL_PROGRESS = 'tool.progress'
+const MESSAGE_APPENDED = 'message.appended'
+const RUN_PROGRESS = 'run.progress'
+const RUN_PAUSED = 'run.paused'
+const RUN_COMPLETED = 'run.completed'
+const RUN_FAILED = 'run.failed'
+const RUN_CANCELLED = 'run.cancelled'
 
 /**
  * The text streamed so far for one answer, before its durable event arrives.
@@ -77,20 +82,33 @@ export interface ToolCallProgress {
   readonly arguments?: ClientContent
   /**
    * The last progress the tool sent, in whatever shape the host's tool writes.
-   * Absent until it sends some, and again after a reconnect until it sends
-   * more. It is a hint for display: the host may drop any of it.
+   * Absent until it sends some. It is a hint for display: the host may drop
+   * any of it.
    */
   readonly progress?: JsonValue
 }
 
 /**
- * What the client shows ahead of the log: streamed text and tool calls still in flight.
+ * The last thing a hook, a reply check or a resolver said it was doing.
+ *
+ * @internal
+ */
+export interface RunProgressState {
+  readonly runId: RunId
+  readonly data: JsonValue
+}
+
+/**
+ * What the client shows ahead of the log: streamed text, tool calls still in
+ * flight, and what the run last said it was doing.
  *
  * @internal
  */
 export interface ReconciledState {
   readonly deltas: ReadonlyMap<EventId, DeltaProgress>
   readonly toolCalls: ReadonlyMap<ToolCallId, ToolCallProgress>
+  /** Absent until something outside a tool call sends some, and once it is out of date. */
+  readonly progress?: RunProgressState
 }
 
 export const EMPTY_RECONCILED: ReconciledState = { deltas: new Map(), toolCalls: new Map() }
@@ -123,7 +141,21 @@ function applyDelta(state: ReconciledState, event: ClientEvent): ReconciledState
     text: (existing?.text ?? '') + text,
     lastIndex: deltaIndex,
   }
-  return { ...state, deltas: new Map(state.deltas).set(anchor, next) }
+  return {
+    ...withoutProgress(state, event.runId),
+    deltas: new Map(state.deltas).set(anchor, next),
+  }
+}
+
+/**
+ * Drops the run's progress, because something newer says what the run is doing.
+ * With no `runId`, drops whatever is held.
+ */
+function withoutProgress(state: ReconciledState, runId?: RunId): ReconciledState {
+  if (state.progress === undefined) return state
+  if (runId !== undefined && runId !== state.progress.runId) return state
+  const { progress: _dropped, ...rest } = state
+  return rest
 }
 
 /** A model response landing (successfully or not) means every delta for its step is now superseded. */
@@ -164,6 +196,20 @@ function upsertToolCall(
 }
 
 /**
+ * Keeps the latest progress: on its call when a tool sent it, and beside the
+ * run when a hook, a reply check or a resolver did.
+ */
+function applyProgress(state: ReconciledState, event: ClientEvent): ReconciledState {
+  const { payload, runId, toolCallId } = event
+  if (runId === undefined || !isRecord(payload) || payload['data'] === undefined) return state
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- parsed from a JSON frame
+  const data = payload['data'] as JsonValue
+  return toolCallId === undefined
+    ? { ...state, progress: { runId, data } }
+    : applyCallProgress(state, toolCallId, data, runId)
+}
+
+/**
  * Keeps the latest progress on its call, and adds the call when this state does
  * not hold it yet.
  *
@@ -173,20 +219,19 @@ function upsertToolCall(
  * arguments. Progress for a call whose result is already in the tree adds an
  * entry that `reconcileAgainstTree` drops in the same step.
  */
-function applyProgress(state: ReconciledState, event: ClientEvent): ReconciledState {
-  const { payload, toolCallId } = event
-  if (toolCallId === undefined || !isRecord(payload) || payload['data'] === undefined) return state
+function applyCallProgress(
+  state: ReconciledState,
+  toolCallId: ToolCallId,
+  data: JsonValue,
+  runId: RunId,
+): ReconciledState {
   // A call that reports is running, unless its outcome got here first.
   const completed = state.toolCalls.get(toolCallId)?.status === 'completed'
   return upsertToolCall(
     state,
     toolCallId,
-    {
-      status: completed ? 'completed' : 'started',
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- parsed from a JSON frame
-      progress: payload['data'] as JsonValue,
-    },
-    event.runId,
+    { status: completed ? 'completed' : 'started', progress: data },
+    runId,
   )
 }
 
@@ -202,8 +247,19 @@ export function applyClientEvent(state: ReconciledState, event: ClientEvent): Re
     case MODEL_RESPONSE_COMPLETED:
     case MODEL_RESPONSE_FAILED:
       return clearDeltasForStep(state, event)
-    case TOOL_PROGRESS:
+    case RUN_PROGRESS:
       return applyProgress(state, event)
+    // The answer, or the message that asks for tool calls, takes the place of
+    // whatever was being done to get there.
+    case MESSAGE_APPENDED:
+      return isRecord(event.payload) && event.payload['role'] === 'assistant'
+        ? withoutProgress(state)
+        : state
+    case RUN_PAUSED:
+    case RUN_COMPLETED:
+    case RUN_FAILED:
+    case RUN_CANCELLED:
+      return withoutProgress(state, event.runId)
     case TOOL_CALL_REQUESTED: {
       if (event.toolCallId === undefined) return state
       const payload = event.payload
@@ -317,17 +373,26 @@ export function reconcileAgainstTree(
  * Streamed text goes, because deltas have no `seq` and are never replayed, so
  * what the last connection streamed may have holes. The watched run's tool
  * calls stay. They come from durable events, and the new connection resumes
- * after the last of those, so a dropped call would never be sent again. Their
- * progress goes, for the same reason streamed text does. The
+ * after the last of those, so a dropped call would never be sent again. The
  * calls of any other run go, because the client no longer hears how they end.
  * Watching that run again replays it from its start.
+ *
+ * The watched run's progress stays too. Each report stands on its own, unlike a
+ * piece of text, and what ends it is a durable event or the next delta.
+ * The client opens a new connection itself right after a send, just when the
+ * turn starts to say what it is doing.
  */
 export function resetOnReconnect(
   state: ReconciledState,
   watchedRunId: string | undefined,
 ): ReconciledState {
-  const kept = [...state.toolCalls]
-    .filter(([, call]) => call.runId !== undefined && call.runId === watchedRunId)
-    .map(([id, { progress: _dropped, ...call }]) => [id, call] as const)
-  return { deltas: EMPTY_RECONCILED.deltas, toolCalls: new Map(kept) }
+  const kept = [...state.toolCalls].filter(
+    ([, call]) => call.runId !== undefined && call.runId === watchedRunId,
+  )
+  const { progress } = state
+  return {
+    deltas: EMPTY_RECONCILED.deltas,
+    toolCalls: new Map(kept),
+    ...(progress === undefined || progress.runId !== watchedRunId ? {} : { progress }),
+  }
 }

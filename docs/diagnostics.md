@@ -53,7 +53,7 @@ A **sink** is where the records go:
 
 - **Error messages.** Set `revealErrorMessages: true` if the place you send to is as private as your
   database.
-- **Streamed text.** `deltaSink` reports the pieces of an answer, and each tool's progress, as they
+- **Streamed text.** `deltaSink` reports the pieces of an answer, and your code's progress, as they
   arrive. It sends their size and never their content. This helps when streams break halfway.
 - **Slow readers.** `watchReaderLag` tells you when metrics or audit falls behind. Watch this one,
   because a reader that stopped holds up every [deletion](./deleting-a-conversation.md).

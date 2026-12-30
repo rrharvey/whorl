@@ -10,7 +10,29 @@
  * step, right before `decide`.
  */
 
-import type { ContentPart } from '../events/index.js'
+import type { ContentPart, JsonValue } from '../events/index.js'
+
+/**
+ * What a resolver is given beside the reference.
+ *
+ * @stable
+ */
+export interface ResolverContext {
+  /**
+   * Tells the clients on this conversation what the resolver is doing, such as
+   * `progress({ label: 'Loading your plan' })`. Works as `progress` on a
+   * tool's context does. Does nothing outside a turn, such as when the host
+   * writes a slot itself or the dev tools read one back.
+   */
+  readonly progress: (data: JsonValue) => void
+}
+
+/**
+ * For a resolver called outside a turn, where no client is watching a run.
+ *
+ * @internal
+ */
+export const OUTSIDE_A_TURN: ResolverContext = { progress: () => {} }
 
 /**
  * Turns a reference stored in a slot into the content the model sees. A host
@@ -23,7 +45,8 @@ export interface Resolver {
   readonly id: string
   /** Combined with `id` as `id@version` on `context.assembled`'s `resolverVersions`. Bump for any output change. */
   readonly version: string
-  resolve(ref: string, versionId: string): Promise<ContentPart>
+  /** The content must depend on `ref` and `versionId` alone. */
+  resolve(ref: string, versionId: string, context: ResolverContext): Promise<ContentPart>
 }
 
 /**

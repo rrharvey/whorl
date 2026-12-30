@@ -1,7 +1,7 @@
 # 0003. Streamed text stays out of the log
 
 **Status:** accepted, except that
-[record 0082](./0082-a-tools-progress-is-a-hint-nothing-depends-on.md) added a transient event that
+[record 0082](./0082-progress-is-a-hint-nothing-depends-on.md) added a transient event that
 repeats nothing. Recorded on 2026-12-05 from the original design notes in
 `event-log.md`.
 

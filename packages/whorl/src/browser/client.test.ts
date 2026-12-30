@@ -16,6 +16,7 @@ import {
   type RenderInput,
   type Renderer,
 } from '../run/index.js'
+import { proposalHookRegistry } from '../run/hook.js'
 import { ModelStreamError } from '../run/model.js'
 import {
   toolRegistry,
@@ -305,15 +306,12 @@ describe('createConversationClient', () => {
     ['a read-only', readOnly],
     ['an effectful', effectful],
   ])('shows the progress of %s tool while it runs', async (_kind, handlerOf) => {
-    const until = { finished: false }
-    // Reports until the test lets it end. The client opens a new connection to
-    // watch the run it started, and misses what is sent before that.
+    const until = Promise.withResolvers<void>()
+    // Reports once, right after the send that makes the client open a new
+    // connection to watch the run.
     const handler = handlerOf(async (_args, { progress }) => {
-      while (!until.finished) {
-        progress({ phase: 'reading', done: 1 })
-        // oxlint-disable-next-line eslint/no-await-in-loop -- one report at a time
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
+      progress({ phase: 'reading', done: 1 })
+      await until.promise
       return { content: 'two notes' }
     })
     const client = await setup({
@@ -331,9 +329,73 @@ describe('createConversationClient', () => {
       { name: 'search', status: 'started', progress: { phase: 'reading', done: 1 } },
     ])
 
-    until.finished = true
+    until.resolve()
     await waitFor(() => client.getState().activeRun?.finished === true)
     expect(client.getState().pendingToolCalls).toStrictEqual([])
+  })
+
+  it('shows what a hook says once before the first answer, until the answer arrives', async () => {
+    const until = Promise.withResolvers<void>()
+    const client = await setup({
+      hooks: proposalHookRegistry([
+        {
+          id: 'load-notes',
+          version: '1',
+          // Speaks once, as the turn starts. The client is then opening a new
+          // connection to watch the run, and has to keep what it heard before.
+          run: async ({ progress }) => {
+            progress({ label: 'Loading your notes' })
+            await until.promise
+          },
+        },
+      ]),
+    })
+    await waitFor(() => client.getState().connectionStatus === 'live')
+
+    const watching = statesOf(client)
+    await client.sendMessage('find my notes')
+    // Live again, on the connection that watches the run.
+    await waitFor(
+      () =>
+        watching.states.some((state) => state.connectionStatus === 'reconnecting') &&
+        client.getState().connectionStatus === 'live' &&
+        client.getState().activeRun?.progress !== undefined,
+    )
+    expect(client.getState().activeRun).toMatchObject({
+      finished: false,
+      progress: { label: 'Loading your notes' },
+    })
+    expect(client.getState().pendingToolCalls).toStrictEqual([])
+
+    until.resolve()
+    await waitFor(() => client.getState().messages.length === 2)
+    expect(client.getState().activeRun).not.toHaveProperty('progress')
+  })
+
+  it('shows what a reply check says while it holds back the answer', async () => {
+    const until = Promise.withResolvers<void>()
+    const client = await setup({
+      guardrails: [
+        {
+          id: 'links',
+          version: '1',
+          check: async ({ progress }) => {
+            progress('Checking the links')
+            await until.promise
+            return { verdict: 'allow' }
+          },
+        },
+      ],
+    })
+    await waitFor(() => client.getState().connectionStatus === 'live')
+    await client.sendMessage('hello')
+    await waitFor(() => client.getState().activeRun?.progress !== undefined)
+    expect(client.getState().activeRun?.progress).toBe('Checking the links')
+    expect(client.getState().streamingText).toBeUndefined()
+
+    until.resolve()
+    await waitFor(() => client.getState().activeRun?.finished === true)
+    expect(client.getState().activeRun).not.toHaveProperty('progress')
   })
 
   it('a fresh client discovers an in-flight paused run from the conversation stream', async () => {

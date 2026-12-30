@@ -143,7 +143,7 @@ import {
   type PriorStatement,
   type PriorStatements,
 } from './policy.js'
-import { callProgress } from './progress.js'
+import { openProgress, resolversWithProgress, withProgress } from './progress.js'
 import {
   mediaWeight,
   type Block,
@@ -727,6 +727,7 @@ export async function runSteps(
 
     const assembledAt = now()
     const hooks = request.hooks?.hooks ?? NO_HOOKS.hooks
+    const resolvers = resolversWithProgress(request.slots?.resolvers ?? NO_RESOLVERS, run, refs)
     const hookDeviations: Deviation[] = []
     const proposalHookVersions: ProposalHookVersion[] = []
 
@@ -750,7 +751,7 @@ export async function runSteps(
           conversation: request.conversation,
           run,
           declarations: request.slots?.declarations ?? [],
-          resolvers: request.slots?.resolvers ?? NO_RESOLVERS,
+          resolvers,
           context: request.context,
           host: request.hostContext,
         })
@@ -781,7 +782,9 @@ export async function runSteps(
             // them — the same reason every other await in this file is
             // inside its loop rather than collected and run together.
             // oxlint-disable-next-line eslint/no-await-in-loop
-            await hook.run({ ...hookContext, compact })
+            await withProgress(run, refs, (progress) =>
+              hook.run({ ...hookContext, compact, progress }),
+            )
           } catch (error) {
             if (hook.bestEffort !== true) {
               throw error instanceof AssemblyError
@@ -814,7 +817,7 @@ export async function runSteps(
       headBefore = request.conversation.head
       const slots = await resolveTurnSlots(
         request.slots?.declarations ?? [],
-        request.slots?.resolvers ?? NO_RESOLVERS,
+        resolvers,
         request.driver,
         request.conversation,
         run,
@@ -1398,7 +1401,7 @@ async function judgeChain(
   guardrails: readonly Guardrail[],
   response: ModelResponse,
   refs: StageRefs,
-  input: Omit<GuardrailInput, 'text' | 'retriesUsed'>,
+  input: Omit<GuardrailInput, 'text' | 'retriesUsed' | 'progress'>,
   retries: RetryRoom,
   now: () => number,
 ): Promise<Judged | { readonly retry: AskedRetry }> {
@@ -1462,7 +1465,7 @@ async function judge(
   guardrail: Guardrail,
   response: ModelResponse,
   refs: StageRefs,
-  input: Omit<GuardrailInput, 'text' | 'retriesUsed'>,
+  input: Omit<GuardrailInput, 'text' | 'retriesUsed' | 'progress'>,
   retries: RetryRoom,
   now: () => number,
 ): Promise<JudgeOutcome> {
@@ -1484,7 +1487,9 @@ async function judge(
   const startedAt = now()
   let verdict: GuardrailVerdict
   try {
-    verdict = await guardrail.check({ subject: 'reply', ...input, text, retriesUsed })
+    verdict = await withProgress(run, refs, (progress) =>
+      guardrail.check({ subject: 'reply', ...input, text, retriesUsed, progress }),
+    )
   } catch (error) {
     run.stage(
       GUARDRAIL_EVALUATED,
@@ -2085,7 +2090,7 @@ async function executeCall(
         `the call to ${call.name} ran past its limit of ${limitMs} ms`,
       ),
   )
-  const progress = callProgress(run, refs)
+  const progress = openProgress(run, refs)
   let outcome: Executed['outcome']
   try {
     // Started inside an async function, so a handler that throws before it
@@ -2355,7 +2360,13 @@ export async function commitCall(
         conversation: request.conversation,
         run,
         declarations: request.slots?.declarations ?? [],
-        resolvers: request.slots?.resolvers ?? NO_RESOLVERS,
+        // The step alone, not the call: the call has its result by now, so a
+        // client no longer shows it and would show none of what this sends.
+        resolvers: resolversWithProgress(
+          request.slots?.resolvers ?? NO_RESOLVERS,
+          run,
+          refs.stepId === undefined ? {} : { stepId: refs.stepId },
+        ),
         context: request.context,
         refs: { ...refs, toolCallId },
         completedEventId: outcome.slots.completedEventId,

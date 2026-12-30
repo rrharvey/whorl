@@ -123,6 +123,9 @@ To give the model search results on every step, for example, the hook runs the s
 what it found to a slot. [A tool or a hook that writes a slot](./configuring-an-agent.md#slots-resolvers-and-hooks)
 shows the code.
 
+A slow hook can [tell the user what it is doing](./react.md#show-what-your-agent-is-doing) with
+`progress`, which changes nothing the model sees.
+
 If a hook throws, the step fails. A hook with `bestEffort: true` is skipped instead. One set of
 hooks serves every conversation, so read `context.scope` to learn whose turn it is.
 [`ProposalHookContext`](./reference/api/@rharvey/whorl/run.md#proposalhookcontext) lists
@@ -139,6 +142,8 @@ text has changed, the model sees the new text, and the step is marked as one tha
 rebuilt. So **a resolver must return the same text for the same id and version.** `whorl-dev`
 helps by calling it twice the first time, and fails the turn with `unstable-resolver` if the two
 answers differ.
+
+A slow resolver can say what it is doing too, with `progress` in its third argument.
 
 If your store keeps only the latest version, use a plain value. The log then holds exactly what
 the model saw.

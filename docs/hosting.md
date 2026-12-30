@@ -178,8 +178,9 @@ user the new state and let them send again.
 `listConversations` fetches the user's history, a page at a time.
 
 A browser never receives system prompts, tool results or the model's reasoning. It sees a tool's
-arguments only when a person must answer the call, or when the tool sets `showArguments`. Anything a tool sends with
-[`progress`](./react.md#show-what-a-tool-is-doing) goes to the browser as written.
+arguments only when a person must answer the call, or when the tool sets `showArguments`. Anything
+your code sends with [`progress`](./react.md#show-what-your-agent-is-doing) goes to the browser as
+written.
 
 ## The routes
 

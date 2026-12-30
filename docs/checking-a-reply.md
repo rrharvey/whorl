@@ -47,7 +47,9 @@ const noLinks: Guardrail = {
 Add it to the agent as `guardrails: [noLinks]`.
 
 `check` also gets the tool calls the model asked for, the conversation so far with every tool
-result, and your own `host` value. It may be async. `reasons` are saved for you to read later.
+result, and your own `host` value. It may be async. The user waits while it runs, so a slow check
+can [say what it is doing](./react.md#show-what-your-agent-is-doing) with `progress`. `reasons` are
+saved for you to read later.
 
 **`covers`** picks the [steps](./glossary.md#step) to check. For example,
 `covers: (step) => step.toolCalls.length > 0` checks only replies written after a tool was called.

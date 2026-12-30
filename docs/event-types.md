@@ -67,6 +67,7 @@ apart, and the part points to them with a `uri`.
 | `run.paused`                   | Run           | run                  | A run stopped to wait for a client-side tool's result or a person's approval            |
 | `run.recovered`                | Run           | run                  | A later process found the run left open by a crash, and ended it or carried it on       |
 | `run.status.changed`           | Run           | conversation         | A marker on the conversation that one of its runs changed state                         |
+| `run.progress`                 | Run           | none, sent live only | What a tool, hook, reply check or resolver says it is doing                             |
 | `step.started`                 | Step          | run                  | One model call and its tool calls began                                                 |
 | `step.completed`               | Step          | run                  | A step finished                                                                         |
 | `step.failed`                  | Step          | run                  | A step ended without finishing, with the reason                                         |
@@ -96,7 +97,6 @@ apart, and the part points to them with a `uri`.
 | `tool.call.failed`             | Tool          | run                  | A tool call threw or timed out                                                          |
 | `tool.call.expired`            | Tool          | conversation         | A client-side tool call got no result in time                                           |
 | `tool.arguments.delta`         | Tool          | none, sent live only | A piece of a tool call's arguments as they stream in                                    |
-| `tool.progress`                | Tool          | none, sent live only | What a tool says about a call that is still running                                     |
 | `guardrail.evaluated`          | Guardrail     | run                  | A reply check's verdict on a step's text                                                |
 
 <!-- end generated -->
@@ -111,6 +111,9 @@ apart, and the part points to them with a `uri`.
   `cancelled`.
 - **`run.completed`** names a tool call in `endedBy` when a
   [tool ended the turn](./ending-a-turn-from-a-tool.md) and no model wrote the answer.
+- **`run.progress`** is what your code [tells the user's
+  page](./react.md#show-what-your-agent-is-doing) while it works. It names a tool call only when a
+  tool sent it. It is never in the log, and no other event repeats it, so nothing may depend on it.
 - **`run.recovered`** is written after a crash, by `recoverRuns`. It lists each call that never
   finished and what was done about it
   ([Crash recovery](./crash-recovery.md#recovering-after-a-crash)).
@@ -153,9 +156,6 @@ apart, and the part points to them with a `uri`.
 - **`tool.call.completed`** carries the result the model read, `isError` and `durationMs`. It says
   nothing of what the tool did inside. [Record that yourself](./host-records.md). It also carries
   `endTurn` and `slots` when the result set them.
-- **`tool.progress`** is what a running tool [tells the user's
-  page](./react.md#show-what-a-tool-is-doing). It is never in the log, and no other event repeats
-  it, so nothing may depend on it.
 - **`fixture`**, inside a result's `fulfilledBy`, means an [eval](./evals.md) reused a recorded
   result.
 
