@@ -1,8 +1,8 @@
 /**
- * Live deltas, fanned out in-process.
+ * Live deltas and tool progress, fanned out in-process.
  *
- * `model.output.delta` never touches the log — the only place it is ever
- * observable is the `sink` callback on the one in-flight `runTurn`/
+ * `model.output.delta` and `tool.progress` never touch the log — the only place
+ * they are ever observable is the `sink` callback on the one in-flight `runTurn`/
  * `resumeTurn` call. So the request handler that starts or resumes a run
  * publishes here, keyed by conversation, and every SSE connection watching
  * that conversation subscribes to the same key. Durable events do not need
@@ -21,9 +21,9 @@ export type RunBusListener = (event: ClientEvent) => void
 
 /**
  * Fan-out for transient client events, as an interface so a host can swap in
- * one that crosses processes (Redis, NATS). Deltas are losable echoes — every
- * one is superseded by a later durable event — so a lossy transport is a
- * valid implementation.
+ * one that crosses processes (Redis, NATS). It may lose events: a later durable
+ * event supersedes every delta, and a tool's progress is a hint nothing depends
+ * on. So a lossy transport is a valid implementation.
  *
  * @stable
  */

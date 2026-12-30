@@ -3,7 +3,12 @@ import { conversationId, runId, stepId, toolCallId } from '../events/index.js'
 import { eventId } from '../events/ids.js'
 import { describe, expect, it } from 'vitest'
 import { applyClientEvent as applyToTree, EMPTY_TREE } from './fold.js'
-import { applyClientEvent, EMPTY_RECONCILED, reconcileAgainstTree } from './reconcile.js'
+import {
+  applyClientEvent,
+  EMPTY_RECONCILED,
+  reconcileAgainstTree,
+  resetOnReconnect,
+} from './reconcile.js'
 
 const CONVO = conversationId('conv_1')
 const RUN = runId('run_1')
@@ -125,6 +130,69 @@ describe('applyClientEvent (tool calls)', () => {
       payload: {},
     }
     expect(applyClientEvent(EMPTY_RECONCILED, event)).toBe(EMPTY_RECONCILED)
+  })
+})
+
+function progressEvent(payload: unknown): ClientEvent {
+  return {
+    id: eventId(fresh()),
+    type: 'tool.progress',
+    durability: 'transient',
+    ts: 0,
+    conversationId: CONVO,
+    runId: RUN,
+    stepId: STEP,
+    toolCallId: CALL,
+    payload,
+  }
+}
+
+describe('applyClientEvent (tool progress)', () => {
+  it('keeps the latest progress beside the call, through later status changes', () => {
+    let state = EMPTY_RECONCILED
+    state = applyClientEvent(state, toolEvent('tool.call.requested', { name: 'search' }))
+    state = applyClientEvent(state, toolEvent('tool.call.started'))
+    state = applyClientEvent(state, progressEvent({ index: 0, data: 'searching' }))
+    state = applyClientEvent(state, progressEvent({ index: 1, data: { done: 2 } }))
+    state = applyClientEvent(state, toolEvent('tool.call.completed'))
+    expect(state.toolCalls.get(CALL)).toStrictEqual({
+      toolCallId: CALL,
+      runId: RUN,
+      name: 'search',
+      status: 'completed',
+      progress: { done: 2 },
+    })
+  })
+
+  it('adds the call when progress arrives before the call’s own events', () => {
+    const state = applyClientEvent(EMPTY_RECONCILED, progressEvent({ index: 0, data: null }))
+    expect(state.toolCalls.get(CALL)).toStrictEqual({
+      toolCallId: CALL,
+      runId: RUN,
+      status: 'started',
+      progress: null,
+    })
+  })
+
+  it('moves an approved call to started, and leaves a completed one completed', () => {
+    const late = progressEvent({ index: 0, data: 'reading' })
+    const approved = applyClientEvent(EMPTY_RECONCILED, toolEvent('tool.call.authorized'))
+    expect(applyClientEvent(approved, late).toolCalls.get(CALL)?.status).toBe('started')
+    const completed = applyClientEvent(EMPTY_RECONCILED, toolEvent('tool.call.completed'))
+    expect(applyClientEvent(completed, late).toolCalls.get(CALL)?.status).toBe('completed')
+  })
+
+  it('ignores a payload with no data', () => {
+    expect(applyClientEvent(EMPTY_RECONCILED, progressEvent({ index: 0 }))).toBe(EMPTY_RECONCILED)
+    expect(applyClientEvent(EMPTY_RECONCILED, progressEvent('half'))).toBe(EMPTY_RECONCILED)
+  })
+
+  it('a new connection keeps the watched run’s call and drops its progress', () => {
+    const state = applyClientEvent(EMPTY_RECONCILED, progressEvent({ index: 0, data: 'searching' }))
+    expect([...resetOnReconnect(state, RUN).toolCalls.values()]).toStrictEqual([
+      { toolCallId: CALL, runId: RUN, status: 'started' },
+    ])
+    expect(resetOnReconnect(state, undefined).toolCalls.size).toBe(0)
   })
 })
 

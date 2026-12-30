@@ -143,6 +143,7 @@ import {
   type PriorStatement,
   type PriorStatements,
 } from './policy.js'
+import { callProgress } from './progress.js'
 import {
   mediaWeight,
   type Block,
@@ -1985,7 +1986,7 @@ async function runCall(
   // Only reached with no fulfiller — the fulfiller branch above returns. That
   // is what makes "a tool that changes the world never runs under a replay"
   // a fact about the control flow rather than a rule to remember.
-  const executed = await executeCall(run.runId, handler, call, resolved, options)
+  const executed = await executeCall(run, refs, handler, call, resolved, options)
   return settleCall(run, refs, call.name, executed, options.endingChecked)
 }
 
@@ -2061,10 +2062,12 @@ interface Executed {
 
 /**
  * The second stage of a call: runs the handler and times it. A handler that
- * throws becomes a failure, so this never throws itself.
+ * throws becomes a failure, so this never throws itself. `refs` names the call,
+ * for the progress its handler sends.
  */
 async function executeCall(
-  runId: RunId,
+  run: RunWriter,
+  refs: StageRefs,
   handler: ToolHandler,
   call: ToolCall,
   resolved: ResolvedCall,
@@ -2082,6 +2085,7 @@ async function executeCall(
         `the call to ${call.name} ran past its limit of ${limitMs} ms`,
       ),
   )
+  const progress = callProgress(run, refs)
   let outcome: Executed['outcome']
   try {
     // Started inside an async function, so a handler that throws before it
@@ -2091,7 +2095,8 @@ async function executeCall(
         toolCallId: call.toolCallId,
         idempotencyKey: resolved.key,
         ...(callLimit.signal === undefined ? {} : { signal: callLimit.signal }),
-        ...whoseCall(runId, options, path),
+        ...whoseCall(run.runId, options, path),
+        progress: progress.send,
       }))()
     const raced = await raceLimit(running, callLimit.signal)
     outcome =
@@ -2116,6 +2121,7 @@ async function executeCall(
       }
     }
   } finally {
+    progress.end()
     callLimit.stop()
   }
   return { outcome, durationMs: options.now() - at }
@@ -2273,7 +2279,8 @@ async function runBatch(
       const { resolved } = member
       stageStarted(run, refsOf(member), resolved.declared, resolved.key, batch)
       executed[index] = await executeCall(
-        run.runId,
+        run,
+        refsOf(member),
         member.handler,
         member.call,
         resolved,
@@ -2527,6 +2534,8 @@ async function asksApproval(
       idempotencyKey: resolved.key,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       ...whoseCall(runId, options),
+      // The call has not started, so there is no progress to tell anyone about.
+      progress: () => {},
     })
   } catch (error) {
     return {
@@ -2623,7 +2632,7 @@ export async function settleDecision(
     )
   }
   if (!(await beginCall(run, refs, declared, key))) return undefined
-  const executed = await executeCall(run.runId, handler, call, resolved, options)
+  const executed = await executeCall(run, refs, handler, call, resolved, options)
   return settleCall(run, refs, call.name, executed, options.endingChecked)
 }
 

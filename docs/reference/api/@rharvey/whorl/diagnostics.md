@@ -223,7 +223,8 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 
 **`Stable`**
 
-One transient event — a token delta, or a partial tool argument.
+One transient event: a token delta, a partial tool argument, or a tool's
+progress.
 
 The text is not here. Deltas are the largest thing diagnostics could produce
 and almost all of their value is in the timing, so what is kept is when one
@@ -260,7 +261,7 @@ readonly conversationId: ConversationId;
 readonly deltaIndex: number;
 ```
 
-Which delta this is within its message, counting from 0.
+Which one this is within its model request, or its tool call for progress, counting from 0.
 
 ##### eventId
 
@@ -280,7 +281,7 @@ readonly kind: "delta";
 readonly length: number;
 ```
 
-Characters in this delta's text. Never the text.
+Characters in the delta's text, or in the progress as JSON. Never the content.
 
 ##### runId?
 
@@ -1616,7 +1617,7 @@ function deltaSink(options): TransientSink;
 
 **`Stable`**
 
-A transient sink that reports deltas to diagnostics.
+A transient sink that reports deltas and tool progress to diagnostics.
 
 The text never comes through — a delta's value here is that it arrived and
 when, and the durable event that follows restates what it said. Keeping every

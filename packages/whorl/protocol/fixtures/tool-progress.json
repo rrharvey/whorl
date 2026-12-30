@@ -1,0 +1,1092 @@
+{
+  "name": "tool-progress",
+  "description": "A tool reports what it is doing while it runs, and a second tool reports nothing. Progress is a hint: it reaches the client before the events of the call it is about, some of it is lost, and none of it is sent again after a drop.",
+  "protocol": 1,
+  "conversationId": "conv_progress",
+  "connections": [
+    {
+      "note": "search_papers is read-only, so the host does not write its tool.call.requested and tool.call.started until later. Its progress arrives first. Then the connection drops.",
+      "request": {
+        "runId": "run_1"
+      },
+      "frames": [
+        {
+          "event": "message.appended",
+          "id": 1,
+          "data": {
+            "id": "evt_01",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000100,
+            "conversationId": "conv_progress",
+            "seq": 1,
+            "payload": {
+              "nodeId": "node_u1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 42,
+                  "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "What is new on tides, and what time is it?"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 2,
+          "data": {
+            "id": "evt_02",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000200,
+            "conversationId": "conv_progress",
+            "seq": 2,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "run.started",
+          "id": 1,
+          "data": {
+            "id": "evt_03",
+            "type": "run.started",
+            "durability": "durable",
+            "ts": 1770000000300,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "seq": 1,
+            "causedBy": "evt_01",
+            "payload": {
+              "runKind": "conversation"
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 2,
+          "data": {
+            "id": "evt_04",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000000400,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 2,
+            "causedBy": "evt_03",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "caught-up",
+          "data": {
+            "protocol": 1
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 3,
+          "data": {
+            "id": "evt_08",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000800,
+            "conversationId": "conv_progress",
+            "seq": 3,
+            "causedBy": "evt_07",
+            "payload": {
+              "nodeId": "node_a1",
+              "parentNodeId": "node_u1",
+              "role": "assistant",
+              "parts": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_papers",
+                  "name": "search_papers",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 17,
+                    "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                },
+                {
+                  "toolCallId": "call_clock",
+                  "name": "current_time",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 2,
+                    "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "model.response.completed",
+          "id": 5,
+          "data": {
+            "id": "evt_07",
+            "type": "model.response.completed",
+            "durability": "durable",
+            "ts": 1770000000700,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 5,
+            "causedBy": "evt_06",
+            "payload": {
+              "stopReason": "tool-use",
+              "usage": {
+                "inputTokens": 412,
+                "outputTokens": 38
+              },
+              "firstTokenAt": 1770000000250,
+              "lastTokenAt": 1770000000900,
+              "deltaCount": 0
+            }
+          }
+        },
+        {
+          "event": "tool.progress",
+          "data": {
+            "id": "evt_11",
+            "type": "tool.progress",
+            "durability": "transient",
+            "ts": 1770000001100,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "payload": {
+              "index": 0,
+              "data": {
+                "phase": "searching"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.progress",
+          "data": {
+            "id": "evt_12",
+            "type": "tool.progress",
+            "durability": "transient",
+            "ts": 1770000001200,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "payload": {
+              "index": 1,
+              "data": {
+                "phase": "reading",
+                "done": 1,
+                "of": 4
+              }
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 7,
+          "note": "The model asked for two calls. Nothing has said that either one started.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 3,
+              "runSeq": 5,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 9,
+          "note": "Progress makes the call pending, and only the latest is kept. The name and arguments come from the assistant message.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_papers",
+                  "runId": "run_1",
+                  "name": "search_papers",
+                  "status": "started",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 17,
+                    "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  },
+                  "progress": {
+                    "phase": "reading",
+                    "done": 1,
+                    "of": 4
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 3,
+              "runSeq": 5,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "Progress 2 went out while the client was away and is gone. Progress 3 is the next one.",
+      "request": {
+        "runId": "run_1",
+        "sinceConversationSeq": 3,
+        "sinceRunSeq": 5
+      },
+      "frames": [
+        {
+          "event": "caught-up",
+          "data": {
+            "protocol": 1
+          }
+        },
+        {
+          "event": "tool.progress",
+          "data": {
+            "id": "evt_13",
+            "type": "tool.progress",
+            "durability": "transient",
+            "ts": 1770000001300,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "payload": {
+              "index": 3,
+              "data": {
+                "phase": "summarizing"
+              }
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 4,
+          "data": {
+            "id": "evt_15",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000001500,
+            "conversationId": "conv_progress",
+            "seq": 4,
+            "causedBy": "evt_14",
+            "payload": {
+              "nodeId": "node_t1",
+              "parentNodeId": "node_a1",
+              "role": "tool",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 11,
+                  "hash": "sha256:27c4de42df919b36081a04cb18206108f313cdc7d43616fc5a146b5fb1a8e832",
+                  "tags": ["tool-io"],
+                  "kind": "redacted"
+                }
+              ],
+              "toolCallId": "call_papers"
+            }
+          }
+        },
+        {
+          "event": "tool.progress",
+          "data": {
+            "id": "evt_18",
+            "type": "tool.progress",
+            "durability": "transient",
+            "ts": 1770000001800,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "payload": {
+              "index": 4,
+              "data": {
+                "phase": "finishing"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.call.requested",
+          "id": 6,
+          "data": {
+            "id": "evt_09",
+            "type": "tool.call.requested",
+            "durability": "durable",
+            "ts": 1770000000900,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "seq": 6,
+            "causedBy": "evt_08",
+            "payload": {
+              "name": "search_papers",
+              "arguments": {
+                "mediaType": "application/json",
+                "bytes": 17,
+                "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.call.started",
+          "id": 7,
+          "data": {
+            "id": "evt_10",
+            "type": "tool.call.started",
+            "durability": "durable",
+            "ts": 1770000001000,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "seq": 7,
+            "causedBy": "evt_09",
+            "payload": {
+              "name": "search_papers"
+            }
+          }
+        },
+        {
+          "event": "tool.call.completed",
+          "id": 8,
+          "data": {
+            "id": "evt_14",
+            "type": "tool.call.completed",
+            "durability": "durable",
+            "ts": 1770000001400,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "seq": 8,
+            "causedBy": "evt_10",
+            "payload": {
+              "name": "search_papers",
+              "result": {
+                "mediaType": "text/plain",
+                "bytes": 11,
+                "hash": "sha256:27c4de42df919b36081a04cb18206108f313cdc7d43616fc5a146b5fb1a8e832",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              },
+              "isError": false,
+              "durationMs": 184,
+              "fulfilledBy": {
+                "kind": "tool"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.call.requested",
+          "id": 9,
+          "data": {
+            "id": "evt_16",
+            "type": "tool.call.requested",
+            "durability": "durable",
+            "ts": 1770000001600,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_clock",
+            "seq": 9,
+            "causedBy": "evt_15",
+            "payload": {
+              "name": "current_time",
+              "arguments": {
+                "mediaType": "application/json",
+                "bytes": 2,
+                "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.call.started",
+          "id": 10,
+          "data": {
+            "id": "evt_17",
+            "type": "tool.call.started",
+            "durability": "durable",
+            "ts": 1770000001700,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_clock",
+            "seq": 10,
+            "causedBy": "evt_16",
+            "payload": {
+              "name": "current_time"
+            }
+          }
+        },
+        {
+          "event": "tool.call.completed",
+          "id": 11,
+          "data": {
+            "id": "evt_19",
+            "type": "tool.call.completed",
+            "durability": "durable",
+            "ts": 1770000001900,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_clock",
+            "seq": 11,
+            "causedBy": "evt_17",
+            "payload": {
+              "name": "current_time",
+              "result": {
+                "mediaType": "text/plain",
+                "bytes": 5,
+                "hash": "sha256:6c85f2b7fb5fb527d658a97912ec706d6963b5051eaaf03ca2f8329d6f374ea2",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              },
+              "isError": false,
+              "durationMs": 184,
+              "fulfilledBy": {
+                "kind": "tool"
+              }
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 5,
+          "data": {
+            "id": "evt_20",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000002000,
+            "conversationId": "conv_progress",
+            "seq": 5,
+            "causedBy": "evt_19",
+            "payload": {
+              "nodeId": "node_t2",
+              "parentNodeId": "node_t1",
+              "role": "tool",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 5,
+                  "hash": "sha256:6c85f2b7fb5fb527d658a97912ec706d6963b5051eaaf03ca2f8329d6f374ea2",
+                  "tags": ["tool-io"],
+                  "kind": "redacted"
+                }
+              ],
+              "toolCallId": "call_clock"
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 1,
+          "note": "The call is still pending. Its progress went with the old connection.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_papers",
+                  "runId": "run_1",
+                  "name": "search_papers",
+                  "status": "started",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 17,
+                    "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 3,
+              "runSeq": 5,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 2,
+          "note": "The index jumped from 1 to 3, which is how a client can tell one was lost.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_papers",
+                  "runId": "run_1",
+                  "name": "search_papers",
+                  "status": "started",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 17,
+                    "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  },
+                  "progress": {
+                    "phase": "summarizing"
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 3,
+              "runSeq": 5,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 4,
+          "note": "The result settled the call. Progress that arrives after it changes nothing.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 11,
+                      "hash": "sha256:27c4de42df919b36081a04cb18206108f313cdc7d43616fc5a146b5fb1a8e832",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_papers"
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_t1"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 4,
+              "runSeq": 5,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 9,
+          "note": "current_time sent no progress, so its entry has none.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 11,
+                      "hash": "sha256:27c4de42df919b36081a04cb18206108f313cdc7d43616fc5a146b5fb1a8e832",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_papers"
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_t1"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_clock",
+                  "runId": "run_1",
+                  "name": "current_time",
+                  "status": "started",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 2,
+                    "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 4,
+              "runSeq": 10,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 11,
+          "note": "Both results are in the tree. Nothing is in flight.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 11,
+                      "hash": "sha256:27c4de42df919b36081a04cb18206108f313cdc7d43616fc5a146b5fb1a8e832",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_papers"
+                },
+                {
+                  "nodeId": "node_t2",
+                  "parentNodeId": "node_t1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 5,
+                      "hash": "sha256:6c85f2b7fb5fb527d658a97912ec706d6963b5051eaaf03ca2f8329d6f374ea2",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_clock"
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"],
+                "node_t1": ["node_t2"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_t2"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1", "node_t2"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 5,
+              "runSeq": 11,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

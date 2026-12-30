@@ -15,6 +15,7 @@ function context<HostContext>(host: HostContext): ToolContext<HostContext> {
     principal: principalId('usr_1'),
     path: [],
     host,
+    progress: () => {},
   }
 }
 

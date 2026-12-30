@@ -63,16 +63,20 @@ answer, and it is why the field rides on every event.
 
 ### Transient events may be dropped or coalesced
 
-Events with `durability: 'transient'` — token deltas, partial tool arguments — never enter
-the durable log. The channel carrying them is allowed to drop them.
+Events with `durability: 'transient'` never enter the durable log. The channel carrying them
+is allowed to drop them. That is safe because there are only two kinds:
 
-That is safe because every transient event is redundant. Whatever one says turns up again in
-a later durable event. **Never build state from transient events.** Build it from durable
+- **A delta is redundant.** It is a piece of text or of a tool's arguments, and a later durable
+  event carries the whole.
+- **A tool's progress is advisory.** `tool.progress` is a hint about a call that is still
+  running. No later event repeats it, and nothing depends on it.
+
+**Never build state from transient events.** Build it from durable
 ones, and treat the transient channel as a way to show progress sooner.
 
 Deltas order locally only. Each carries `anchorId`, naming the model request or tool call
 being streamed, and `deltaIndex`, counting from 0 per anchor. A gap in `deltaIndex` means
-coalescing or a drop, both legal.
+coalescing or a drop, both legal. Progress carries `index`, counting from 0 per tool call.
 
 ### Echoes are provisional until the durable copy lands
 

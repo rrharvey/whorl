@@ -51,6 +51,8 @@ export type {
   WhorlEvent,
 } from './envelope.js'
 
+export type { JsonValue } from './json.js'
+
 export { type ParseFailure, type ParseResult, type ParseSuccess } from './parse.js'
 
 export { EVENT_TYPES } from './event-types.js'

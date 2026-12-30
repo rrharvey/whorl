@@ -38,10 +38,10 @@ export const ENVELOPE_VERSION = 1
  * `durable` events go through the durable log. They are the only source of
  * state.
  *
- * `transient` events — token deltas, partial tool arguments — skip the log and
- * ride a channel that is allowed to drop them. That is safe because they
- * repeat themselves. Whatever a transient event says turns up again in a later
- * durable event, so a consumer that misses one loses nothing.
+ * `transient` events skip the log and ride a channel that is allowed to drop
+ * them. That is safe for one of two reasons. A token delta or a partial tool
+ * argument turns up again in a later durable event. A tool's progress is
+ * advisory: nothing repeats it, and nothing depends on it.
  *
  * You could work this out from `type`, but then every subscriber would need
  * the whole type list just to filter.
@@ -178,14 +178,15 @@ export type ConversationScopedEvent<
 > = EnvelopeCommon<TType> & ConversationRefs & Sequenced<TPayload>
 
 /**
- * A token delta or a partial tool argument.
+ * A token delta, a partial tool argument, or a tool's progress.
  *
  * These never enter the durable log and never take a sequence number. Both
  * halves matter. The log has no gaps, because nothing droppable ever took a
  * number. And a writer can recover the next `seq` by reading the durable tail,
  * because that tail holds every number ever issued.
  *
- * Ordering is local only. Delta payloads carry their own anchor and index.
+ * Ordering is local only. A delta's payload carries its own anchor and index,
+ * and a progress payload counts within its tool call.
  *
  * @stable
  */

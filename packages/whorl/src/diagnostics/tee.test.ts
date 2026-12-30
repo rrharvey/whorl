@@ -1,4 +1,11 @@
-import { conversationId, principalId, runId, tenantId, traceId } from '../events/index.js'
+import {
+  conversationId,
+  principalId,
+  runId,
+  tenantId,
+  toolCallId,
+  traceId,
+} from '../events/index.js'
 import { eventId } from '../events/ids.js'
 import type { TransientRunEvent } from '../run/index.js'
 import { describe, expect, it } from 'vitest'
@@ -113,6 +120,26 @@ describe('deltaSink', () => {
    * their value is in the timing. What they said is restated by the durable
    * event that follows.
    */
+  it('records a tool’s progress by its index and its size as JSON, never its data', () => {
+    const diagnostics = new MemoryDiagnosticSink()
+    const { payload: _payload, ...common } = delta('')
+    deltaSink({ sink: diagnostics, now: () => 5000 })({
+      ...common,
+      type: 'tool.progress',
+      toolCallId: toolCallId('call_1'),
+      payload: { index: 3, data: { phase: 'reading' } },
+    })
+
+    const record = deltaAt(diagnostics.records, 0)
+    expect(record).toMatchObject({
+      type: 'tool.progress',
+      toolCallId: 'call_1',
+      deltaIndex: 3,
+      length: '{"phase":"reading"}'.length,
+    })
+    expect(JSON.stringify(record)).not.toContain('reading')
+  })
+
   it('never carries the text', () => {
     const diagnostics = new MemoryDiagnosticSink()
     const sink = deltaSink({ sink: diagnostics })

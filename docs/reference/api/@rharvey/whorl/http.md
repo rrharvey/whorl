@@ -365,9 +365,9 @@ The tenant the identity resolver returned. The conversation is always inside it.
 **`Stable`**
 
 Fan-out for transient client events, as an interface so a host can swap in
-one that crosses processes (Redis, NATS). Deltas are losable echoes — every
-one is superseded by a later durable event — so a lossy transport is a
-valid implementation.
+one that crosses processes (Redis, NATS). It may lose events: a later durable
+event supersedes every delta, and a tool's progress is a hint nothing depends
+on. So a lossy transport is a valid implementation.
 
 #### Methods
 

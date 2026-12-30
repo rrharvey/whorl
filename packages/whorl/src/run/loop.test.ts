@@ -42,6 +42,8 @@ import {
   type ModelResponseCompletedPayload,
   type ModelResponseFailedPayload,
   type ToolCallStartedPayload,
+  TOOL_PROGRESS,
+  type ToolProgress,
   type TransientRunEvent,
 } from './events.js'
 import type { Fulfilment, FulfilmentRequest, ToolFulfiller } from './fulfil.js'
@@ -367,11 +369,14 @@ describe('a turn that works', () => {
   })
 })
 
+/** A transient event the model's own output makes, which leaves out a tool's progress. */
+type ModelDelta = Exclude<TransientRunEvent, ToolProgress>
+
 describe('deltas', () => {
   it('reach the sink anchored on the request, gap-free, with no seq', async () => {
     const store = driver()
     const { conversation, causedBy } = await asked(store)
-    const seen: TransientRunEvent[] = []
+    const seen: ModelDelta[] = []
     const adapter = fakeModel({
       deltas: [
         { kind: 'output', text: 'a' },
@@ -381,7 +386,9 @@ describe('deltas', () => {
     })
     const result = await take(store, conversation, causedBy, {
       adapter,
-      sink: (event) => seen.push(event),
+      sink: (event) => {
+        if (event.type !== TOOL_PROGRESS) seen.push(event)
+      },
     })
 
     const events = await runEvents(store, result)

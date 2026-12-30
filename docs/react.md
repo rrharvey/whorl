@@ -186,6 +186,58 @@ If a tool can answer without the user, such as finding a location, do it in an e
 on `toolCallId`. The `call` object changes on every update, so an effect that depends on it would
 answer again.
 
+## Show what a tool is doing
+
+Some tools take a while, and until one ends the user sees nothing new. A tool can say what it is
+doing with `progress`, in the second argument to `run`:
+
+<!-- docs-check setup
+declare function search(query: string): Promise<readonly string[]>
+declare function summarize(notes: readonly string[]): Promise<string>
+-->
+
+```ts
+import { tool } from '@rharvey/whorl'
+
+const searchNotes = tool({
+  name: 'search_notes',
+  description: 'Searches the notes and sums up what it finds.',
+  inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
+  run: async ({ query }, { progress }) => {
+    progress({ label: 'Searching your notes' })
+    const found = await search(String(query))
+    progress({ label: `Reading ${found.length} notes` })
+    return await summarize(found)
+  },
+})
+```
+
+The page finds the latest one on the call, in `pendingToolCalls`:
+
+```tsx
+import type { Conversation } from '@rharvey/whorl-react'
+
+export function ToolProgress({ chat }: { chat: Conversation }) {
+  return chat.pendingToolCalls.map((call) => (
+    <p key={call.toolCallId}>{labelOf(call.progress) ?? 'Working…'}</p>
+  ))
+}
+
+function labelOf(progress: unknown): string | undefined {
+  if (typeof progress !== 'object' || progress === null || !('label' in progress)) return undefined
+  return typeof progress.label === 'string' ? progress.label : undefined
+}
+```
+
+- **Everyone who can open the conversation can see it.** Whorl sends progress exactly as the tool
+  wrote it, so leave out anything private.
+- **It can go missing.** Whorl doesn't save progress. A page that reloads or reconnects waits for
+  the next one, so always have something to show without it.
+- **It can't carry a result.** The model never sees progress. More than 4,096 bytes of JSON throws
+  an error, which fails the call unless the tool catches it.
+
+[Record 0082](./decisions/0082-a-tools-progress-is-a-hint-nothing-depends-on.md) has the reasons.
+
 ## What to expect
 
 - **Call `useConversation` once for each conversation on the page.** Each call opens a connection.

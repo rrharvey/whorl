@@ -348,7 +348,13 @@ function recordedTurns(): Promise<Recording[]> {
       ],
       {
         tools: toolRegistry([
-          { declaration: ECHO, run: (args) => ({ content: `echo: ${String(args['say'])}` }) },
+          {
+            declaration: ECHO,
+            run: (args, { progress }) => {
+              progress({ phase: 'echoing', parts: [1, null] })
+              return { content: `echo: ${String(args['say'])}` }
+            },
+          },
           {
             declaration: BROKEN,
             run: () => {

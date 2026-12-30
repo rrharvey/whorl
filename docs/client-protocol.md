@@ -30,7 +30,7 @@ behaves the same way.
 | ----------------------------- | ------------------------------------------------------------------------------ |
 | `client-protocol.schema.json` | Client events, SSE frames, stream parameters, HTTP request and response bodies |
 | `fixture.schema.json`         | The shape of a fixture file                                                    |
-| `fixtures/*.json`             | Eight recorded conversations with checkpoints                                  |
+| `fixtures/*.json`             | Nine recorded conversations with checkpoints                                   |
 
 The schema uses JSON Schema draft 2020-12. Its root validates one client event. Every other shape
 sits under `$defs` by name: `SseFrame`, `StreamQuery`, `StaleHead`, and so on. The schema describes
@@ -105,7 +105,8 @@ Every client event carries an envelope: `id`, `type`, `durability`, `ts`, `conve
 wall-clock time for display only. `causedBy` may name an event the client never receives.
 
 `durability` splits the events in two. A durable event has a `seq` and is a fact. A transient event
-has no `seq`, may be dropped or merged, and repeats something a later durable event says. `runId`
+has no `seq` and may be dropped. A delta may also be merged, and repeats something a later durable
+event says. `tool.progress` repeats nothing and is only a hint, so a client never depends on it. `runId`
 says which stream a durable event counts on. A durable event with a `runId` counts on that run's
 stream, and one without counts on the conversation's.
 
@@ -136,6 +137,7 @@ stream, and one without counts on the conversation's.
 | `tool.call.started`        | run, for one tool call | `name`                                                                                                                                   |
 | `tool.call.completed`      | run, for one tool call | `name`, `result`, `isError`, `durationMs`, `fulfilledBy`, and optional `endTurn`                                                         |
 | `tool.call.failed`         | run, for one tool call | `code`, `message`, `name`, `durationMs`, and optional `retriable`, `fulfilledBy`                                                         |
+| `tool.progress`            | none, sent live only   | `index`, `data`                                                                                                                          |
 
 <!-- end generated -->
 
@@ -205,12 +207,23 @@ connection to the conversation either way.
 The answer's message often lands before the event that clears its deltas. The reference client shows
 both for that moment, and a client may instead hide the streamed text once the message lands.
 
-**Pending tool calls.** A call becomes pending at `tool.call.requested`, and its status follows
+**Pending tool calls.** A call becomes pending at `tool.call.requested`, or at its first
+`tool.progress` if that comes sooner, and its status follows
 `started` and `completed`. It stays pending until a tool-role message naming its `toolCallId` lands
 in the tree. The assistant message that asked for the call does not settle it, because that is
 exactly when a client shows "waiting for you" on a client-side tool, or asks a person to approve a
 call. `tool.call.authorized` moves a call to `authorized`. `tool.call.denied` and `tool.call.failed`
 settle a call at once, because no result message follows them.
+
+**Tool progress.** A tool may say what it is doing while it runs. Each `tool.progress` names its
+call in `toolCallId` and carries `index` and `data`. `data` is any JSON the tool wrote, so the
+client and the host's tools agree on its shape. The client keeps only the latest `data`, beside the
+pending call. A jump in `index` means one was dropped.
+
+Progress often arrives before the call's own `tool.call.requested`, because the host writes a
+read-only tool's events to the log in a batch, after the tool has finished. So progress for a call
+the client does not hold makes that call pending, as `started`, unless its tool message is already
+in the tree.
 
 ## Following a run
 
@@ -262,7 +275,8 @@ host sends only what is newer. The rules:
   away are gone.
 - **Keep the pending tool calls of the run you still watch.** They come from durable events, and the
   host sends nothing from before the run position again, so a call thrown away would never come
-  back. Throw away the calls of a run you stop watching.
+  back. Throw away their progress, which is never sent again, and the calls of a run you stop
+  watching.
 
 After a reconnect, streamed text restarts at whatever delta arrives next, so a client may show only
 the end of an answer until the message lands. A `deltaIndex` above 0 on the first delta for an
@@ -345,6 +359,7 @@ withheld.
 A client must not assume:
 
 - That deltas arrive, arrive once, or arrive in a gapless run of `deltaIndex`.
+- That progress for a tool call arrives at all, or arrives after the call's own events.
 - Any order between the conversation stream and a run stream.
 - That `seq` values are consecutive on its side.
 - That `causedBy` names an event it will receive.
@@ -362,6 +377,7 @@ this with `@rharvey/whorl/browser`'s own code.
 | -------------------- | ---------------------------------------------------------------------------- |
 | `simple-turn`        | An empty conversation, a send, the switch to watching the run, the answer    |
 | `tool-call`          | A host-side tool, then a client-side tool that pauses the run until answered |
+| `tool-progress`      | A tool that reports what it is doing, and progress that is lost or late      |
 | `tool-ends-turn`     | A tool result that ends the run with the host's text, after one model call   |
 | `branch-and-switch`  | An edit that forks the tree, then a switch back, all from a replay           |
 | `reconnect-mid-run`  | Two drops while streaming, lost and dropped deltas, and a duplicate frame    |

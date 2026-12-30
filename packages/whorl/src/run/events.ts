@@ -20,6 +20,7 @@ import type {
   DurableEvent,
   EventId,
   Initiator,
+  JsonValue,
   NodeId,
   RunId,
   RunScopedEvent,
@@ -188,6 +189,12 @@ export const RUN_STATUS_CHANGED = 'run.status.changed'
  * @stable
  */
 export const TOOL_ARGUMENTS_DELTA = 'tool.arguments.delta'
+/**
+ * The `tool.progress` event type.
+ *
+ * @stable
+ */
+export const TOOL_PROGRESS = 'tool.progress'
 /**
  * The `context.state.appended` event type.
  *
@@ -1352,6 +1359,29 @@ export type ModelReasoningDelta = TransientEvent<typeof MODEL_REASONING_DELTA, M
 export type ToolArgumentsDelta = TransientEvent<typeof TOOL_ARGUMENTS_DELTA, ModelDeltaPayload>
 
 /**
+ * What a tool's handler said about a call that is still running.
+ *
+ * Advisory: unlike a delta, no later durable event repeats it. A reader may
+ * show it and must not depend on it. The envelope's `toolCallId` says which
+ * call it is about.
+ *
+ * @stable
+ */
+export interface ToolProgressPayload {
+  /** 0-based per tool call, gap-free as emitted. A gap means one was dropped. */
+  readonly index: number
+  /** What the handler passed. The host and its client agree on its shape. */
+  readonly data: JsonValue
+}
+
+/**
+ * The `tool.progress` event.
+ *
+ * @stable
+ */
+export type ToolProgress = TransientEvent<typeof TOOL_PROGRESS, ToolProgressPayload>
+
+/**
  * The model asked for a call. Written for every call in the response, before
  * anything decides whether it may run.
  *
@@ -2024,7 +2054,11 @@ export type DurableRunEvent =
  *
  * @stable
  */
-export type TransientRunEvent = ModelOutputDelta | ModelReasoningDelta | ToolArgumentsDelta
+export type TransientRunEvent =
+  | ModelOutputDelta
+  | ModelReasoningDelta
+  | ToolArgumentsDelta
+  | ToolProgress
 
 /**
  * Any event a run writes, durable or transient.
@@ -2086,4 +2120,5 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [TOOL_CALL_COMPLETED]: 1,
   [TOOL_CALL_FAILED]: 1,
   [TOOL_ARGUMENTS_DELTA]: 1,
+  [TOOL_PROGRESS]: 1,
 }

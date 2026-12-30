@@ -29,6 +29,7 @@ import {
   type ConversationId,
   type EventId,
   type Initiator,
+  type JsonValue,
   type NodeId,
   type RunId,
   type RunScopedEvent,
@@ -85,6 +86,7 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
+  TOOL_PROGRESS,
   type ModelDeltaPayload,
   type RunEvent,
   type RunEventType,
@@ -100,7 +102,7 @@ import {
 export type RunPayload<TType extends RunEventType> = Extract<RunEvent, { type: TType }>['payload']
 
 /**
- * Every run event type that is saved to the log. Transient deltas are left out.
+ * Every run event type that is saved to the log. Transient events are left out.
  *
  * @stable
  */
@@ -151,6 +153,7 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   [TOOL_CALL_STARTED]: 'system',
   [TOOL_CALL_COMPLETED]: 'system',
   [TOOL_CALL_FAILED]: 'system',
+  [TOOL_PROGRESS]: 'system',
 }
 
 /**
@@ -196,8 +199,8 @@ export interface Staged {
  * Where transient events go. Never awaited, and allowed to drop everything.
  *
  * A sink that throws would take the model call down with it, so the writer
- * swallows what it throws. Everything a transient event says turns up again in
- * a later durable event, which is what makes that safe.
+ * swallows what it throws. That is safe because a delta's content turns up
+ * again in a later durable event, and nothing depends on a tool's progress.
  *
  * @stable
  */
@@ -422,6 +425,23 @@ export class RunWriter {
   }
 
   /**
+   * What a tool's handler said about the call it is running, straight to the
+   * sink. Like {@link delta}, it takes no `seq` and never touches the log.
+   *
+   * `index` comes from the caller, because calls that run at once each count
+   * their own.
+   */
+  progress(index: number, data: JsonValue, refs: StageRefs): void {
+    const type = TOOL_PROGRESS
+    this.#emit({
+      ...this.#common(type, refs),
+      type,
+      durability: 'transient',
+      payload: { index, data },
+    })
+  }
+
+  /**
    * Appends the assistant's message, through the conversation writer this run
    * borrowed.
    *
@@ -502,9 +522,9 @@ export class RunWriter {
     try {
       this.#sink(event)
     } catch {
-      // A sink that throws must not take the model call down with it. Every
-      // transient event repeats itself in a later durable one, so a dropped
-      // delta costs a consumer nothing it cannot recover.
+      // A sink that throws must not take the model call or the tool down with
+      // it. A dropped delta costs a consumer nothing it cannot recover, because
+      // a later durable event repeats it. Dropped progress was only a hint.
     }
   }
 

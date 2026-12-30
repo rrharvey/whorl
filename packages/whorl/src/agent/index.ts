@@ -120,6 +120,7 @@ export type {
   StandardToolSchema,
   ToolInputSchema,
 } from './schema.js'
+export type { JsonValue } from '../events/index.js'
 export type { ReplyOf, ReplySchema } from '../run/reply.js'
 export type {
   ApprovalRule,

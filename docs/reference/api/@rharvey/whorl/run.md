@@ -291,6 +291,40 @@ Makes everything through `seq` durable, in order, and waits.
 
 `Promise`\<`void`\>
 
+##### progress()
+
+```ts
+progress(
+   index, 
+   data, 
+   refs
+): void;
+```
+
+What a tool's handler said about the call it is running, straight to the
+sink. Like [delta](#delta), it takes no `seq` and never touches the log.
+
+`index` comes from the caller, because calls that run at once each count
+their own.
+
+###### Parameters
+
+###### index
+
+`number`
+
+###### data
+
+[`JsonValue`](events.md#jsonvalue)
+
+###### refs
+
+[`StageRefs`](#stagerefs)
+
+###### Returns
+
+`void`
+
 ##### recordEvent()
 
 ```ts
@@ -6540,6 +6574,36 @@ fulfil(request): Fulfilment | Promise<Fulfilment>;
 
 ***
 
+### ToolProgressPayload
+
+**`Stable`**
+
+What a tool's handler said about a call that is still running.
+
+Advisory: unlike a delta, no later durable event repeats it. A reader may
+show it and must not depend on it. The envelope's `toolCallId` says which
+call it is about.
+
+#### Properties
+
+##### data
+
+```ts
+readonly data: JsonValue;
+```
+
+What the handler passed. The host and its client agree on its shape.
+
+##### index
+
+```ts
+readonly index: number;
+```
+
+0-based per tool call, gap-free as emitted. A gap means one was dropped.
+
+***
+
 ### TurnFailed
 
 **`Stable`**
@@ -7286,7 +7350,7 @@ type DurableStageType = Exclude<RunEventType, TransientRunEventType>;
 
 **`Stable`**
 
-Every run event type that is saved to the log. Transient deltas are left out.
+Every run event type that is saved to the log. Transient events are left out.
 
 ***
 
@@ -8407,13 +8471,26 @@ on `context.assembled` as `toolChoice`.
 
 ***
 
+### ToolProgress
+
+```ts
+type ToolProgress = TransientEvent<typeof TOOL_PROGRESS, ToolProgressPayload>;
+```
+
+**`Stable`**
+
+The `tool.progress` event.
+
+***
+
 ### TransientRunEvent
 
 ```ts
 type TransientRunEvent = 
   | ModelOutputDelta
   | ModelReasoningDelta
-  | ToolArgumentsDelta;
+  | ToolArgumentsDelta
+  | ToolProgress;
 ```
 
 **`Stable`**
@@ -8445,8 +8522,8 @@ type TransientSink = (event) => void;
 Where transient events go. Never awaited, and allowed to drop everything.
 
 A sink that throws would take the model call down with it, so the writer
-swallows what it throws. Everything a transient event says turns up again in
-a later durable event, which is what makes that safe.
+swallows what it throws. That is safe because a delta's content turns up
+again in a later durable event, and nothing depends on a tool's progress.
 
 #### Parameters
 
@@ -8996,6 +9073,18 @@ const TOOL_CALL_STARTED: "tool.call.started" = 'tool.call.started';
 **`Stable`**
 
 The `tool.call.started` event type.
+
+***
+
+### TOOL\_PROGRESS
+
+```ts
+const TOOL_PROGRESS: "tool.progress" = 'tool.progress';
+```
+
+**`Stable`**
+
+The `tool.progress` event type.
 
 ## Functions
 

@@ -44,6 +44,8 @@ import {
   STEP_COMPLETED,
   STEP_STARTED,
   type ContextAssembledPayload,
+  TOOL_PROGRESS,
+  type ToolProgress,
   type TransientRunEvent,
 } from './events.js'
 import { resolveConfig } from './policy.js'
@@ -397,11 +399,20 @@ describe('initiator', () => {
   })
 })
 
+/** A transient event the model's own output makes, which leaves out a tool's progress. */
+type ModelDelta = Exclude<TransientRunEvent, ToolProgress>
+
+function keepDeltas(seen: ModelDelta[]): (event: TransientRunEvent) => void {
+  return (event) => {
+    if (event.type !== TOOL_PROGRESS) seen.push(event)
+  }
+}
+
 describe('deltas', () => {
   it('reach the sink with no seq, anchored on the request, indices 0..n-1', async () => {
     const store = driver()
-    const seen: TransientRunEvent[] = []
-    const { request } = await turn(store, (event) => seen.push(event))
+    const seen: ModelDelta[] = []
+    const { request } = await turn(store, keepDeltas(seen))
 
     expect(seen.map((event) => [event.type, event.payload.deltaIndex, event.payload.text])).toEqual(
       [
@@ -428,8 +439,8 @@ describe('deltas', () => {
 
   it('restart the index when the anchor changes', async () => {
     const store = driver()
-    const seen: TransientRunEvent[] = []
-    const { run } = await begin(store, (event) => seen.push(event))
+    const seen: ModelDelta[] = []
+    const { run } = await begin(store, keepDeltas(seen))
     const first = run.stage(
       MODEL_REQUEST_STARTED,
       { providerId: 'anthropic', model: 'm', renderedBytes: 1 },
