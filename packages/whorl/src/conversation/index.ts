@@ -10,7 +10,14 @@
  * @packageDocumentation
  */
 
-export type { BranchReason, MessageNode, MessageRole, ProviderReasoning, ToolCall } from './node.js'
+export type {
+  BranchReason,
+  CalledSkill,
+  MessageNode,
+  MessageRole,
+  ProviderReasoning,
+  ToolCall,
+} from './node.js'
 
 export {
   BRANCH_CREATED,

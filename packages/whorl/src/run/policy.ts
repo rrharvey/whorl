@@ -23,7 +23,7 @@ import type {
   Substitution,
 } from './events.js'
 import type { Block, ModelSettings } from './render.js'
-import type { SkillCatalogEntry } from './skills.js'
+import { LOAD_SKILL_TOOL, type SkillCatalogEntry } from './skills.js'
 import type { ResolvedSlot } from './slot-assembly.js'
 
 export type { SlotBlockPosition } from './events.js'
@@ -216,10 +216,21 @@ export interface AssemblyConfig {
    * leaves unescaped. Left out, the agent has no skills and the request reads
    * as it would without the feature.
    *
+   * An entry with `calledBy: 'person'` stays out of the text and is still
+   * recorded.
+   *
    * An entry's `tools` are held back until that skill is loaded. The run
    * loop works out which, and hands the policy only the tools it offers.
    */
   readonly skills?: readonly SkillCatalogEntry[]
+  /**
+   * How many of the newest skill loads stay in view when old turns are
+   * trimmed, counting the model's loads and the skills a person called
+   * together. Read only when `tools` has no `load_skill` with a
+   * `keepNewestResults` of its own, as for an agent whose every skill only a
+   * person can call.
+   */
+  readonly skillLimit?: number
 }
 
 /**
@@ -252,7 +263,8 @@ export interface ResolvedConfig {
   readonly dataNotice: boolean
   /**
    * Each declared tool's `keepNewestResults`, by tool name, for the tools that
-   * set one.
+   * set one. The `load_skill` entry counts the skills a person called as well,
+   * and is there whenever the agent's skills have a limit.
    *
    * Read from every tool the run declares, once, before any step narrows the
    * offered tools. A step that does not offer a tool still keeps that tool's
@@ -331,6 +343,14 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
   const skills = config.skills ?? []
   if (new Set(skills.map((skill) => skill.name)).size !== skills.length) {
     throw new TypeError('two skills are declared with the same name')
+  }
+  if (config.skillLimit !== undefined && skills.length > 0) {
+    if (!Number.isInteger(config.skillLimit) || config.skillLimit < 1) {
+      throw new TypeError(`skillLimit must be a positive integer, got ${config.skillLimit}`)
+    }
+    if (!keepNewestResults.has(LOAD_SKILL_TOOL)) {
+      keepNewestResults.set(LOAD_SKILL_TOOL, config.skillLimit)
+    }
   }
   return {
     systemPrompt: labeledPrompt(config.systemPrompt),

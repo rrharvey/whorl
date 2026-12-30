@@ -419,10 +419,11 @@ describe('agentRunOptions', () => {
   it('fits the fields runTurn takes under the same names', () => {
     // A compile-time check: if `runTurn` renames or retypes one of these
     // fields, this assignment stops type-checking.
-    const fits: Pick<TurnRequest, keyof AgentRunOptions> = agentRunOptions(
-      defineAgent({ model: 'm', systemPrompt: 'p' }),
-      PROVIDER,
-    )
+    // The skills a person may call are for the host, and a turn never reads them.
+    const fits: Pick<
+      TurnRequest,
+      Exclude<keyof AgentRunOptions, 'callableSkills'>
+    > = agentRunOptions(defineAgent({ model: 'm', systemPrompt: 'p' }), PROVIDER)
     expect(fits.model).toBe('m')
   })
 })

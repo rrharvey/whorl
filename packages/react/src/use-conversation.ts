@@ -118,6 +118,7 @@ function createStore(
     // failed request and never throws into the caller's render.
     actions: {
       sendMessage: async (text, sendOptions) => await connected().sendMessage(text, sendOptions),
+      listSkills: async () => await connected().listSkills(),
       uploadFile: async (file) => await connected().uploadFile(file),
       fetchFile: async (uri) => await connected().fetchFile(uri),
       answerToolCall: async (id, result) => await connected().answerToolCall(id, result),

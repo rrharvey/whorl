@@ -150,12 +150,25 @@ export function setConversationArchived(
   )
 }
 
+/** A skill a person may call with a message. */
+export interface SkillChoice {
+  readonly name: string
+  readonly description: string
+  /** What to type after the name, such as `[issue number]`. */
+  readonly argumentHint?: string
+}
+
 /** What this server lets the screen do: send and archive (`write`), and delete. */
 export interface Capabilities {
   readonly write: boolean
   readonly delete: boolean
   /** The agents the server runs. One agent may have no name. */
-  readonly agents?: readonly { readonly name?: string; readonly model: string }[]
+  readonly agents?: readonly {
+    readonly name?: string
+    readonly model: string
+    /** The skills a person may call. Absent when there are none. */
+    readonly skills?: readonly SkillChoice[]
+  }[]
   /** The agent a new conversation gets when nobody picks one. */
   readonly defaultAgent?: string
 }
@@ -383,6 +396,8 @@ export interface SendMessageRequest {
   readonly agent?: string
   /** Files uploaded with `uploadFile`, sent as parts of the message after its text. */
   readonly files?: readonly MessageFile[]
+  /** The name of the skill this message calls, which makes `text` its arguments. */
+  readonly skill?: string
 }
 
 /** A file a message carries, as `uploadFile` answered it. */

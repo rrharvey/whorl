@@ -6,7 +6,7 @@
  */
 
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
-import { clientTool, tool, type ModelProvider } from '@rharvey/whorl'
+import { clientTool, defineAgent, tool, type ModelProvider } from '@rharvey/whorl'
 import type { ConversationClientOptions, RequestHeaders } from '@rharvey/whorl/browser'
 import { scriptedModel } from '@rharvey/whorl/testing'
 import { createElement } from 'react'
@@ -76,6 +76,33 @@ describe('useConversation', () => {
 
     await waitFor(() => expect(texts(result.current)).toEqual(['buy oat milk', 'Noted.']))
     await waitFor(() => expect(result.current.activeRun?.finished).toBe(true))
+  })
+
+  it('lists the skills a person may call, and calls one', async () => {
+    const agent = defineAgent({
+      model: 'scripted-1',
+      systemPrompt: 'Take notes.',
+      skills: [
+        {
+          name: 'weekly-plan',
+          description: 'Plans a week.',
+          calledBy: 'person',
+          instructions: () => 'Start with Monday.',
+        },
+      ],
+    })
+    const host = await startHost(scriptedModel({ text: 'Planned.' }), agent)
+    const { result } = await mount({
+      baseUrl: host.baseUrl,
+      conversationId: 'c1',
+      headers: HEADERS,
+    })
+    expect(await result.current.listSkills()).toEqual([
+      { name: 'weekly-plan', description: 'Plans a week.' },
+    ])
+    await result.current.sendMessage('', { skill: 'weekly-plan' })
+    await waitFor(() => expect(texts(result.current)).toEqual(['', 'Planned.']))
+    expect(result.current.messages[0]?.skill).toEqual({ name: 'weekly-plan' })
   })
 
   it('renders the reply as it streams, before it is finished', async () => {

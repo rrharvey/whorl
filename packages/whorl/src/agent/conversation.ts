@@ -4,6 +4,7 @@
  */
 
 import {
+  currentPath,
   openConversation,
   type ConversationWriter,
   type SecretHashKey,
@@ -24,6 +25,7 @@ import {
   inlineText,
   resumeTurn,
   runTurn,
+  UnknownSkillError,
   type FileInput,
   type ToolCallDecision,
   type TurnResult,
@@ -93,6 +95,12 @@ export interface SendOptions {
    * step with `unsupported-media` before any call goes out.
    */
   readonly files?: readonly FileInput[]
+  /**
+   * A skill to call with this message, by name. The model reads the skill's
+   * instructions, then the text as its arguments. A name whose skill a person
+   * may not call rejects with `UnknownSkillError`, and nothing is sent.
+   */
+  readonly skill?: string
 }
 
 /**
@@ -182,6 +190,14 @@ export async function startConversation<HostContext>(
     conversationId: id,
     async send(text: string, sendOptions?: SendOptions): Promise<AgentReply> {
       const context = { traceId: traceId(`trace_${ulid()}`), initiator: 'user' as const, principal }
+      const name = sendOptions?.skill
+      if (name !== undefined && runOptions.callableSkills === undefined) {
+        throw new UnknownSkillError(name)
+      }
+      const skill =
+        name === undefined
+          ? undefined
+          : await runOptions.callableSkills?.call(name, currentPath(writer.tree))
       const files = await Promise.all(
         (sendOptions?.files ?? []).map((file) =>
           storeFile(driver, writer.scope, file, ['user-content']),
@@ -191,8 +207,11 @@ export async function startConversation<HostContext>(
         ...context,
         expectedHeadNodeId: writer.head,
         role: 'user',
+        ...(skill === undefined ? {} : { skill }),
         parts: [
-          ...(text === '' && files.length > 0 ? [] : [inlineText(text, ['user-content'])]),
+          ...(text === '' && (files.length > 0 || name !== undefined)
+            ? []
+            : [inlineText(text, ['user-content'])]),
           ...files,
         ],
       })

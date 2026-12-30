@@ -828,6 +828,16 @@
             "$ref": "#/$defs/Content"
           }
         },
+        "skill": {
+          "type": "object",
+          "description": "The skill the person called with this message. The message's text is the skill's arguments. The instructions stay on the server. User messages only.",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["name"]
+        },
         "interrupted": {
           "type": "boolean",
           "description": "The answer broke off part way. parts holds what streamed."
@@ -1366,6 +1376,11 @@
           "minLength": 1,
           "description": "The agent this message is for, on a host that serves several. The first message of a new conversation binds it to this agent. Left out, the host's default agent serves the conversation. A conversation bound to another agent answers 409 with an OtherAgent body."
         },
+        "skill": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A skill to call with this message, by a name GET /conversations/{id}/skills lists. The model reads the skill's instructions, then text as the skill's arguments. The text may be empty. The host never reads a skill call out of text, so a client that takes typed slash commands splits the name from the arguments itself. A name the caller may not call answers 400 with an UnknownSkill body, and nothing is written."
+        },
         "files": {
           "type": "array",
           "description": "Files for the model to see, each uploaded first with POST /conversations/{id}/blobs. The host reads each back, so its size and hash are the bytes' own. A host refuses a type it does not take, a uri this conversation holds no blob for, and more files than it allows, with 400.",
@@ -1417,6 +1432,11 @@
         },
         "reason": {
           "enum": ["edit", "regenerate", "retry", "fork"]
+        },
+        "skill": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A skill to call with this message, by a name GET /conversations/{id}/skills lists. The model reads the skill's instructions, then text as the skill's arguments. The text may be empty. The host never reads a skill call out of text, so a client that takes typed slash commands splits the name from the arguments itself. A name the caller may not call answers 400 with an UnknownSkill body, and nothing is written."
         },
         "files": {
           "type": "array",
@@ -1681,6 +1701,48 @@
         }
       },
       "required": ["uri", "mediaType"]
+    },
+    "SkillList": {
+      "description": "200 from GET /conversations/{id}/skills. It holds the skills the caller may call in this conversation. A new conversation answers for the agent its first message would bind it to. An optional agent query parameter names that agent, and answers 409 with an OtherAgent body when the conversation belongs to another.",
+      "type": "object",
+      "properties": {
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "argumentHint": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What a person types after the name, such as [issue number], to show beside it in a menu."
+              }
+            },
+            "required": ["name", "description"]
+          }
+        }
+      },
+      "required": ["skills"]
+    },
+    "UnknownSkill": {
+      "description": "400 to a message that calls a skill the agent does not have, or one a person may not call. The answer does not say which. Nothing was written.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "unknown-skill"
+        },
+        "skill": {
+          "type": "string"
+        }
+      },
+      "required": ["error", "skill"]
     },
     "UploadedFile": {
       "description": "201 from POST /conversations/{id}/blobs. The request body is the file's bytes and its Content-Type is the media type. A name query parameter gives the file name. A type the host does not take answers 415 with an UnsupportedMedia body, and a file over the host's size cap answers 413. GET /conversations/{id}/blobs?uri= serves a file a message in the conversation names, to a caller who sees that message's content, and answers 404 otherwise.",

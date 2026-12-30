@@ -225,6 +225,7 @@ const PLACES: Places = {
     parts: [AT.message, AT.response],
     reasoning: [AT.message, AT.response, AT.request],
     role: AT.message,
+    skill: AT.message,
     toolCallId: AT.message,
     toolCalls: [AT.message, AT.toolInput],
   },

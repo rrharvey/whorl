@@ -582,7 +582,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message)
+[`Failure`](run.md#failure).[`message`](run.md#message-1)
 
 ##### retriable?
 
@@ -684,7 +684,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message)
+[`Failure`](run.md#failure).[`message`](run.md#message-1)
 
 ##### name
 

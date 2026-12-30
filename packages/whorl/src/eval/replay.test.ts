@@ -42,6 +42,7 @@ import {
   SEARCH,
   SECRET_HASH_KEY,
   SOURCE_SCOPE,
+  STORM_CALLED,
   CONTEXT,
   type ScriptedStep,
 } from './replay.test-support.js'
@@ -176,6 +177,15 @@ describe('replaying a recorded run', () => {
       'tool',
       'assistant',
     ])
+  })
+
+  it('copies the skills the recorded message called', async () => {
+    const recorded = await recordRun(driver, SEARCHED, countingTools().registry, {
+      skill: STORM_CALLED,
+    })
+    await replay(recorded.runId, SEARCHED)
+    const replayed = await foldStream(driver, { scope: 'conversation', ...REPLAY_SCOPE })
+    expect([...replayed.nodes.values()][0]?.skill).toStrictEqual(STORM_CALLED)
   })
 
   it('answers every call from the recording and names the call that answered', async () => {

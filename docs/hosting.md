@@ -192,6 +192,7 @@ written.
 | `POST /conversations/:id/branches` | Edits, regenerates or retries from any message                                   |
 | `POST /conversations/:id/path`     | Switches branch                                                                  |
 | `POST /conversations/:id/deletion` | [Deletes](./deleting-a-conversation.md) the conversation                         |
+| `GET /conversations/:id/skills`    | Lists the [skills](./skills.md#letting-a-person-call-a-skill) a person may call  |
 | `POST /conversations/:id/blobs`    | Uploads a [file](./images-and-files.md)                                          |
 | `GET /conversations/:id/blobs`     | Downloads one                                                                    |
 | `POST /runs/:id/tool-result`       | Answers a [tool that runs in the browser](./client-side-tools.md)                |

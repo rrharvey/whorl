@@ -17,6 +17,7 @@ export {
   type ClientState,
   type ConversationClient,
   type ConversationClientOptions,
+  type SendMessageOptions,
 } from './client.js'
 
 export { currentPath, pathTo, type BranchPoint, type ConversationTree } from './fold.js'
@@ -30,10 +31,13 @@ export {
   type RequestHeaders,
 } from './transport.js'
 
+export { parseSkillCall, type SkillCall } from '../client/skill-call.js'
+
 export type {
   ConversationListItem,
   ConversationListPage,
   MessageFile,
+  SkillListItem,
   UploadedFile,
 } from '../client/index.js'
 

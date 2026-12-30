@@ -594,7 +594,7 @@ export async function finishStep(
     const held = skillHeldTools(
       config.skills,
       pathTo(request.conversation.tree, node?.parentNodeId),
-      skillLoadLimit(config.tools),
+      skillLoadLimit(config),
     )
     const rest = await runStepCalls(
       run,
@@ -607,7 +607,7 @@ export async function finishStep(
         now,
         tools: config.tools,
         ...(offered === undefined ? {} : { offered }),
-        ...(held.size === 0 ? {} : { held }),
+        ...(held.size === 0 ? {} : { held, skills: config.skills }),
         conversation: request.conversation,
         principal: request.context.principal,
         host: request.hostContext,

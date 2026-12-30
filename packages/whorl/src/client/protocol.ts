@@ -107,6 +107,36 @@ export interface MessageFile {
 export const ACCESS_DENIED = 'access-denied'
 
 /**
+ * The `error` code in the body of a 400 to a message that calls a skill the
+ * agent does not have, or one a person may not call.
+ *
+ * @internal
+ */
+export const UNKNOWN_SKILL = 'unknown-skill'
+
+/**
+ * One skill a person may call, in the list `GET /conversations/{id}/skills`
+ * answers with. Pass its `name` in a message's `skills` to call it.
+ *
+ * @stable
+ */
+export interface SkillListItem {
+  readonly name: string
+  readonly description: string
+  /** What to type after the name, such as `[issue number]`, to show beside it in a menu. */
+  readonly argumentHint?: string
+}
+
+/**
+ * What `GET /conversations/{id}/skills` answers with.
+ *
+ * @internal
+ */
+export interface SkillList {
+  readonly skills: readonly SkillListItem[]
+}
+
+/**
  * One conversation in the list `GET /conversations` answers with.
  *
  * @stable

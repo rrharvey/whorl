@@ -891,6 +891,19 @@ readonly role: MessageRole;
 
 [`MessageDraft`](#messagedraft).[`role`](#role-2)
 
+##### skill?
+
+```ts
+readonly skill?: CalledSkill;
+```
+
+The skill the person called with this message, as `callableSkills.call`
+on the agent's run options returns it. User drafts only.
+
+###### Inherited from
+
+[`MessageDraft`](#messagedraft).[`skill`](#skill-2)
+
 ##### toolCallId?
 
 ```ts
@@ -972,6 +985,40 @@ readonly reason: string;
 
 A `BranchReason` is what this build writes. A newer producer may write one
 this build does not know, and it is kept verbatim rather than dropped.
+
+***
+
+### CalledSkill
+
+**`Stable`**
+
+A skill a person called with a message.
+
+#### Properties
+
+##### content?
+
+```ts
+readonly content?: ContentPart;
+```
+
+The skill's instructions inside its `<skill>` tag, as they stood when the
+message was sent. Absent when the same version was already loaded earlier
+in the conversation, so the text is not repeated.
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+##### version
+
+```ts
+readonly version: string;
+```
+
+The version of the instructions, as the skill's `<skill>` tag gives it.
 
 ***
 
@@ -1566,6 +1613,19 @@ readonly role: MessageRole;
 
 [`MessageDraft`](#messagedraft).[`role`](#role-2)
 
+##### skill?
+
+```ts
+readonly skill?: CalledSkill;
+```
+
+The skill the person called with this message, as `callableSkills.call`
+on the agent's run options returns it. User drafts only.
+
+###### Inherited from
+
+[`MessageDraft`](#messagedraft).[`skill`](#skill-2)
+
 ##### toolCallId?
 
 ```ts
@@ -1881,6 +1941,15 @@ readonly reasoning?: ProviderReasoning;
 readonly role: MessageRole;
 ```
 
+##### skill?
+
+```ts
+readonly skill?: CalledSkill;
+```
+
+The skill the person called with this message, as `callableSkills.call`
+on the agent's run options returns it. User drafts only.
+
 ##### toolCallId?
 
 ```ts
@@ -1972,6 +2041,17 @@ readonly reasoning?: ProviderReasoning;
 ```ts
 readonly role: MessageRole;
 ```
+
+##### skill?
+
+```ts
+readonly skill?: CalledSkill;
+```
+
+The skill the person called with this message, which makes the message's
+text the skill's arguments. User nodes only. The host writes it from its
+own list of skills, and never from text a client sent, so the model can
+be told to follow it.
 
 ##### toolCallId?
 

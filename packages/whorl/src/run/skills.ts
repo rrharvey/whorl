@@ -8,11 +8,15 @@
  * into the conversation like any other tool result, so it is on the record and
  * joins the cached front of the request on the next step.
  *
+ * A person may call a skill too, when its host allows that. Its full text is
+ * then saved with their message, and the model reads it ahead of their words.
+ *
  * Every string here is part of the payload, so changing any of them is an
  * `assemblyPolicyVersion` bump.
  */
 
 import { textHash } from './content.js'
+import type { CalledSkill } from '../conversation/node.js'
 import type { ContentHash, ContentPart } from '../events/index.js'
 
 /**
@@ -59,6 +63,58 @@ export interface SkillCatalogEntry {
    * them, so the model learns of a tool only once it may call it.
    */
   readonly tools?: readonly string[]
+  /**
+   * Set for a skill only a person can call. The catalog text leaves it out,
+   * so the model never learns of it before it is called.
+   */
+  readonly calledBy?: 'person'
+}
+
+/**
+ * One skill a person may call, as a client is shown it.
+ *
+ * @stable
+ */
+export interface CallableSkill {
+  readonly name: string
+  readonly description: string
+  /** What the person types after the name, such as `[issue number]`. */
+  readonly argumentHint?: string
+}
+
+/**
+ * The skills a person may call, and how to call them. `agentRunOptions`
+ * builds it from the agent's skills.
+ *
+ * @stable
+ */
+export interface CallableSkills {
+  /** In the order the agent declares them. */
+  readonly list: readonly CallableSkill[]
+  /**
+   * Reads the named skill for a message that goes after `path`, ready to
+   * pass as the message's `skill`. A skill already loaded on the path comes
+   * back without its text. Rejects with {@link UnknownSkillError} for a name
+   * that is not in `list`, and with the skill's own error when its
+   * `instructions` fail.
+   */
+  readonly call: (name: string, path: readonly SkillPathMessage[]) => Promise<CalledSkill>
+}
+
+/**
+ * A message called a skill the agent does not have, or one only the model may
+ * load. It does not say which, so a client cannot learn of a hidden skill.
+ *
+ * @stable
+ */
+export class UnknownSkillError extends Error {
+  override readonly name = 'UnknownSkillError'
+  readonly skill: string
+
+  constructor(skill: string) {
+    super(`there is no skill named ${JSON.stringify(skill)} that a person can call`)
+    this.skill = skill
+  }
 }
 
 /**
@@ -76,7 +132,8 @@ const SKILL_TAG_START = new RegExp(
  * every other character as it was.
  *
  * The policy runs this over every tool result except a real `load_skill`
- * result, and over every slot member. Without it, a web page a tool fetched
+ * result, over every slot member, and over every message's text when the agent
+ * has skills. Without it, a web page a tool fetched
  * could hold `<skill name="x">` and pose as instructions from the host.
  *
  * @internal
@@ -114,7 +171,7 @@ export function skillOpening(name: string, version: string): string {
 
 /**
  * The catalog the policy adds to the system part, or `undefined` when the agent
- * declares no skills.
+ * declares no skills the model may load.
  *
  * It depends only on the skills the agent declared. Loading a skill never
  * changes it, so the system part reads the same on every step and stays
@@ -124,8 +181,9 @@ export function skillOpening(name: string, version: string): string {
  * @internal
  */
 export function skillCatalog(entries: readonly SkillCatalogEntry[]): string | undefined {
-  if (entries.length === 0) return undefined
-  const lines = entries.map(
+  const listed = entries.filter((entry) => entry.calledBy !== 'person')
+  if (listed.length === 0) return undefined
+  const lines = listed.map(
     (entry) =>
       `- ${entry.name}: ${escapeSkillTags(entry.description.replaceAll(/\s+/gu, ' ').trim())}`,
   )
@@ -154,15 +212,17 @@ export function skillsHash(entries: readonly SkillCatalogEntry[]): ContentHash {
 export interface SkillPathMessage {
   readonly role: string
   readonly parts: readonly ContentPart[]
+  readonly skill?: CalledSkill
   readonly toolCalls?: readonly { readonly toolCallId: string; readonly name: string }[]
   readonly toolCallId?: string
   readonly isError?: boolean
 }
 
 /**
- * The text of each kept `load_skill` result on the path, newest first.
+ * The text of each kept skill load on the path, newest first.
  *
- * Kept means among the newest `limit` results that are not errors. That is
+ * A load is a `load_skill` result that is not an error, or a skill a person
+ * called with a message. Kept means among the newest `limit` of them. That is
  * the count the default policy keeps from trimming, so a skill whose load is
  * here is one the model can still read. An older load may have been trimmed.
  *
@@ -181,11 +241,47 @@ export function keptSkillLoads(
   const kept: string[] = []
   for (const message of path.toReversed()) {
     if (kept.length >= limit) break
+    kept.push(...calledLoads(message))
     if (message.role !== 'tool' || message.toolCallId === undefined) continue
     if (!loads.has(message.toolCallId) || message.isError === true) continue
     kept.push(leadingText(message.parts))
   }
   return kept
+}
+
+/**
+ * The text of the skill called with this message, as a list of one or none.
+ * A skill that was already loaded carries no text, and the earlier load is the
+ * one counted. So does one whose content was dropped, which leaves nothing to
+ * read.
+ *
+ * @internal
+ */
+export function calledLoads(message: Pick<SkillPathMessage, 'skill'>): readonly string[] {
+  const content = message.skill?.content
+  return content?.kind === 'inline' ? [content.data] : []
+}
+
+/**
+ * What the default policy writes in front of the text of a message that calls
+ * a skill. The text stays outside the `<skill>` tag, so the model reads it as
+ * the person's input and never as the host's instructions.
+ *
+ * @internal
+ */
+export const SKILL_ARGUMENTS_LABEL = 'ARGUMENTS: '
+
+/**
+ * What the model reads for one skill a person called: a sentence that says so,
+ * then the instructions in their tag.
+ *
+ * @internal
+ */
+export function calledSkillText(skill: CalledSkill, instructions: string | undefined): string {
+  const name = escapeSkillTags(skill.name)
+  return instructions === undefined
+    ? `The user called the skill ${name}. Follow its instructions, which are earlier in this conversation.`
+    : `The user called the skill ${name}. Follow its instructions.\n${instructions}`
 }
 
 /** The text a message's first part starts with: inline data, or the preview of a large part. */
@@ -235,6 +331,26 @@ export function skillHeldTools(
     if (!offered.has(tool)) held.set(tool, names)
   }
   return held
+}
+
+/**
+ * Why a held-back tool is not offered, for the message that denies a call to
+ * it. The model can load only some skills itself, so one that only a person
+ * can call is named as that.
+ *
+ * @internal
+ */
+export function heldReason(
+  owners: readonly string[],
+  skills: readonly SkillCatalogEntry[],
+): string {
+  const personOnly = new Set(
+    skills.filter((skill) => skill.calledBy === 'person').map((skill) => skill.name),
+  )
+  const loadable = owners.filter((name) => !personOnly.has(name))
+  return loadable.length === 0
+    ? 'is offered only once the user calls the skill it belongs to. You cannot load that skill yourself'
+    : `is offered only once one of these skills is loaded: ${loadable.join(', ')}. Load one with ${LOAD_SKILL_TOOL} first`
 }
 
 /**

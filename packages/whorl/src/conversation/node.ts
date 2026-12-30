@@ -65,6 +65,23 @@ export interface ProviderReasoning {
 }
 
 /**
+ * A skill a person called with a message.
+ *
+ * @stable
+ */
+export interface CalledSkill {
+  readonly name: string
+  /** The version of the instructions, as the skill's `<skill>` tag gives it. */
+  readonly version: string
+  /**
+   * The skill's instructions inside its `<skill>` tag, as they stood when the
+   * message was sent. Absent when the same version was already loaded earlier
+   * in the conversation, so the text is not repeated.
+   */
+  readonly content?: ContentPart
+}
+
+/**
  * One message in the conversation tree, with a link to its parent message.
  *
  * @stable
@@ -75,6 +92,13 @@ export interface MessageNode {
   readonly parentNodeId?: NodeId
   readonly role: MessageRole
   readonly parts: readonly ContentPart[]
+  /**
+   * The skill the person called with this message, which makes the message's
+   * text the skill's arguments. User nodes only. The host writes it from its
+   * own list of skills, and never from text a client sent, so the model can
+   * be told to follow it.
+   */
+  readonly skill?: CalledSkill
   /**
    * The run was cancelled or failed part-way through this message. The node
    * stays, because partial output the user already read is a fact.

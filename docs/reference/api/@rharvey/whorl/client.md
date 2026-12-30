@@ -146,6 +146,21 @@ readonly reasoning?: ClientProviderReasoning;
 readonly role: MessageRole;
 ```
 
+##### skill?
+
+```ts
+readonly skill?: object;
+```
+
+The skill the person called with this message, by name. The message's
+text is the skill's arguments. The instructions stay on the server.
+
+###### name
+
+```ts
+readonly name: string;
+```
+
 ##### toolCallId?
 
 ```ts
@@ -252,7 +267,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message)
+[`Failure`](run.md#failure).[`message`](run.md#message-1)
 
 ##### parts
 
@@ -530,7 +545,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message)
+[`Failure`](run.md#failure).[`message`](run.md#message-1)
 
 ##### name
 
@@ -762,6 +777,62 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 ###### Inherited from
 
 `ClientContentBase.tags`
+
+***
+
+### SkillCall
+
+**`Stable`**
+
+A skill call read from typed text: the skill's name, and the rest of the
+text as its arguments.
+
+#### Properties
+
+##### skill
+
+```ts
+readonly skill: string;
+```
+
+##### text
+
+```ts
+readonly text: string;
+```
+
+What followed the name, trimmed. Empty when nothing did.
+
+***
+
+### SkillListItem
+
+**`Stable`**
+
+One skill a person may call, in the list `GET /conversations/{id}/skills`
+answers with. Pass its `name` in a message's `skills` to call it.
+
+#### Properties
+
+##### argumentHint?
+
+```ts
+readonly argumentHint?: string;
+```
+
+What to type after the name, such as `[issue number]`, to show beside it in a menu.
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+##### name
+
+```ts
+readonly name: string;
+```
 
 ***
 
@@ -998,6 +1069,34 @@ const CLIENT_PROTOCOL_VERSION: 1 = 1;
 The version of the client protocol this code speaks.
 
 ## Functions
+
+### parseSkillCall()
+
+```ts
+function parseSkillCall(text, skills): SkillCall | undefined;
+```
+
+**`Stable`**
+
+Reads `/name arguments` as a call to one of `skills`. The text has to start
+with the slash, and the name has to be in the list, so `/etc/hosts is empty`
+stays an ordinary message. Returns `undefined` for one.
+
+#### Parameters
+
+##### text
+
+`string`
+
+##### skills
+
+readonly `object`[]
+
+#### Returns
+
+[`SkillCall`](#skillcall) \| `undefined`
+
+***
 
 ### toClientEvent()
 

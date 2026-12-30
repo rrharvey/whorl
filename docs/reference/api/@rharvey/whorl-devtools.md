@@ -223,6 +223,19 @@ readonly assembly: AssemblyConfig;
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
 
+##### callableSkills?
+
+```ts
+readonly callableSkills?: CallableSkills;
+```
+
+The skills a person may call, for the host to list and to load when a
+message calls one. A turn does not read it. Absent when there are none.
+
+###### Inherited from
+
+`AgentRunConfig.callableSkills`
+
 ##### ~~guardrail?~~
 
 ```ts
@@ -761,6 +774,19 @@ readonly assembly: AssemblyConfig;
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
 
+##### callableSkills?
+
+```ts
+readonly callableSkills?: CallableSkills;
+```
+
+The skills a person may call, for the host to list and to load when a
+message calls one. A turn does not read it. Absent when there are none.
+
+###### Inherited from
+
+`AgentRunConfig.callableSkills`
+
 ##### ~~guardrail?~~
 
 ```ts
@@ -996,6 +1022,19 @@ readonly assembly: AssemblyConfig;
 ###### Inherited from
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
+
+##### callableSkills?
+
+```ts
+readonly callableSkills?: CallableSkills;
+```
+
+The skills a person may call, for the host to list and to load when a
+message calls one. A turn does not read it. Absent when there are none.
+
+###### Inherited from
+
+`AgentRunConfig.callableSkills`
 
 ##### ~~guardrail?~~
 

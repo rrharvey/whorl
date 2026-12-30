@@ -16,7 +16,7 @@ major release.
 - interface `AgentDefinitionOptions`: Everything an agent definition holds.
 - interface `AgentHostOptions`: What `whorl-dev` runs turns with: the agent's run options and, when the host keeps its own, the key the keyed hashes need.
 - interface `AgentReply`: What one message to the agent came back with.
-- function `agentRunOptions(definition: AgentDefinition, provider: ModelProvider): AgentRunOptions`: Joins a definition to a provider, in the shape the run functions take.
+- function `agentRunOptions(definition: AgentDefinition, provider: ModelProvider): AgentRunConfig`: Joins a definition to a provider, in the shape the run functions take.
 - type `AgentRunOptions`: The agent's share of a run's arguments.
 - interface `AgentsConfig`: The shape `whorl-dev --config` loads for several agents over one database.
 - function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
@@ -70,7 +70,7 @@ major release.
 - interface `ServedAgentOptions`: One agent of several in `whorl-dev`: what `agentRunOptions` returns, and the value its tools, hooks and guardrails read as `host`.
 - interface `Skill`: One skill, as a host declares it on `defineAgent`.
 - interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
-- function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
+- function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill` when the model may load some skill, and `read_skill_file` when some skill has reference files.
 - re-export `SlotDeclaration`
 - interface `StandardToolSchema`: A schema that can both check a value and describe itself as JSON Schema.
 - function `startConversation(definition: AgentDefinition<HostContext>, provider: ModelProvider, rest: undefined extends HostContext ? [options?: StartConversationOptions<HostContext>] : [options: StartConversationOptions<HostContext> & { hostContext: HostContext }]): Promise<AgentConversation>`: Starts a conversation with an agent and returns it, ready to send to.
@@ -305,6 +305,7 @@ Stable. Imported from `@rharvey/whorl/conversation`. The [reference page](../../
 - interface `BranchCreatedPayload`: A fork was cut at `fromNodeId`.
 - interface `BranchPoint`: Where a fork was cut, and why.
 - type `BranchReason`: Why a branch was cut.
+- interface `CalledSkill`: A skill a person called with a message.
 - interface `CommandContext`: Who is acting and under what trace.
 - const `CONVERSATION_AGENT_BOUND: "conversation.agent.bound"`: The `conversation.agent.bound` event type.
 - const `CONVERSATION_AGENT_BOUND_VERSION: 1`: Its own constant for the reason CONVERSATION_DELETION_MARKED_VERSION gives: the binding builds no node and moves no head.
@@ -381,6 +382,8 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `Block`: What the decide pass hands the render pass.
 - type `BlockRole`: Who a block speaks as in the request sent to the model.
 - type `CacheBreakpoint`: Where the payload stops being the same as it will be next step, which is where a provider may cut its cache.
+- interface `CallableSkill`: One skill a person may call, as a client is shown it.
+- interface `CallableSkills`: The skills a person may call, and how to call them.
 - interface `CarryOn`: What recovery needs to carry a run on: everything a turn takes except what RecoverRunsRequest already names, plus a handler for calls whose outcome is unknown.
 - interface `CaseSourcedEval`: An eval run built from a written-out case, with no recorded run behind it.
 - type `CompactionOutcome`: Whether a compaction wrote its summary, and the summary's node and run when it did.
@@ -606,6 +609,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `TurnSuspended`: The run is waiting on a client-side tool's result, or on a person's approval of a call.
 - type `UnknownOutcomeAnswer`: What a host's handler decides for a call whose effect may already have happened.
 - type `UnknownOutcomeHandler`: Asked once for each `unknown-outcome` call of a run recovery carries on.
+- class `UnknownSkillError`: A message called a skill the agent does not have, or one only the model may load.
 
 ## @rharvey/whorl/run/advanced
 
@@ -617,7 +621,7 @@ Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../.
 - function `cancelPausedRun(request: CancelPausedRunRequest): Promise<boolean>`: Ends a run that is paused on a client-side tool or on an approval.
 - interface `CancelPausedRunRequest`: What stopping a paused run needs.
 - const `CHARS_4: Estimator`: `whorl/chars-4`: byte length divided by four.
-- const `DEFAULT_POLICY_VERSION: 8`: The default policy's version.
+- const `DEFAULT_POLICY_VERSION: 9`: The default policy's version.
 - function `endsRun(event: { type: string }): boolean`: Whether this event ends the run whose stream it is on.
 - function `evict(groups: readonly Group[], fixedCost: number, target: number): EvictionResult`: Drops whole groups, oldest first, until the total fits under `target`.
 - interface `EvictionResult`: What dropping old turns to fit the budget kept and dropped.
@@ -684,7 +688,10 @@ Stable. Imported from `@rharvey/whorl/client`. The [reference page](../../docs/r
 - interface `ConversationListItem`: One conversation in the list `GET /conversations` answers with.
 - interface `ConversationListPage`: One page of the conversation list, most recently active first.
 - interface `MessageFile`: One entry of a message's `files`: the uri the upload answered with, the media type, and the name.
+- function `parseSkillCall(text: string, skills: readonly { name: string }[]): SkillCall | undefined`: Reads `/name arguments` as a call to one of `skills`.
 - interface `RedactedContent`: Metadata only.
+- interface `SkillCall`: A skill call read from typed text: the skill's name, and the rest of the text as its arguments.
+- interface `SkillListItem`: One skill a person may call, in the list `GET /conversations/{id}/skills` answers with.
 - function `toClientEvent(event: WhorlEvent, options: ClientProjectionOptions): ClientEvent | undefined`: Turns one raw event into what the client-stream sink may forward, or `undefined` when the event is not client surface at all.
 - interface `UploadedFile`: What `POST /conversations/{id}/blobs` answers with: the uri a message names the file by, and what the host measured.
 - interface `VisibleInlineContent`: Inline text, revealed.
@@ -1037,9 +1044,13 @@ Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/
 - re-export `MessageFile`
 - class `NoSuchRunError`: `GET /runs/:id` — `404 {error: 'no-such-run'}`.
 - class `OtherAgentError`: `409 {error: 'other-agent', agent}`: the conversation belongs to an agent other than the one this message named, or one this host does not serve.
+- re-export `parseSkillCall`
 - function `pathTo(tree: ConversationTree, node: NodeId | undefined): readonly ClientMessageNode[]`: The messages from a root down to `node`, oldest first.
 - type `RequestHeaders`: Headers sent on every request, the event stream included.
 - class `RunNotRunningError`: `POST /runs/:id/cancel` — `404 {error: 'not-running'}`.
+- interface `SendMessageOptions`: What goes with a message beside its text.
+- re-export `SkillCall`
+- re-export `SkillListItem`
 - class `StaleHeadConflict`: `POST /conversations/:id/messages` — `409 {error: 'stale-head', actualHead}`.
 - interface `ToolCallProgress`: Where one tool call stands, as far as the client has seen.
 - type `ToolCallStatus`: The last thing that happened to a tool call.

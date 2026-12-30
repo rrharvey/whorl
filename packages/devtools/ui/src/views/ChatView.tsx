@@ -127,6 +127,16 @@ export function ChatView(props: {
             <p class="micro-label">{node().role}</p>
           </Show>
           <div class="chat-body">
+            <Show when={node().skill} keyed>
+              {(skill) => (
+                <p
+                  class="chat-skill mono"
+                  title="A skill called with this message, whose text is the skill's arguments. The request in the inspector shows what the model read for it."
+                >
+                  /{skill.name}
+                </p>
+              )}
+            </Show>
             <Switch fallback={<ContentParts parts={node().parts} />}>
               <Match when={words() !== undefined && fromModel() && !raw().has(node().nodeId)}>
                 <For each={words()}>{(text) => <Markdown source={text} />}</For>
@@ -140,6 +150,7 @@ export function ChatView(props: {
                   )}
                 </For>
               </Match>
+              <Match when={node().parts.length === 0 && node().skill !== undefined}>{null}</Match>
               <Match when={node().parts.length === 0}>
                 <p class="dim">No content.</p>
               </Match>

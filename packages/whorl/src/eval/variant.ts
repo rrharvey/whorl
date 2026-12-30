@@ -331,6 +331,7 @@ function applyAssembly(
     // The catalog comes with the agent's skills, which a variant does not
     // change, so it passes through as the base has it.
     ...(base.skills === undefined ? {} : { skills: base.skills }),
+    ...(base.skillLimit === undefined ? {} : { skillLimit: base.skillLimit }),
   }
 }
 

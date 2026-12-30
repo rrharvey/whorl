@@ -91,6 +91,8 @@ function Message({ message }: { message: Conversation['messages'][number] }) {
 - **`sendMessage` finishes when the message is saved,** not when the answer is done. The answer
   arrives in `streamingText`, then in `messages`.
 - **`cancelActiveRun` stops the answer.** It returns `ok: false` if it couldn't.
+- **`listSkills` names the skills your user may call,** and `sendMessage(text, { skill: name })`
+  calls one with `text` as its arguments ([Skills](./skills.md#slash-commands-in-your-page)).
 - **To start a conversation, make up an id,** such as `crypto.randomUUID()`, and send a message.
   Keep the id in the page's address so the user can come back.
 

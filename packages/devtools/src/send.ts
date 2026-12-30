@@ -26,7 +26,12 @@
  * refused as stale rather than racing.
  */
 
-import { openConversation, type ConversationWriter } from '@rharvey/whorl/conversation'
+import {
+  openConversation,
+  pathTo,
+  type CalledSkill,
+  type ConversationWriter,
+} from '@rharvey/whorl/conversation'
 import {
   nodeId,
   runId,
@@ -49,6 +54,7 @@ import {
   recoverRuns,
   resumeTurn,
   runTurn,
+  UnknownSkillError,
   type ToolCallDecision,
   type TurnResult,
 } from '@rharvey/whorl/run'
@@ -236,10 +242,16 @@ function changedNothing(result: unknown): boolean {
  * @advanced
  */
 export interface SendMessageInput {
-  /** The message's words. Empty only when `files` is not. */
+  /** The message's words. Empty only when there are `files` or a `skill`. */
   readonly text: string
   /** Files already stored in the conversation, after the text. */
   readonly files?: readonly RefContent[]
+  /**
+   * A skill to call with the message, by name, which makes `text` its
+   * arguments. One a person may not call throws an `UnknownSkillError`, and
+   * nothing is written.
+   */
+  readonly skill?: string
   /**
    * The message this one follows. `undefined` claims the conversation is
    * empty. The wire says that with `null`, because JSON has no `undefined`.
@@ -330,11 +342,17 @@ export async function sendMessage(
       const agent = await chooseAgent(driver, served, writer, input.agent)
       if ('ok' in agent) return agent
       const name = bindingName(agent)
+      const skill = await callSkill(agent, writer, input)
       const asked =
         input.fork === undefined
-          ? await writer.appendMessage({ ...draft, ...(name === undefined ? {} : { agent: name }) })
+          ? await writer.appendMessage({
+              ...draft,
+              ...skill,
+              ...(name === undefined ? {} : { agent: name }),
+            })
           : await writer.createBranch({
               ...draft,
+              ...skill,
               fromNodeId: input.fork.fromNodeId,
               reason: input.fork.reason,
             })
@@ -391,6 +409,22 @@ export async function sendMessage(
   })
 
   return { ok: true, runId: startedRunId, head: asked.head, seq: asked.seq }
+}
+
+/**
+ * The skill the message calls, read for the place it goes. A message the
+ * writer will refuse as stale has no need of it.
+ */
+async function callSkill(
+  agent: HostOptions,
+  writer: ConversationWriter,
+  input: SendMessageInput,
+): Promise<{ readonly skill?: CalledSkill }> {
+  const name = input.skill
+  if (name === undefined || writer.deleted || writer.head !== input.expectedHeadNodeId) return {}
+  if (agent.callableSkills === undefined) throw new UnknownSkillError(name)
+  const parent = input.fork?.fromNodeId ?? writer.head
+  return { skill: await agent.callableSkills.call(name, pathTo(writer.tree, parent)) }
 }
 
 /**

@@ -199,6 +199,53 @@ describe('a tool a skill holds back', () => {
     })
   })
 
+  it('is offered from the first step when the user called its skill', async () => {
+    const { store, conversation } = await asked()
+    const skill = {
+      name: 'storm-safety',
+      version: '1',
+      content: inlineText(markSkill('storm-safety', '1', 'Lead with the warning.')),
+    }
+    const sent = await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: conversation.head,
+      role: 'user',
+      parts: [],
+      skill,
+    })
+    expect(sent.ok).toBe(true)
+    const { renderer, offered } = watchingTools()
+    await runTurn(request(store, conversation, { renderer }))
+    expect(offered).toStrictEqual([['get_forecast', 'find_shelter', 'load_skill']])
+  })
+
+  it('tells the model it cannot load the skill when only a person can call it', async () => {
+    const { store, conversation } = await asked()
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter: fakeModel([{ toolCalls: [SHELTER] }, {}]),
+        assembly: {
+          budgetLimit: 100_000,
+          skills: [
+            {
+              name: 'storm-safety',
+              description: 'Advises on a severe weather warning.',
+              calledBy: 'person',
+              tools: ['find_shelter'],
+            },
+          ],
+        },
+      }),
+    )
+    const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
+    const denied = events.find((event) => event.type === 'tool.call.denied')
+    expect(denied?.payload).toMatchObject({
+      code: 'tool-not-offered',
+      message:
+        'find_shelter is offered only once the user calls the skill it belongs to. You cannot load that skill yourself',
+    })
+  })
+
   it('stays off when the step settings name it, and the settings see what is on offer', async () => {
     const { store, conversation } = await asked()
     const { renderer, offered } = watchingTools()

@@ -392,6 +392,8 @@ export interface ConversationNodeView {
    * The calls an assistant message asked for. A reply that only calls a tool has
    * no `parts`, so these are all a view has to show for it.
    */
+  /** The skill the person called with a `user` message. Its text is the skill's arguments. */
+  readonly skill?: { readonly name: string; readonly version: string }
   readonly toolCalls?: readonly {
     readonly toolCallId: string
     readonly name: string
@@ -490,6 +492,9 @@ function toNodeView(
     ...(node.parentNodeId === undefined ? {} : { parentNodeId: node.parentNodeId }),
     role: node.role,
     parts: node.parts.map(summarizeContent),
+    ...(node.skill === undefined
+      ? {}
+      : { skill: { name: node.skill.name, version: node.skill.version } }),
     ...(node.toolCalls === undefined
       ? {}
       : {

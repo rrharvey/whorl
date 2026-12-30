@@ -138,6 +138,7 @@ import {
   AssemblyError,
   resolveConfig,
   type AssemblyConfig,
+  type ResolvedConfig,
   type AssemblyPolicy,
   type PolicyRecipe,
   type PriorStatement,
@@ -175,7 +176,14 @@ import {
   TimeLimitExceeded,
   TOOL_TIMEOUT,
 } from './time-limit.js'
-import { checkSkillTools, LOAD_SKILL_TOOL, skillHeldTools } from './skills.js'
+import {
+  checkSkillTools,
+  heldReason,
+  LOAD_SKILL_TOOL,
+  skillHeldTools,
+  type CallableSkills,
+  type SkillCatalogEntry,
+} from './skills.js'
 import {
   resolveStepSettings,
   type ResolvedStepSettings,
@@ -349,7 +357,13 @@ export type AgentRunConfig = Pick<
   | 'guardrails'
   | 'guardrail'
   | 'policy'
->
+> & {
+  /**
+   * The skills a person may call, for the host to list and to load when a
+   * message calls one. A turn does not read it. Absent when there are none.
+   */
+  readonly callableSkills?: CallableSkills
+}
 
 /**
  * A turn that ended with an answer at the conversation's new head.
@@ -833,7 +847,7 @@ export async function runSteps(
       const refContent = await readRefContent(request.driver, request.conversation.scope, path)
       // Worked out from the path alone, so a resumed run and a rebuild see
       // the same tools held back that the live step did.
-      held = skillHeldTools(config.skills, path, skillLoadLimit(config.tools))
+      held = skillHeldTools(config.skills, path, skillLoadLimit(config))
       const offeredTools = config.tools.map((tool) => tool.name).filter((name) => !held.has(name))
       const stepContext = { stepIndex, toolCalls: [...toolCalls], path, offeredTools }
       // Asked after the hooks, so the function sees the path assembly sees.
@@ -1223,7 +1237,7 @@ export async function runSteps(
       now,
       tools: config.tools,
       ...(step.named ? { offered: step.tools } : {}),
-      ...(held.size === 0 ? {} : { held }),
+      ...(held.size === 0 ? {} : { held, skills: config.skills }),
       conversation: request.conversation,
       principal: request.context.principal,
       host: request.hostContext,
@@ -1870,6 +1884,8 @@ export interface CallOptions {
    * so the model knows what to load.
    */
   readonly held?: ReadonlyMap<string, readonly string[]>
+  /** The agent's skills, set with `held`, to say which of them the model can load itself. */
+  readonly skills?: readonly SkillCatalogEntry[]
   /** The conversation head before this call runs. `run.paused` records it, if this one suspends. */
   readonly head: NodeId
   /** Where a handler's scope and path come from. Read only when a handler runs. */
@@ -2020,7 +2036,7 @@ function resolveCall(
   runId: RunId,
   registry: ToolRegistry,
   call: ToolCall,
-  options: Pick<CallOptions, 'tools' | 'offered' | 'held' | 'stepIndex'>,
+  options: Pick<CallOptions, 'tools' | 'offered' | 'held' | 'skills' | 'stepIndex'>,
 ): ResolvedCall | CallDenial {
   const handler = registry.get(call.name)
   const declared = handler?.declaration ?? options.tools.find((tool) => tool.name === call.name)
@@ -2040,7 +2056,7 @@ function resolveCall(
         message:
           skills === undefined
             ? `${call.name} is not offered on this step`
-            : `${call.name} is offered only once one of these skills is loaded: ${skills.join(', ')}. Load one with ${LOAD_SKILL_TOOL} first`,
+            : `${call.name} ${heldReason(skills, options.skills ?? [])}`,
       },
     }
   }
@@ -2198,7 +2214,7 @@ function groupCalls(
   runId: RunId,
   registry: ToolRegistry,
   calls: readonly ToolCall[],
-  options: Pick<CallOptions, 'tools' | 'offered' | 'held' | 'stepIndex' | 'fulfiller'>,
+  options: Pick<CallOptions, 'tools' | 'offered' | 'held' | 'skills' | 'stepIndex' | 'fulfiller'>,
   concurrency: number,
 ): CallGroup[] {
   if (options.fulfiller !== undefined || concurrency < 2) {
@@ -2418,6 +2434,7 @@ function toPathMessage(node: MessageNode): ToolPathMessage {
   const message: {
     -readonly [K in keyof ToolPathMessage]: ToolPathMessage[K]
   } = { nodeId: node.nodeId, role: node.role, parts: node.parts }
+  if (node.skill !== undefined) message.skill = node.skill
   if (node.toolCalls !== undefined) {
     message.toolCalls = node.toolCalls.map(({ toolCallId, name }) => ({ toolCallId, name }))
   }
@@ -2613,7 +2630,7 @@ export async function settleDecision(
   registry: ToolRegistry,
   call: ToolCall,
   decision: ToolCallDecision,
-  options: Omit<CallOptions, 'offered' | 'held' | 'fulfiller'>,
+  options: Omit<CallOptions, 'offered' | 'held' | 'skills' | 'fulfiller'>,
 ): Promise<CallOutcome | undefined> {
   const refs: StageRefs = { ...options.refs, toolCallId: call.toolCallId }
   if (!decision.approved) {
@@ -2732,17 +2749,14 @@ export { toToolCallId as toolCallId }
 export type { ToolCallId, ToolHandler }
 
 /**
- * How many `load_skill` results stay kept, which is how many loads keep their
- * skill's tools on offer. Every load counts when the tool keeps none, which
- * only a host that built its own `load_skill` can arrange.
+ * How many skill loads stay kept, which is how many keep their skill's tools
+ * on offer. Every load counts when there is no limit, which only a host that
+ * built its own `load_skill` can arrange.
  *
  * @internal
  */
-export function skillLoadLimit(tools: readonly ToolDeclaration[]): number {
-  return (
-    tools.find((tool) => tool.name === LOAD_SKILL_TOOL)?.keepNewestResults ??
-    Number.POSITIVE_INFINITY
-  )
+export function skillLoadLimit(config: Pick<ResolvedConfig, 'keepNewestResults'>): number {
+  return config.keepNewestResults.get(LOAD_SKILL_TOOL) ?? Number.POSITIVE_INFINITY
 }
 
 /**

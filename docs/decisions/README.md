@@ -116,3 +116,4 @@ below. Link the record from the page that describes the behavior.
 | [0080](./0080-the-events-view-shows-only-the-record.md)                          | The Events view shows the record in order, and sums live in the inspector alone  |
 | [0081](./0081-a-host-chooses-a-new-conversations-agent.md)                       | A host chooses a new conversation's agent by who is calling                      |
 | [0082](./0082-progress-is-a-hint-nothing-depends-on.md)                          | Progress is a hint that nothing depends on                                       |
+| [0083](./0083-a-skill-says-who-may-call-it.md)                                   | A skill says who may call it, and a person calls one with a message              |

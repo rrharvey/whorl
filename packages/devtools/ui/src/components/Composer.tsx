@@ -11,12 +11,18 @@
  * is picked, so a file the server refuses says so before the message is sent,
  * and the message then names the stored files. A message may be files alone.
  *
+ * Typing a slash lists the skills a person may call on this agent. A message
+ * that starts with `/name` calls that skill, and the rest of it goes as the
+ * skill's arguments. Any other message that starts with a slash is sent as it
+ * is.
+ *
  * Data reaches the DOM as text nodes only, never through Solid's `innerHTML`
  * prop — the same rule the rest of this package holds.
  */
 
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
-import type { MessageFile, Scope, UploadedFile } from '../api.js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import { parseSkillCall } from '@rharvey/whorl/browser'
+import type { MessageFile, Scope, SkillChoice, UploadedFile } from '../api.js'
 import { DevtoolsApiError, isNotConfigured, sendMessage, uploadFile } from '../api.js'
 import { formatBytes } from '../format.js'
 import type { ConversationAgent } from '../state.js'
@@ -70,6 +76,22 @@ export function Composer(props: {
   const [trouble, setTrouble] = createSignal<string | undefined>()
   const [files, setFiles] = createSignal<readonly UploadedFile[]>([])
   const [uploading, setUploading] = createSignal(0)
+  const [marked, setMarked] = createSignal(0)
+  const [dismissed, setDismissed] = createSignal<string | undefined>()
+
+  const choices = (): readonly SkillChoice[] => props.agent?.skills ?? []
+  // The list is open while the name is still being typed: a slash, then no
+  // space yet. Escape shuts it until the text changes.
+  const offered = createMemo((): readonly SkillChoice[] => {
+    const typed = text()
+    if (!/^\/\S*$/.test(typed) || typed === dismissed()) return []
+    return choices().filter((skill) => skill.name.startsWith(typed.slice(1)))
+  })
+  createEffect(on(offered, () => setMarked(0)))
+  const pick = (skill: SkillChoice): void => {
+    setText(`/${skill.name} `)
+    box?.focus()
+  }
 
   // The box grows with what is typed, up to the max-height in the stylesheet,
   // and only then scrolls. A textarea's own height never matches its text
@@ -109,7 +131,8 @@ export function Composer(props: {
       return `This conversation belongs to the agent ${agent}, which is not in the config. You can read it, but nobody can answer.`
     }
     if (props.replyTo !== undefined) return 'Reply from here…'
-    return agent === undefined ? 'Say something…' : `Say something to ${agent}…`
+    const say = agent === undefined ? 'Say something…' : `Say something to ${agent}…`
+    return choices().length === 0 ? say : `${say} Type / for skills.`
   }
 
   const ready = (): boolean =>
@@ -132,7 +155,8 @@ export function Composer(props: {
 
   const send = async (): Promise<void> => {
     if (!ready()) return
-    const words = text().trim()
+    const call = parseSkillCall(text().trim(), choices())
+    const words = call?.text ?? text().trim()
     const attached = files()
     const replyTo = props.replyTo
     setSending(true)
@@ -148,6 +172,7 @@ export function Composer(props: {
           : {
               files: attached.map(namingFields),
             }),
+        ...(call === undefined ? {} : { skill: call.skill }),
         ...(replyTo === undefined ? {} : { fork: { fromNodeId: replyTo.nodeId, reason: 'fork' } }),
       })
       // Cleared only once it has landed, so a refused message is still there
@@ -202,6 +227,31 @@ export function Composer(props: {
           </Show>
         </p>
       </Show>
+      <Show when={offered().length > 0}>
+        <ul class="composer-skills" role="listbox" aria-label="Skills you can call">
+          <For each={offered()}>
+            {(skill, index) => (
+              <li
+                role="option"
+                aria-selected={index() === marked()}
+                // Before the box loses focus, so the pick lands with the caret still in it.
+                onMouseDown={(press) => {
+                  press.preventDefault()
+                  pick(skill)
+                }}
+              >
+                <span class="mono">
+                  /{skill.name}
+                  <Show when={skill.argumentHint}>
+                    <span class="dim"> {skill.argumentHint}</span>
+                  </Show>
+                </span>
+                <span class="dim">{skill.description}</span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
       <label class="composer-attach ghost-button" title="Attach images or files">
         <input
           type="file"
@@ -228,6 +278,33 @@ export function Composer(props: {
           // Enter sends, because this is a chat box. A newline is still there
           // on Shift. The arrow keys walking the stream are stopped from here
           // by the workspace's own check for a field having focus.
+          const list = offered()
+          const skill = list[marked()]
+          if (skill !== undefined) {
+            // While the list is open the keys work it: the arrows move the
+            // mark, Enter or Tab takes the marked skill, and Escape shuts it.
+            const step = keyboard.key === 'ArrowDown' ? 1 : keyboard.key === 'ArrowUp' ? -1 : 0
+            if (step !== 0) {
+              keyboard.preventDefault()
+              setMarked((marked() + step + list.length) % list.length)
+              return
+            }
+            if (keyboard.key === 'Escape') {
+              keyboard.preventDefault()
+              setDismissed(text())
+              return
+            }
+            // A name typed in full and sent is the call itself, with no arguments.
+            const typedInFull = text() === `/${skill.name}` && keyboard.key === 'Enter'
+            if (
+              (keyboard.key === 'Enter' && !keyboard.shiftKey && !typedInFull) ||
+              keyboard.key === 'Tab'
+            ) {
+              keyboard.preventDefault()
+              pick(skill)
+              return
+            }
+          }
           if (keyboard.key !== 'Enter' || keyboard.shiftKey) return
           keyboard.preventDefault()
           void send()

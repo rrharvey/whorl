@@ -41,7 +41,12 @@ import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import { LocalLogNotifier, StreamHub, type LogNotifier } from '@rharvey/whorl/log'
 import type { PriceSheet } from '@rharvey/whorl/metrics'
 import type { AnyScorer } from '@rharvey/whorl/eval'
-import { readStream, type Renderer, type ToolCallDecision } from '@rharvey/whorl/run'
+import {
+  readStream,
+  UnknownSkillError,
+  type Renderer,
+  type ToolCallDecision,
+} from '@rharvey/whorl/run'
 import { sha256, storeFile } from '@rharvey/whorl/run/advanced'
 import type { ToolResult } from '@rharvey/whorl/tools'
 import { conversationExists, setArchived } from './archive.js'
@@ -544,9 +549,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       writeJson(res, 200, {
         write: options.host !== undefined,
         delete: options.host !== undefined,
-        agents: [...(served?.byName ?? [])].map(([name, agent]) =>
-          name === undefined ? { model: agent.model } : { name, model: agent.model },
-        ),
+        agents: [...(served?.byName ?? [])].map(([name, agent]) => capabilityOf(name, agent)),
         ...(served?.defaultAgent === undefined ? {} : { defaultAgent: served.defaultAgent }),
       })
       return true
@@ -777,7 +780,11 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         return
       }
       const status =
-        error instanceof HttpError ? error.status : error instanceof TypeError ? 400 : 500
+        error instanceof HttpError
+          ? error.status
+          : error instanceof TypeError || error instanceof UnknownSkillError
+            ? 400
+            : 500
       if (status === 500) console.error('devtools request failed', error)
       writeJson(res, status, { error: errorMessage(error) })
     })
@@ -938,6 +945,24 @@ async function handleReplay(
   return runReplay(driver, host, { source, into, context, notifier })
 }
 
+/** One agent as `/capabilities` lists it: its name, its model, and the skills a person may call. */
+function capabilityOf(name: string | undefined, agent: HostOptions) {
+  return {
+    ...(name === undefined ? {} : { name }),
+    model: agent.model,
+    ...(agent.callableSkills === undefined ? {} : { skills: agent.callableSkills.list }),
+  }
+}
+
+/** The optional `skill` of a message: the name of the skill it calls. */
+function readSkill(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value === '') {
+    throw new HttpError(400, '"skill" must be the name of a skill')
+  }
+  return value
+}
+
 async function handleSendMessage(
   driver: StorageDriver,
   writers: ConversationWriters,
@@ -961,7 +986,10 @@ async function handleSendMessage(
     throw new HttpError(400, '"agent" must be a string')
   }
   const files = await readFiles(driver, scope, body['files'])
-  if (text === '' && files.length === 0) throw new HttpError(400, '"text" or "files" is required')
+  const skill = readSkill(body['skill'])
+  if (text === '' && files.length === 0 && skill === undefined) {
+    throw new HttpError(400, '"text", "files" or "skill" is required')
+  }
   const context = {
     traceId: traceId(`trace_${ulid()}`),
     initiator: 'user' as const,
@@ -970,6 +998,7 @@ async function handleSendMessage(
   return sendMessage(driver, writers, host, scope, context, {
     text,
     ...(files.length === 0 ? {} : { files }),
+    ...(skill === undefined ? {} : { skill }),
     expectedHeadNodeId,
     ...(fork === undefined ? {} : { fork }),
     ...(agent === undefined ? {} : { agent }),
