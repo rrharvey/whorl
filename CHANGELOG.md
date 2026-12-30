@@ -3,6 +3,39 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.7.2
+
+Most hosts need no code changes, and stored conversations and host records read as before. A
+`^0.7.0` range picks this version up by itself.
+
+One kind of TypeScript code may need a small change. A hand-written stand-in for the `item` that
+`recorder.record` hands your function, such as one in a test, must add the six new calls listed
+below.
+
+**See the model calls your tools make.** A tool that calls a model of its own can now record what
+it asked and what came back. Open that outside call in `whorl-dev` and you get a Request and a
+Response section, laid out like a model call Whorl made: the system text, each message, the tool
+names, the settings and why the model stopped. It looks the same whichever provider answered.
+
+- Inside `recorder.record`, call `item.modelRequest` and `item.modelResponse`. Call
+  `item.modelAttempt` for each attempt you send again and `item.modelFailure` when the call fails
+  for good.
+- You don't have to build the request by hand. `readMessagesRequest` and `readMessagesResponse`
+  in `@rharvey/whorl-anthropic` turn a Messages API body into what a record holds.
+  `@rharvey/whorl-openai` has the same pair for the Responses API and for Chat Completions.
+- If you keep the provider's bodies in a table of your own, store nothing new. Run them through
+  those readers in your `hostRecords` function and set the record's `modelCall`.
+- Any other outside call, such as a paid search, can keep what it was given and what it answered
+  with `item.input` and `item.output`. Each gets its own section in the dev tools.
+
+The recorder keeps text only when you create it with `keepPayloads: true`, because a request or an
+error message can quote a user. It always keeps the stop reason, status codes and retry timing, so
+you can still see that a call was cut off or sent twice. The dev tools say plainly that your code
+wrote the request down, because Whorl did not send it and cannot check it.
+
+[Recording a model call](https://github.com/rrharvey/whorl/blob/main/docs/host-records.md#recording-a-model-call)
+has an example, and `examples/recorded-tool` shows the new sections with no API key.
+
 ## 0.7.1
 
 Most hosts need no code changes, and stored conversations read as before. A `^0.7.0` range picks
