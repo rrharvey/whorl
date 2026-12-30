@@ -70,7 +70,8 @@ skips one.
 The log holds everything, including system prompts, tool results and the model's reasoning. Before
 an event goes to a browser, Whorl removes what the user may not see. By default that leaves the
 user's own words and the model's answers. A tool's arguments go out only when a person has to answer
-the call, or when the tool sets `showArguments`.
+the call, or when the tool sets `showArguments`. What a tool sends with
+[`progress`](./react.md#show-what-a-tool-is-doing) is not in the log, and goes out as written.
 
 A browser that loses its connection sends the last number it saw, and gets everything after it.
 Streamed text is not sent again, and the finished answer takes its place.

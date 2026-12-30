@@ -20,7 +20,8 @@ export type EventStream = 'run' | 'conversation' | 'either'
 
 /**
  * Whether the log keeps the event. A transient event goes only to the clients
- * watching live, and the durable event after it carries the same content.
+ * watching live. It either repeats what a later durable event carries, or is a
+ * hint nothing depends on.
  *
  * @internal
  */
@@ -305,6 +306,13 @@ export const EVENT_TYPES = [
     stream: 'run',
     durability: 'transient',
     summary: "A piece of a tool call's arguments as they stream in",
+  },
+  {
+    type: 'tool.progress',
+    entity: 'Tool',
+    stream: 'run',
+    durability: 'transient',
+    summary: 'What a tool says about a call that is still running',
   },
   {
     type: 'guardrail.evaluated',

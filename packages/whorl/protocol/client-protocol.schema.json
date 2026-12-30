@@ -127,7 +127,8 @@
         "tool.call.denied",
         "tool.call.started",
         "tool.call.completed",
-        "tool.call.failed"
+        "tool.call.failed",
+        "tool.progress"
       ]
     },
     "KnownEventRules": {
@@ -430,6 +431,19 @@
           "then": {
             "$ref": "#/$defs/ToolCallFailedEvent"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.progress"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolProgressEvent"
+          }
         }
       ]
     },
@@ -669,6 +683,18 @@
           "$ref": "#/$defs/ToolCallFailedPayload"
         }
       }
+    },
+    "ToolProgressEvent": {
+      "description": "What a tool says about a call that is still running. Transient: no seq, never replayed, may be dropped. No later event repeats it, so show it and depend on nothing in it.",
+      "properties": {
+        "durability": {
+          "const": "transient"
+        },
+        "payload": {
+          "$ref": "#/$defs/ToolProgressPayload"
+        }
+      },
+      "required": ["runId", "stepId", "toolCallId"]
     },
     "Content": {
       "description": "One piece of content. kind says whether the bytes are here (inline), stored elsewhere (ref), or withheld from this client (redacted). The metadata is the same in all three.",
@@ -1225,6 +1251,19 @@
         }
       },
       "required": ["code", "message", "name", "durationMs"]
+    },
+    "ToolProgressPayload": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/Count",
+          "description": "Counts from 0 per toolCallId. A gap means one was dropped."
+        },
+        "data": {
+          "description": "Any JSON value. The host's tool and its client agree on the shape."
+        }
+      },
+      "required": ["index", "data"]
     },
     "FulfilledBy": {
       "description": "Who produced the outcome: the host's own tool, a client answering a client-side tool, or the system.",

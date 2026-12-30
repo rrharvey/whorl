@@ -231,6 +231,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
   'tool.call.failed': 'The tool threw an error or ran out of time.',
   'tool.call.expired': 'Nobody answered the tool call in time.',
   'tool.arguments.delta': 'A piece of the tool call’s arguments arrived.',
+  'tool.progress': 'The tool said what it is doing.',
   'guardrail.evaluated': 'A guardrail checked the model’s answer.',
 }
 

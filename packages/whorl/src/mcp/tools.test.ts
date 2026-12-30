@@ -77,6 +77,7 @@ const CONTEXT: ToolContext = {
   principal: principalId('usr_1'),
   path: [],
   host: undefined,
+  progress: () => {},
 }
 
 function named(tools: readonly ToolHandler[], name: string): ToolHandler {

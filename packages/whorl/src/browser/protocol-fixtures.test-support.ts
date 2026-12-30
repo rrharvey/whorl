@@ -48,6 +48,7 @@ import {
   type ConversationId,
   type EventId,
   type Initiator,
+  type JsonValue,
   type RunId,
   type StepId,
   type ToolCallId,
@@ -80,6 +81,7 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
+  TOOL_PROGRESS,
   type ContextCompacted,
   type FulfilledBy,
   type PauseReason,
@@ -101,6 +103,7 @@ import {
   type ToolCallFailed,
   type ToolCallRequested,
   type ToolCallStarted,
+  type ToolProgress,
 } from '../run/index.js'
 import { type RunStatusChanged, type ToolCallExpired } from '../run/events.js'
 import type { StreamQuery } from './resume.js'
@@ -127,6 +130,7 @@ export interface ExpectedToolCall {
   readonly name?: string
   readonly status: string
   readonly arguments?: unknown
+  readonly progress?: unknown
 }
 
 export interface Expectation {
@@ -539,6 +543,24 @@ export class RawEvents {
         effectful,
         honorsIdempotencyKey: false,
       },
+    }
+  }
+
+  toolProgress(
+    run: RunId,
+    step: StepId,
+    asked: ToolCall,
+    index: number,
+    data: JsonValue,
+  ): ToolProgress {
+    return {
+      ...this.#common('system', undefined),
+      runId: run,
+      stepId: step,
+      toolCallId: asked.toolCallId,
+      type: TOOL_PROGRESS,
+      durability: 'transient',
+      payload: { index, data },
     }
   }
 
@@ -1006,6 +1028,167 @@ function toolCallTurn(): Fixture {
               head: 'node_a3',
               currentPath: ['node_u1', 'node_a1', 'node_t1', 'node_a2', 'node_t2', 'node_a3'],
               position: { conversationSeq: 10, runSeq: 24, runId: run },
+            }),
+          },
+        ],
+      },
+    ],
+  }
+}
+
+function toolProgress(): Fixture {
+  const raw = new RawEvents('conv_progress')
+  const run = runId('run_1')
+  const step = stepId('step_1')
+  const papers = call('call_papers', 'search_papers', '{"topic":"tides"}')
+  const clock = call('call_clock', 'current_time', '{}')
+
+  const u1 = raw.user('node_u1', 'What is new on tides, and what time is it?')
+  const running = raw.status(run, 'running', u1.id)
+  const started = raw.runStarted(run, u1.id)
+  const s0 = raw.stepStarted(run, step, 0, started.id)
+  const anchor = raw.modelRequest(run)
+  const completed = raw.responseCompleted(run, step, anchor, 'tool-use', 0)
+  const a1 = raw.assistant('node_a1', 'node_u1', completed.id, { toolCalls: [papers, clock] })
+  const requested0 = raw.toolRequested(run, step, papers, a1.id)
+  const started0 = raw.toolStarted(run, step, papers, requested0.id)
+  const p0 = raw.toolProgress(run, step, papers, 0, { phase: 'searching' })
+  const p1 = raw.toolProgress(run, step, papers, 1, { phase: 'reading', done: 1, of: 4 })
+  const p3 = raw.toolProgress(run, step, papers, 3, { phase: 'summarizing' })
+  const done0 = raw.toolCompleted(run, step, papers, 'four papers', 'tool', started0.id)
+  const t1 = raw.toolResult('node_t1', 'node_a1', done0.id, papers, 'four papers')
+  const requested1 = raw.toolRequested(run, step, clock, t1.id)
+  const started1 = raw.toolStarted(run, step, clock, requested1.id)
+  const late = raw.toolProgress(run, step, papers, 4, { phase: 'finishing' })
+  const done1 = raw.toolCompleted(run, step, clock, '09:30', 'tool', started1.id)
+  const t2 = raw.toolResult('node_t2', 'node_t1', done1.id, clock, '09:30')
+
+  const [papersArgs, clockArgs] = nodeOf(a1).toolCalls?.map((asked) => asked.arguments) ?? []
+  const searching = {
+    nodes: [u1, a1],
+    children: { node_u1: ['node_a1'] },
+    roots: ['node_u1'],
+    head: 'node_a1',
+    currentPath: ['node_u1', 'node_a1'],
+    position: { conversationSeq: 3, runSeq: 5, runId: run },
+  }
+  const pending = {
+    toolCallId: papers.toolCallId,
+    runId: run,
+    name: 'search_papers',
+    status: 'started',
+    arguments: papersArgs,
+  }
+  return {
+    name: 'tool-progress',
+    description:
+      'A tool reports what it is doing while it runs, and a second tool reports nothing. Progress is a hint: it reaches the client before the events of the call it is about, some of it is lost, and none of it is sent again after a drop.',
+    protocol: CLIENT_PROTOCOL_VERSION,
+    conversationId: raw.conversationId,
+    connections: [
+      {
+        note: 'search_papers is read-only, so the host does not write its tool.call.requested and tool.call.started until later. Its progress arrives first. Then the connection drops.',
+        request: { runId: run },
+        frames: [
+          frame(u1),
+          frame(running),
+          frame(started),
+          frame(s0),
+          CAUGHT_UP_FRAME,
+          frame(a1),
+          frame(completed),
+          frame(p0),
+          frame(p1),
+        ],
+        checkpoints: [
+          {
+            after: 7,
+            note: 'The model asked for two calls. Nothing has said that either one started.',
+            expect: expectState(searching),
+          },
+          {
+            after: 9,
+            note: 'Progress makes the call pending, and only the latest is kept. The name and arguments come from the assistant message.',
+            expect: expectState({
+              ...searching,
+              toolCalls: [{ ...pending, progress: { phase: 'reading', done: 1, of: 4 } }],
+            }),
+          },
+        ],
+      },
+      {
+        note: 'Progress 2 went out while the client was away and is gone. Progress 3 is the next one.',
+        request: { runId: run, sinceConversationSeq: 3, sinceRunSeq: 5 },
+        frames: [
+          CAUGHT_UP_FRAME,
+          frame(p3),
+          frame(t1),
+          frame(late),
+          frame(requested0),
+          frame(started0),
+          frame(done0),
+          frame(requested1),
+          frame(started1),
+          frame(done1),
+          frame(t2),
+        ],
+        checkpoints: [
+          {
+            after: 1,
+            note: 'The call is still pending. Its progress went with the old connection.',
+            expect: expectState({ ...searching, toolCalls: [pending] }),
+          },
+          {
+            after: 2,
+            note: 'The index jumped from 1 to 3, which is how a client can tell one was lost.',
+            expect: expectState({
+              ...searching,
+              toolCalls: [{ ...pending, progress: { phase: 'summarizing' } }],
+            }),
+          },
+          {
+            after: 4,
+            note: 'The result settled the call. Progress that arrives after it changes nothing.',
+            expect: expectState({
+              ...searching,
+              nodes: [u1, a1, t1],
+              children: { node_u1: ['node_a1'], node_a1: ['node_t1'] },
+              head: 'node_t1',
+              currentPath: ['node_u1', 'node_a1', 'node_t1'],
+              position: { conversationSeq: 4, runSeq: 5, runId: run },
+            }),
+          },
+          {
+            after: 9,
+            note: 'current_time sent no progress, so its entry has none.',
+            expect: expectState({
+              ...searching,
+              nodes: [u1, a1, t1],
+              children: { node_u1: ['node_a1'], node_a1: ['node_t1'] },
+              head: 'node_t1',
+              currentPath: ['node_u1', 'node_a1', 'node_t1'],
+              toolCalls: [
+                {
+                  toolCallId: clock.toolCallId,
+                  runId: run,
+                  name: 'current_time',
+                  status: 'started',
+                  arguments: clockArgs,
+                },
+              ],
+              position: { conversationSeq: 4, runSeq: 10, runId: run },
+            }),
+          },
+          {
+            after: 11,
+            note: 'Both results are in the tree. Nothing is in flight.',
+            expect: expectState({
+              ...searching,
+              nodes: [u1, a1, t1, t2],
+              children: { node_u1: ['node_a1'], node_a1: ['node_t1'], node_t1: ['node_t2'] },
+              head: 'node_t2',
+              currentPath: ['node_u1', 'node_a1', 'node_t1', 'node_t2'],
+              position: { conversationSeq: 5, runSeq: 11, runId: run },
             }),
           },
         ],
@@ -1613,6 +1796,7 @@ export function buildFixtures(): readonly Fixture[] {
   return [
     simpleTurn(),
     toolCallTurn(),
+    toolProgress(),
     toolEndsTurn(),
     branchAndSwitch(),
     reconnectMidRun(),
@@ -1656,6 +1840,7 @@ export function everyForwardedType(): readonly WhorlEvent[] {
     raw.toolAuthorized(run, step, asked, a1.id),
     raw.toolDenied(run, step, asked, a1.id),
     raw.toolStarted(run, step, asked, a1.id),
+    raw.toolProgress(run, step, asked, 0, { phase: 'reading' }),
     raw.toolCompleted(run, step, asked, 'found', 'tool', a1.id),
     raw.toolFailed(run, step, asked, a1.id),
     raw.runPaused(run, step, asked.toolCallId, 0, 'node_a1', a1.id),

@@ -882,6 +882,35 @@ Who the run is acting for: the principal on the command that started the
 run, or on the one that resumed it after a client-side tool answered. It is
 the host's own stand-in ID, never a name or an email.
 
+##### progress
+
+```ts
+readonly progress: (data) => void;
+```
+
+Tells connected clients what this call is doing, such as
+`progress({ phase: 'reading', done: 3, of: 8 })`. Whorl does not read
+`data`. The host and its client agree on its shape.
+
+Every client on the conversation receives `data` as written, with nothing
+withheld, so never put in it anything the user may not see. It is a hint
+about a running call: it never enters the log, the model never sees it,
+and a client that connects later never gets it.
+
+Throws when `data` is not JSON, or is over 4,096 bytes of it. Does nothing
+once the call has ended, or in a `needsApproval` check, which comes before
+the call starts.
+
+###### Parameters
+
+###### data
+
+[`JsonValue`](events.md#jsonvalue)
+
+###### Returns
+
+`void`
+
 ##### runId
 
 ```ts

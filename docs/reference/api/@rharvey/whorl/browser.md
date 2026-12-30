@@ -2366,6 +2366,16 @@ readonly arguments?: ClientContent;
 readonly name?: string;
 ```
 
+##### progress?
+
+```ts
+readonly progress?: JsonValue;
+```
+
+The last progress the tool sent, in whatever shape the host's tool writes.
+Absent until it sends some, and again after a reconnect until it sends
+more. It is a hint for display: the host may drop any of it.
+
 ##### runId?
 
 ```ts

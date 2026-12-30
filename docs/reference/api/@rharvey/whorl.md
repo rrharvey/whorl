@@ -3365,6 +3365,12 @@ Re-exports [inlineText](whorl/run.md#inlinetext)
 
 ***
 
+### JsonValue
+
+Re-exports [JsonValue](whorl/events.md#jsonvalue)
+
+***
+
 ### MemoryHostRecordStore
 
 Re-exports [MemoryHostRecordStore](whorl/metrics.md#memoryhostrecordstore)

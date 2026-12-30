@@ -115,3 +115,4 @@ below. Link the record from the page that describes the behavior.
 | [0079](./0079-a-closed-row-says-what-happened.md)                                | A closed row of the inspector says what happened, and each fact has one home     |
 | [0080](./0080-the-events-view-shows-only-the-record.md)                          | The Events view shows the record in order, and sums live in the inspector alone  |
 | [0081](./0081-a-host-chooses-a-new-conversations-agent.md)                       | A host chooses a new conversation's agent by who is calling                      |
+| [0082](./0082-a-tools-progress-is-a-hint-nothing-depends-on.md)                  | A tool's progress is a hint that nothing depends on                              |

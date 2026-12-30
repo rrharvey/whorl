@@ -65,6 +65,7 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
+  TOOL_PROGRESS,
   type Failure,
   type ModelResponseCompletedPayload,
   type ModelResponseFailedPayload,
@@ -256,6 +257,8 @@ export function toClientEvent(
     case BRANCH_CREATED:
     case PATH_MOVED:
     case MODEL_OUTPUT_DELTA:
+    // A tool's handler wrote its progress for the client, so it goes as written.
+    case TOOL_PROGRESS:
     case RUN_STATUS_CHANGED:
       return envelope(event, event.payload)
 

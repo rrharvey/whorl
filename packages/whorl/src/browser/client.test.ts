@@ -17,7 +17,12 @@ import {
   type Renderer,
 } from '../run/index.js'
 import { ModelStreamError } from '../run/model.js'
-import type { ToolDeclaration } from '../tools/index.js'
+import {
+  toolRegistry,
+  type ReadOnlyTool,
+  type ToolDeclaration,
+  type ToolHandler,
+} from '../tools/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createConversationClient, type ClientState, type ConversationClient } from './client.js'
@@ -274,6 +279,61 @@ describe('createConversationClient', () => {
     const finished = client.getState()
     expect(finished.activeRun?.pausedToolCallId).toBeUndefined()
     expect(finished.pendingToolCalls).toHaveLength(0)
+  })
+
+  const SEARCH: ReadOnlyTool = {
+    name: 'search',
+    description: 'Searches the notes',
+    inputSchema: { type: 'object' },
+    schemaVersion: '1',
+    effectful: false,
+  }
+  const readOnly = (run: ToolHandler['run']): ToolHandler => ({ declaration: SEARCH, run })
+  const effectful = (run: ToolHandler['run']): ToolHandler => ({
+    declaration: {
+      name: SEARCH.name,
+      description: SEARCH.description,
+      inputSchema: SEARCH.inputSchema,
+      schemaVersion: SEARCH.schemaVersion,
+      effectful: true,
+      honorsIdempotencyKey: false,
+    },
+    run,
+  })
+
+  it.each([
+    ['a read-only', readOnly],
+    ['an effectful', effectful],
+  ])('shows the progress of %s tool while it runs', async (_kind, handlerOf) => {
+    const until = { finished: false }
+    // Reports until the test lets it end. The client opens a new connection to
+    // watch the run it started, and misses what is sent before that.
+    const handler = handlerOf(async (_args, { progress }) => {
+      while (!until.finished) {
+        progress({ phase: 'reading', done: 1 })
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one report at a time
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+      return { content: 'two notes' }
+    })
+    const client = await setup({
+      adapter: scriptedAdapter([
+        { toolCalls: [{ ...APPROVE_CALL, name: 'search' }] },
+        { text: 'found two' },
+      ]),
+      tools: toolRegistry([handler]),
+      assembly: { budgetLimit: 100_000, tools: [handler.declaration] },
+    })
+
+    await client.sendMessage('find my notes')
+    await waitFor(() => client.getState().pendingToolCalls[0]?.progress !== undefined)
+    expect(client.getState().pendingToolCalls).toMatchObject([
+      { name: 'search', status: 'started', progress: { phase: 'reading', done: 1 } },
+    ])
+
+    until.finished = true
+    await waitFor(() => client.getState().activeRun?.finished === true)
+    expect(client.getState().pendingToolCalls).toStrictEqual([])
   })
 
   it('a fresh client discovers an in-flight paused run from the conversation stream', async () => {

@@ -214,6 +214,9 @@
               },
               "arguments": {
                 "$ref": "client-protocol.schema.json#/$defs/Content"
+              },
+              "progress": {
+                "description": "The data of the last tool.progress for this call on this connection. Any JSON value, and absent when none arrived."
               }
             },
             "required": ["toolCallId", "status"]

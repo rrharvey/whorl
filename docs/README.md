@@ -36,6 +36,7 @@ After that, come back when you need something:
 - [Run a tool in the user's browser](./client-side-tools.md)
 - [Use tools from an MCP server](./mcp-tools.md)
 - [Run several tool calls at the same time](./running-tools-at-once.md)
+- [Show the user what a tool is doing](./react.md#show-what-a-tool-is-doing)
 - [Let a tool's result be the answer](./ending-a-turn-from-a-tool.md)
 - [Record what a tool spends](./host-records.md)
 

@@ -29,10 +29,12 @@ import {
   RUN_STARTED,
   RUN_STATUS_CHANGED,
   TOOL_ARGUMENTS_DELTA,
+  TOOL_PROGRESS,
   TOOL_CALL_COMPLETED,
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   type ModelDeltaPayload,
+  type ToolProgressPayload,
   type ModelRequestStartedPayload,
   type ModelResponseCompletedPayload,
   type RunCancelledPayload,
@@ -196,6 +198,14 @@ describe('toClientEvent — deltas', () => {
       text: '{"query":',
     }
     expect(toClientEvent(transientEvent(TOOL_ARGUMENTS_DELTA, payload))).toBeUndefined()
+  })
+
+  it('passes tool.progress through as written, because the handler wrote it for the client', () => {
+    const payload: ToolProgressPayload = { index: 2, data: { phase: 'reading', done: [1, null] } }
+    const client = toClientEvent(transientEvent(TOOL_PROGRESS, payload))
+    expect(client?.payload).toStrictEqual(payload)
+    expect(client?.durability).toBe('transient')
+    expect(client?.seq).toBeUndefined()
   })
 })
 

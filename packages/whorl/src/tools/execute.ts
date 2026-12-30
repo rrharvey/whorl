@@ -17,6 +17,7 @@
 import type {
   ContentPart,
   ConversationId,
+  JsonValue,
   NodeId,
   PrincipalId,
   RunId,
@@ -147,6 +148,21 @@ export interface ToolContext<HostContext = unknown> {
    * passed none. Whorl never writes it to the log.
    */
   readonly host: HostContext
+  /**
+   * Tells connected clients what this call is doing, such as
+   * `progress({ phase: 'reading', done: 3, of: 8 })`. Whorl does not read
+   * `data`. The host and its client agree on its shape.
+   *
+   * Every client on the conversation receives `data` as written, with nothing
+   * withheld, so never put in it anything the user may not see. It is a hint
+   * about a running call: it never enters the log, the model never sees it,
+   * and a client that connects later never gets it.
+   *
+   * Throws when `data` is not JSON, or is over 4,096 bytes of it. Does nothing
+   * once the call has ended, or in a `needsApproval` check, which comes before
+   * the call starts.
+   */
+  readonly progress: (data: JsonValue) => void
 }
 
 interface ToolHandlerBase {

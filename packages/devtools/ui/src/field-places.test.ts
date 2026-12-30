@@ -56,6 +56,7 @@ interface Payloads {
   'tool.call.failed': Run.ToolCallFailedPayload
   'tool.call.expired': Run.ToolCallExpiredPayload
   'tool.arguments.delta': Run.ModelDeltaPayload
+  'tool.progress': Run.ToolProgressPayload
   'guardrail.evaluated': Run.GuardrailEvaluatedPayload
 }
 
@@ -271,6 +272,7 @@ const PLACES: Places = {
     waitedMs: AT.toolOutput,
   },
   'tool.arguments.delta': DELTA,
+  'tool.progress': { data: AT.liveOnly, index: AT.liveOnly },
   'guardrail.evaluated': {
     durationMs: AT.response,
     fromToolCall: AT.response,
