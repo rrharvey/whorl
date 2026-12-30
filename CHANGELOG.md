@@ -3,6 +3,36 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.7.1
+
+Most hosts need no code changes, and stored conversations read as before. A `^0.7.0` range picks
+this version up by itself.
+
+One kind of TypeScript code may need a small change. A hand-written stand-in for the browser
+client or for what `useConversation` returns, such as one in a test, must add
+`listSkills: async () => []`.
+
+**Let your users call a skill.** Until now only the model could load one. Set `calledBy` on a skill
+to `'person'` or `'both'`, and a user can call it with a message, like a slash command in a chat
+app. The model is never told about a `'person'` skill until someone calls it, which suits a task a
+person should choose to start, such as closing an account. A skill with no `calledBy` is still for
+the model alone, so your users see nothing new until you choose it.
+
+- `sendMessage('Is Saturday safe?', { skill: 'storm-safety' })` calls a skill, and the message's
+  text is its arguments. `send` on the server takes the same option.
+- `listSkills()` gives your page the skills the user may call, to show in a menu.
+- `parseSkillCall` reads a typed `/storm-safety Is Saturday safe?` into the skill and its arguments.
+- In `whorl-dev`, type `/` in the message box to see the skills.
+
+[Letting a person call a skill](https://github.com/rrharvey/whorl/blob/main/docs/skills.md#letting-a-person-call-a-skill)
+has an example.
+
+Fixed:
+
+- In an agent with skills, a user could type a `<skill>` tag that reached the model looking like
+  your own instructions. Whorl now escapes it. The default policy's version goes from 8 to 9 for
+  this, which you see only if you compare the version recorded on each request.
+
 ## 0.7.0
 
 Most hosts need no code changes, and stored conversations read as before. If your
