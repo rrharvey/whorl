@@ -11,6 +11,7 @@ import {
   type ProposalHook,
   type Resolver,
   type StepSettingsFunction,
+  type TurnRequest,
 } from '@rharvey/whorl/run'
 import { proposalHookRegistry, resolverRegistry } from '@rharvey/whorl/run/advanced'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
@@ -42,7 +43,7 @@ afterEach(async () => {
 
 /** Sends one message to a two-step agent and returns how its run ended. */
 async function turn(
-  over: Partial<HostOptions>,
+  over: Partial<HostOptions> & Pick<TurnRequest, 'sink'>,
 ): Promise<{ readonly type: string; readonly payload: unknown }> {
   const host: HostOptions = {
     renderer: jsonRenderer,
@@ -192,6 +193,25 @@ function withNote(resolve: Resolver['resolve']): Partial<HostOptions> {
 }
 
 describe('resolvers asked twice', () => {
+  it('lets a resolver say what it is doing, and hears it once however often it asks', async () => {
+    const said: unknown[] = []
+    const heard: unknown[] = []
+    const ended = await turn({
+      ...withNote((ref, _versionId, { progress }) => {
+        said.push(ref)
+        progress(`reading ${ref}`)
+        return Promise.resolve(inlineText('eggs'))
+      }),
+      sink: (event) => {
+        if (event.type === 'run.progress') heard.push(event.payload.data)
+      },
+    })
+    expect(ended.type).toBe('run.completed')
+    // Written once, then read on two steps, and checked a second time once.
+    expect(said).toHaveLength(4)
+    expect(heard).toStrictEqual(['reading groceries', 'reading groceries', 'reading groceries'])
+  })
+
   it('fails the turn when a resolver gives two answers for one version', async () => {
     let reads = 0
     const ended = await turn(

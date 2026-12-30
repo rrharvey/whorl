@@ -186,10 +186,10 @@ If a tool can answer without the user, such as finding a location, do it in an e
 on `toolCallId`. The `call` object changes on every update, so an effect that depends on it would
 answer again.
 
-## Show what a tool is doing
+## Show what your agent is doing
 
-Some tools take a while, and until one ends the user sees nothing new. A tool can say what it is
-doing with `progress`, in the second argument to `run`:
+Some work takes a while, and until it ends the user sees nothing new. Your code can say what it is
+doing with `progress`. A tool finds it in the second argument to `run`:
 
 <!-- docs-check setup
 declare function search(query: string): Promise<readonly string[]>
@@ -212,15 +212,28 @@ const searchNotes = tool({
 })
 ```
 
-The page finds the latest one on the call, in `pendingToolCalls`:
+Other code that runs during a turn gets the same function:
+
+- A [hook](./customizing-the-prompt.md#hooks) finds it on its context: `run: async ({ progress })`.
+- A [reply check](./checking-a-reply.md) finds it on its input: `check: async ({ text, progress })`.
+- A [resolver](./customizing-the-prompt.md#resolvers) gets it in its third argument:
+  `resolve: async (ref, versionId, { progress })`.
+
+The page finds a tool's latest one on its call, in `pendingToolCalls`. The latest from anything else
+is on `activeRun`, because it belongs to no call:
 
 ```tsx
 import type { Conversation } from '@rharvey/whorl-react'
 
-export function ToolProgress({ chat }: { chat: Conversation }) {
-  return chat.pendingToolCalls.map((call) => (
-    <p key={call.toolCallId}>{labelOf(call.progress) ?? 'Working…'}</p>
-  ))
+export function Progress({ chat }: { chat: Conversation }) {
+  return (
+    <>
+      <p>{labelOf(chat.activeRun?.progress)}</p>
+      {chat.pendingToolCalls.map((call) => (
+        <p key={call.toolCallId}>{labelOf(call.progress) ?? 'Working…'}</p>
+      ))}
+    </>
+  )
 }
 
 function labelOf(progress: unknown): string | undefined {
@@ -229,14 +242,16 @@ function labelOf(progress: unknown): string | undefined {
 }
 ```
 
-- **Everyone who can open the conversation can see it.** Whorl sends progress exactly as the tool
+- **It goes away by itself.** A tool's goes with its call. `activeRun.progress` goes when the model's
+  next message starts to arrive or the turn stops, so a hook doesn't have to clear it.
+- **Everyone who can open the conversation can see it.** Whorl sends progress exactly as your code
   wrote it, so leave out anything private.
-- **It can go missing.** Whorl doesn't save progress. A page that reloads or reconnects waits for
-  the next one, so always have something to show without it.
+- **It can go missing.** Whorl doesn't save progress. A page that loads during a turn waits for the
+  next one, so always have something to show without it.
 - **It can't carry a result.** The model never sees progress. More than 4,096 bytes of JSON throws
-  an error, which fails the call unless the tool catches it.
+  an error where you call it.
 
-[Record 0082](./decisions/0082-a-tools-progress-is-a-hint-nothing-depends-on.md) has the reasons.
+[Record 0082](./decisions/0082-progress-is-a-hint-nothing-depends-on.md) has the reasons.
 
 ## What to expect
 

@@ -216,11 +216,24 @@
                 "$ref": "client-protocol.schema.json#/$defs/Content"
               },
               "progress": {
-                "description": "The data of the last tool.progress for this call on this connection. Any JSON value, and absent when none arrived."
+                "description": "The data of the last run.progress that named this call. Any JSON value, and absent when none arrived."
               }
             },
             "required": ["toolCallId", "status"]
           }
+        },
+        "progress": {
+          "description": "The last run.progress that named no tool call. Absent when none arrived, and once streamed text, an assistant message, a pause or the run's end took its place.",
+          "type": "object",
+          "properties": {
+            "runId": {
+              "$ref": "client-protocol.schema.json#/$defs/Id"
+            },
+            "data": {
+              "description": "Any JSON value."
+            }
+          },
+          "required": ["runId", "data"]
         }
       },
       "required": ["deltas", "toolCalls"]

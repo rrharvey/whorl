@@ -3437,6 +3437,12 @@ Re-exports [Resolver](whorl/run.md#resolver)
 
 ***
 
+### ResolverContext
+
+Re-exports [ResolverContext](whorl/run.md#resolvercontext)
+
+***
+
 ### SlotDeclaration
 
 Re-exports [SlotDeclaration](whorl/slots.md#slotdeclaration)

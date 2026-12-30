@@ -63,6 +63,7 @@ major release.
 - re-export `ReplyOf`
 - re-export `ReplySchema`
 - re-export `Resolver`
+- re-export `ResolverContext`
 - interface `SchemaIssue`: One problem a schema found in a value: what is wrong, and where.
 - type `SchemaResult`: A schema's answer for one value: the parsed value, or the issues it found.
 - interface `SendOptions`: What goes with a message beside its text.
@@ -122,7 +123,7 @@ Stable. Imported from `@rharvey/whorl/events`. The [reference page](../../docs/r
 - type `ToolCallId`: One tool call, from request through outcome.
 - function `traceId(value: string): TraceId`: Checks a string and returns it as a trace id.
 - type `TraceId`: Spans a whole request, across runs and sub-runs.
-- type `TransientEvent`: A token delta, a partial tool argument, or a tool's progress.
+- type `TransientEvent`: A token delta, a partial tool argument, or progress.
 - function `ulid(atMs: number): string`: Makes a ULID.
 - type `WhorlEvent`: Any event, durable or transient.
 
@@ -136,7 +137,7 @@ Advanced. Imported from `@rharvey/whorl/events/advanced`. The [reference page](.
 - function `eventId(value: string): EventId`: Checks a string and returns it as an event id.
 - type `EventStream`: Which stream an event goes on: its run's, its conversation's, or either.
 - type `EventType`: The name of any event type in EVENT_TYPES.
-- function `isEventType(type: string): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.recovered" | "run.status.changed" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.archived" | "conversation.unarchived" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "tool.progress" | "guardrail.evaluated"`: Whether this build knows the type.
+- function `isEventType(type: string): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.recovered" | "run.status.changed" | "run.progress" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.archived" | "conversation.unarchived" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "guardrail.evaluated"`: Whether this build knows the type.
 
 ## @rharvey/whorl/tools
 
@@ -503,6 +504,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `ResolvedSlot`: One slot with its members resolved to content, ready to render into the model's context.
 - interface `ResolvedSlotMember`: One member of a slot, ready to render.
 - interface `Resolver`: Turns a reference stored in a slot into the content the model sees.
+- interface `ResolverContext`: What a resolver is given beside the reference.
 - interface `ResolverRegistry`: Looks a resolver up by the id a slot declaration names.
 - type `Restated`: A recipe field as one step records it: its value, a blob holding it, or a pointer to the step that last stated it.
 - interface `RestatedBlob`: A full statement whose value went to the conversation's blob store instead of into the event.
@@ -516,6 +518,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - const `RUN_EVENT_VERSIONS: Record<RunEventType, number>`: The `v` each type writes: its payload's schema version, not the envelope's and not the stream's.
 - const `RUN_FAILED: "run.failed"`: The `run.failed` event type.
 - const `RUN_PAUSED: "run.paused"`: The `run.paused` event type.
+- const `RUN_PROGRESS: "run.progress"`: The `run.progress` event type.
 - const `RUN_RECOVERED: "run.recovered"`: The `run.recovered` event type.
 - const `RUN_STARTED: "run.started"`: The `run.started` event type.
 - const `RUN_STATUS_CHANGED: "run.status.changed"`: The `run.status.changed` event type.
@@ -531,6 +534,8 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `RunPaused`: The `run.paused` event.
 - interface `RunPausedPayload`: The run stopped and the process may exit, waiting on a client-side tool.
 - type `RunPayload`: The payload a given type carries, read straight off the event union.
+- type `RunProgress`: The `run.progress` event.
+- interface `RunProgressPayload`: What host code said about the work it is doing for a run: a tool's handler, a hook, a reply check or a resolver.
 - type `RunRecovered`: The `run.recovered` event.
 - interface `RunRecoveredPayload`: What a `run.recovered` event carries: a later process found the run left open by a process that ended, and either ended it or carried it on.
 - interface `RunSourcedEval`: An eval run that re-ran a recorded run.
@@ -574,7 +579,6 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - const `TOOL_CALL_FAILED: "tool.call.failed"`: The `tool.call.failed` event type.
 - const `TOOL_CALL_REQUESTED: "tool.call.requested"`: The `tool.call.requested` event type.
 - const `TOOL_CALL_STARTED: "tool.call.started"`: The `tool.call.started` event type.
-- const `TOOL_PROGRESS: "tool.progress"`: The `tool.progress` event type.
 - type `ToolArgumentsDelta`: Tool arguments, as the model streams them.
 - type `ToolCallAuthorized`: The `tool.call.authorized` event.
 - interface `ToolCallAuthorizedPayload`: A call to a tool that sets `needsApproval` may run.
@@ -592,8 +596,6 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `ToolCallStartedPayload`: The record that a tool call is about to run, written to disk before it actually runs.
 - type `ToolChoice`: Whether the model may, must, or must not call a tool on this step.
 - interface `ToolFulfiller`: Answers tool calls instead of the registry.
-- type `ToolProgress`: The `tool.progress` event.
-- interface `ToolProgressPayload`: What a tool's handler said about a call that is still running.
 - type `TransientRunEvent`: Any transient event a run writes.
 - type `TransientRunEventType`: The type name of any transient event a run writes.
 - type `TransientSink`: Where transient events go.
@@ -911,8 +913,8 @@ Stable. Imported from `@rharvey/whorl/diagnostics`. The [reference page](../../d
 - function `contentShape(part: ContentPart): ContentShape`: The four metadata fields, copied off a part by name.
 - interface `ContentShape`: One piece of content, as its size, type, hash, and tags.
 - function `createDiagnosticsReader(config: DiagnosticsReaderConfig): DiagnosticsReader`: Creates the diagnostics reader.
-- interface `DeltaRecord`: One transient event: a token delta, a partial tool argument, or a tool's progress.
-- function `deltaSink(options: DeltaSinkOptions): TransientSink`: A transient sink that reports deltas and tool progress to diagnostics.
+- interface `DeltaRecord`: One transient event: a token delta, a partial tool argument, or progress.
+- function `deltaSink(options: DeltaSinkOptions): TransientSink`: A transient sink that reports deltas and progress to diagnostics.
 - interface `DeltaSinkOptions`: The diagnostics sink streamed deltas go to, and the sampler that picks which traces are kept.
 - type `DiagnosticRecord`: Any record diagnostics hands to a sink.
 - interface `DiagnosticSink`: Where diagnostic records go.

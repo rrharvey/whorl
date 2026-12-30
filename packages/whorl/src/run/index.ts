@@ -55,6 +55,7 @@ export {
   RUN_EVENT_VERSIONS,
   RUN_FAILED,
   RUN_PAUSED,
+  RUN_PROGRESS,
   RUN_RECOVERED,
   RUN_STARTED,
   RUN_STATUS_CHANGED,
@@ -63,7 +64,6 @@ export {
   STEP_FAILED,
   STEP_STARTED,
   TOOL_ARGUMENTS_DELTA,
-  TOOL_PROGRESS,
   TOOL_CALL_AUTHORIZED,
   TOOL_CALL_COMPLETED,
   TOOL_CALL_DENIED,
@@ -127,6 +127,8 @@ export {
   type RunPaused,
   type PauseReason,
   type RunPausedPayload,
+  type RunProgress,
+  type RunProgressPayload,
   type RecoveredCall,
   type RecoveredCallAction,
   type RunRecovered,
@@ -148,8 +150,6 @@ export {
   type Substitution,
   type SynthesizedToolCallDeviation,
   type ToolArgumentsDelta,
-  type ToolProgress,
-  type ToolProgressPayload,
   type ToolCallBatch,
   type ToolCallAuthorized,
   type ToolCallAuthorizedPayload,
@@ -226,7 +226,7 @@ export {
 
 export { type GuardrailNote } from './guardrail-note.js'
 
-export { type Resolver, type ResolverRegistry } from './resolver.js'
+export { type Resolver, type ResolverContext, type ResolverRegistry } from './resolver.js'
 
 // `SlotMemberDrift` rides along because `ResolvedSlotMember.drift` is typed as
 // one, and drift is meant to be read rather than only carried.

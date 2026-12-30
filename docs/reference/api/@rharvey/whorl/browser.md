@@ -1813,6 +1813,18 @@ sends. `undefined` when the run is not paused.
 readonly pausedToolCallId: ToolCallId | undefined;
 ```
 
+##### progress?
+
+```ts
+readonly progress?: JsonValue;
+```
+
+The last thing a hook, a reply check or a resolver said it was doing, in
+whatever shape the host's code writes. It goes when answer text or the
+assistant's message arrives, and when the run pauses or ends. A tool's
+progress is on its call in `pendingToolCalls`. It is a hint for display:
+the host may drop any of it.
+
 ##### runId
 
 ```ts
@@ -2373,8 +2385,8 @@ readonly progress?: JsonValue;
 ```
 
 The last progress the tool sent, in whatever shape the host's tool writes.
-Absent until it sends some, and again after a reconnect until it sends
-more. It is a hint for display: the host may drop any of it.
+Absent until it sends some. It is a hint for display: the host may drop
+any of it.
 
 ##### runId?
 

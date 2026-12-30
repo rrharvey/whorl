@@ -106,9 +106,9 @@ wall-clock time for display only. `causedBy` may name an event the client never 
 
 `durability` splits the events in two. A durable event has a `seq` and is a fact. A transient event
 has no `seq` and may be dropped. A delta may also be merged, and repeats something a later durable
-event says. `tool.progress` repeats nothing and is only a hint, so a client never depends on it. `runId`
-says which stream a durable event counts on. A durable event with a `runId` counts on that run's
-stream, and one without counts on the conversation's.
+event says. `run.progress` repeats nothing and is only a hint, so a client never depends on it.
+`runId` says which stream a durable event counts on. A durable event with a `runId` counts on that
+run's stream, and one without counts on the conversation's.
 
 <!-- generated: client-events. Run pnpm docs:generate to update it, never edit it by hand. -->
 
@@ -124,6 +124,7 @@ stream, and one without counts on the conversation's.
 | `run.failed`               | run                    | `code`, `message`, and optional `retriable`                                                                                              |
 | `run.cancelled`            | run                    | `parts`, `deltaCount`, and optional `usage`, `firstTokenAt`, `lastTokenAt`                                                               |
 | `run.paused`               | run, in a step         | `stepIndex`, `head`, and optional `waitingFor`                                                                                           |
+| `run.progress`             | none, sent live only   | `index`, `data`                                                                                                                          |
 | `step.started`             | run, in a step         | `stepIndex`                                                                                                                              |
 | `step.completed`           | run, in a step         | `stepIndex`                                                                                                                              |
 | `step.failed`              | run                    | `code`, `message`, `stepIndex`, and optional `retriable`                                                                                 |
@@ -137,7 +138,6 @@ stream, and one without counts on the conversation's.
 | `tool.call.started`        | run, for one tool call | `name`                                                                                                                                   |
 | `tool.call.completed`      | run, for one tool call | `name`, `result`, `isError`, `durationMs`, `fulfilledBy`, and optional `endTurn`                                                         |
 | `tool.call.failed`         | run, for one tool call | `code`, `message`, `name`, `durationMs`, and optional `retriable`, `fulfilledBy`                                                         |
-| `tool.progress`            | none, sent live only   | `index`, `data`                                                                                                                          |
 
 <!-- end generated -->
 
@@ -208,30 +208,38 @@ The answer's message often lands before the event that clears its deltas. The re
 both for that moment, and a client may instead hide the streamed text once the message lands.
 
 **Pending tool calls.** A call becomes pending at `tool.call.requested`, or at its first
-`tool.progress` if that comes sooner, and its status follows
-`started` and `completed`. It stays pending until a tool-role message naming its `toolCallId` lands
-in the tree. The assistant message that asked for the call does not settle it, because that is
-exactly when a client shows "waiting for you" on a client-side tool, or asks a person to approve a
-call. `tool.call.authorized` moves a call to `authorized`. `tool.call.denied` and `tool.call.failed`
-settle a call at once, because no result message follows them.
+`run.progress` if that comes sooner, and its status follows `started` and `completed`. It stays
+pending until a tool-role message naming its `toolCallId` lands in the tree. The assistant message
+that asked for the call does not settle it, because that is exactly when a client shows "waiting for
+you" on a client-side tool, or asks a person to approve a call. `tool.call.authorized` moves a call
+to `authorized`. `tool.call.denied` and `tool.call.failed` settle a call at once, because no result
+message follows them.
 
-**Tool progress.** A tool may say what it is doing while it runs. Each `tool.progress` names its
-call in `toolCallId` and carries `index` and `data`. `data` is any JSON the tool wrote, so the
-client and the host's tools agree on its shape. The client keeps only the latest `data`, beside the
-pending call. A jump in `index` means one was dropped.
+**Progress.** The host's code may say what it is doing during a turn. Each `run.progress` carries
+`index` and `data`. `data` is any JSON the code wrote, so the client and the host agree on its
+shape. `index` counts across the run, so a jump in it means one was dropped. A run that resumes
+after a pause counts from 0 again.
 
-Progress often arrives before the call's own `tool.call.requested`, because the host writes a
-read-only tool's events to the log in a batch, after the tool has finished. So progress for a call
+- **With a `toolCallId`,** a tool sent it. The client keeps the latest `data` beside the pending
+  call, and drops it with the call.
+- **With none,** a hook, a reply check or a [resolver](./glossary.md#resolver) sent it. The client
+  keeps the latest `data` beside the run. It drops it when a delta or `run.paused`, `run.completed`,
+  `run.failed` or `run.cancelled` arrives for that run, or when an assistant message lands.
+
+A tool's progress often arrives before the call's own `tool.call.requested`, because the host writes
+a read-only tool's events to the log in a batch, after the tool has finished. So progress for a call
 the client does not hold makes that call pending, as `started`, unless its tool message is already
 in the tree.
 
 ## Following a run
 
 The 202 from `POST /conversations/{id}/messages` carries the new `runId`, and the client reconnects
-watching it. A client that did not start the run, such as a reloaded page, finds it through
-`run.status.changed` markers on the conversation stream. Each one names a run and its status:
-`running`, `paused`, or `finished`. The reference client reads only the last marker before
-`caught-up`, so a long history does not set off one reconnect per old run.
+watching it. It keeps reading the old connection until the new one sends `caught-up`, because the
+run is already speaking and a transient event is never sent again. Some events then arrive on both,
+and the client drops the second copy by `id`. A client that did not start the run, such as a
+reloaded page, finds it through `run.status.changed` markers on the conversation stream. Each one
+names a run and its status: `running`, `paused`, or `finished`. The reference client reads only the
+last marker before `caught-up`, so a long history does not set off one reconnect per old run.
 
 A run ends with `run.completed` or `run.failed`. A cancelled run ends with `run.failed` and code
 `cancelled`, whether it was working or paused. Once the run ends, the client stops watching it.
@@ -275,8 +283,9 @@ host sends only what is newer. The rules:
   away are gone.
 - **Keep the pending tool calls of the run you still watch.** They come from durable events, and the
   host sends nothing from before the run position again, so a call thrown away would never come
-  back. Throw away their progress, which is never sent again, and the calls of a run you stop
-  watching.
+  back. Throw away the calls of a run you stop watching.
+- **Keep the progress of the run you still watch.** Each one stands on its own, unlike a piece of
+  text. The events that end it are durable, except for a delta, and the next delta ends it too.
 
 After a reconnect, streamed text restarts at whatever delta arrives next, so a client may show only
 the end of an answer until the message lands. A `deltaIndex` above 0 on the first delta for an
@@ -359,7 +368,7 @@ withheld.
 A client must not assume:
 
 - That deltas arrive, arrive once, or arrive in a gapless run of `deltaIndex`.
-- That progress for a tool call arrives at all, or arrives after the call's own events.
+- That progress arrives at all, or that a tool's arrives after the call's own events.
 - Any order between the conversation stream and a run stream.
 - That `seq` values are consecutive on its side.
 - That `causedBy` names an event it will receive.
@@ -373,17 +382,17 @@ state expected after a given number of frames. A conforming client replays each 
 own parser and fold, and compares its state at every checkpoint. `protocol-fixtures.test.ts` does
 this with `@rharvey/whorl/browser`'s own code.
 
-| Fixture              | What it shows                                                                |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `simple-turn`        | An empty conversation, a send, the switch to watching the run, the answer    |
-| `tool-call`          | A host-side tool, then a client-side tool that pauses the run until answered |
-| `tool-progress`      | A tool that reports what it is doing, and progress that is lost or late      |
-| `tool-ends-turn`     | A tool result that ends the run with the host's text, after one model call   |
-| `branch-and-switch`  | An edit that forks the tree, then a switch back, all from a replay           |
-| `reconnect-mid-run`  | Two drops while streaming, lost and dropped deltas, and a duplicate frame    |
-| `drop-while-paused`  | A drop while a call waits for approval, then a stop in place of an answer    |
-| `interrupted-stream` | A cancel mid-answer, leaving an assistant message marked `interrupted`       |
-| `deletion`           | A deletion mid-run, with a silent stream and a run failed for that reason    |
+| Fixture              | What it shows                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `simple-turn`        | An empty conversation, a send, the switch to watching the run, the answer                   |
+| `tool-call`          | A host-side tool, then a client-side tool that pauses the run until answered                |
+| `progress`           | A hook, a tool and a reply check that say what they are doing, with some of it lost or late |
+| `tool-ends-turn`     | A tool result that ends the run with the host's text, after one model call                  |
+| `branch-and-switch`  | An edit that forks the tree, then a switch back, all from a replay                          |
+| `reconnect-mid-run`  | Two drops while streaming, lost and dropped deltas, and a duplicate frame                   |
+| `drop-while-paused`  | A drop while a call waits for approval, then a stop in place of an answer                   |
+| `interrupted-stream` | A cancel mid-answer, leaving an assistant message marked `interrupted`                      |
+| `deletion`           | A deletion mid-run, with a silent stream and a run failed for that reason                   |
 
 ## Open issues
 

@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { ToolCall } from '../conversation/index.js'
 import { toolCallId } from '../events/index.js'
 import {
@@ -354,6 +354,152 @@ describe('createTransport — subscribe', () => {
 
     expect(messageAppendedCount.value).toBe(2)
     sub.unsubscribe()
+  })
+})
+
+interface HeldStream {
+  readonly url: string
+  readonly closed: () => boolean
+  readonly write: (event: string, data: unknown) => void
+  readonly drop: () => void
+}
+
+/** A server that answers every stream request and sends only what the test writes. */
+async function heldStreams(): Promise<{ transport: Transport; streams: HeldStream[] }> {
+  const streams: HeldStream[] = []
+  const held = createServer((request, response: ServerResponse) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    response.flushHeaders()
+    let closed = false
+    response.on('close', () => {
+      closed = true
+    })
+    streams.push({
+      url: request.url ?? '',
+      closed: () => closed,
+      write: (event, data) => response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+      drop: () => response.destroy(),
+    })
+  })
+  await new Promise<void>((resolve) => held.listen(0, resolve))
+  heldServers.push(held)
+  const address = held.address()
+  if (address === null || typeof address === 'string') throw new Error('expected a network address')
+  const transport = createTransport({
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    conversationId: 'conv_held',
+  })
+  return { transport, streams }
+}
+
+const heldServers: Server[] = []
+
+afterEach(async () => {
+  await Promise.all(
+    heldServers.splice(0).map(async (held) => {
+      held.closeAllConnections()
+      await new Promise<void>((resolve) => held.close(() => resolve()))
+    }),
+  )
+})
+
+const progressEvent = (id: string, over: object = {}) => ({
+  id,
+  type: 'run.progress',
+  durability: 'transient',
+  ts: 0,
+  conversationId: 'conv_held',
+  runId: 'run_new',
+  payload: { index: 0, data: id },
+  ...over,
+})
+
+describe('switching to another run', () => {
+  async function watching(first: string | undefined) {
+    const { transport, streams } = await heldStreams()
+    const heard: string[] = []
+    const errors: unknown[] = []
+    let caughtUp = 0
+    const sub = transport.subscribe({
+      onConnecting() {},
+      onCaughtUp: () => (caughtUp += 1),
+      onEvent: ({ id }) => heard.push(id),
+      onError: (error) => errors.push(error),
+    })
+    if (first !== undefined) sub.setRunId(first)
+    await waitFor(() => streams.length > 0)
+    const stream = async (index: number): Promise<HeldStream> => {
+      await waitFor(() => streams.length > index)
+      const found = streams[index]
+      if (found === undefined) throw new Error('no such stream')
+      return found
+    }
+    return { sub, streams, stream, heard, errors, caughtUp: () => caughtUp }
+  }
+
+  it('reads the old connection until the new one has caught up, then closes it', async () => {
+    const { sub, stream, heard, errors, caughtUp } = await watching(undefined)
+    const old = await stream(0)
+    old.write('caught-up', { protocol: 1 })
+    await waitFor(() => caughtUp() === 1)
+
+    sub.setRunId('run_new')
+    const next = await stream(1)
+    expect(next.url).toContain('runId=run_new')
+    // Sent before the server knew of the new connection, so only the old one has it.
+    old.write('run.progress', progressEvent('evt_between'))
+    await waitFor(() => heard.includes('evt_between'))
+    expect(old.closed()).toBe(false)
+    // Sent to both.
+    old.write('run.progress', progressEvent('evt_both'))
+    next.write('run.progress', progressEvent('evt_both'))
+    next.write('caught-up', { protocol: 1 })
+    await waitFor(() => old.closed())
+    next.write('run.progress', progressEvent('evt_after'))
+    await waitFor(() => heard.includes('evt_after'))
+
+    expect(heard).toStrictEqual(['evt_between', 'evt_both', 'evt_after'])
+    expect(caughtUp()).toBe(2)
+    expect(errors).toStrictEqual([])
+    sub.unsubscribe()
+  })
+
+  it('takes nothing about the old run, nor a late caught-up, from the old connection', async () => {
+    const { sub, stream, heard, caughtUp } = await watching('run_old')
+    const streamsBefore = await stream(0)
+    // The first connection may have opened before `run_old` was named.
+    const old = streamsBefore.url.includes('run_old') ? streamsBefore : await stream(1)
+    sub.setRunId('run_new')
+    const next = await stream(old === streamsBefore ? 1 : 2)
+    old.write(
+      'step.started',
+      progressEvent('evt_old', { runId: 'run_old', durability: 'durable', seq: 3 }),
+    )
+    old.write('caught-up', { protocol: 1 })
+    old.write('run.progress', progressEvent('evt_marker'))
+    await waitFor(() => heard.includes('evt_marker'))
+    expect(heard).toStrictEqual(['evt_marker'])
+    expect(caughtUp()).toBe(0)
+    next.write('caught-up', { protocol: 1 })
+    await waitFor(() => caughtUp() === 1)
+    sub.unsubscribe()
+  })
+
+  it('says nothing when the old connection drops, and closes both when it ends', async () => {
+    const { sub, stream, streams, errors } = await watching(undefined)
+    const old = await stream(0)
+    sub.setRunId('run_new')
+    const next = await stream(1)
+    old.drop()
+    await waitFor(() => old.closed())
+    sub.setRunId('run_newer')
+    const last = await stream(2)
+    expect(next.closed()).toBe(false)
+    expect(errors).toStrictEqual([])
+
+    sub.unsubscribe()
+    await waitFor(() => next.closed() && last.closed())
+    expect(streams).toHaveLength(3)
   })
 })
 

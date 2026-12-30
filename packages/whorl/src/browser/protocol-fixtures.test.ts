@@ -60,6 +60,7 @@ function observe(state: FoldedState, resume: ResumeState): Expectation {
     provisional: {
       deltas: Array.from(provisional.deltas.values()),
       toolCalls: Array.from(provisional.toolCalls.values()),
+      ...(provisional.progress === undefined ? {} : { progress: provisional.progress }),
     },
     position: { ...position, runId: position.runId ?? null },
   }
