@@ -73,6 +73,7 @@ import {
   RUN_EVENT_VERSIONS,
   RUN_FAILED,
   RUN_PAUSED,
+  RUN_PROGRESS,
   RUN_RECOVERED,
   GUARDRAIL_EVALUATED,
   RUN_STARTED,
@@ -86,8 +87,8 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
-  TOOL_PROGRESS,
   type ModelDeltaPayload,
+  type RunProgressPayload,
   type RunEvent,
   type RunEventType,
   type TransientRunEvent,
@@ -153,7 +154,7 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   [TOOL_CALL_STARTED]: 'system',
   [TOOL_CALL_COMPLETED]: 'system',
   [TOOL_CALL_FAILED]: 'system',
-  [TOOL_PROGRESS]: 'system',
+  [RUN_PROGRESS]: 'system',
 }
 
 /**
@@ -200,7 +201,7 @@ export interface Staged {
  *
  * A sink that throws would take the model call down with it, so the writer
  * swallows what it throws. That is safe because a delta's content turns up
- * again in a later durable event, and nothing depends on a tool's progress.
+ * again in a later durable event, and nothing depends on progress.
  *
  * @stable
  */
@@ -253,6 +254,7 @@ export class RunWriter {
   #cause: EventId | undefined
   #anchor: EventId | undefined
   #deltaIndex = 0
+  #progressIndex = 0
   /**
    * Every durable event this writer has staged, kept for the run's whole
    * lifetime rather than just until it flushes.
@@ -425,20 +427,17 @@ export class RunWriter {
   }
 
   /**
-   * What a tool's handler said about the call it is running, straight to the
-   * sink. Like {@link delta}, it takes no `seq` and never touches the log.
+   * What host code said about the work it is doing, straight to the sink. Like
+   * {@link delta}, it takes no `seq` and never touches the log.
    *
-   * `index` comes from the caller, because calls that run at once each count
-   * their own.
+   * One counter covers the whole run, whoever sends, so a client can put
+   * everything it hears in order and see that something was dropped.
    */
-  progress(index: number, data: JsonValue, refs: StageRefs): void {
-    const type = TOOL_PROGRESS
-    this.#emit({
-      ...this.#common(type, refs),
-      type,
-      durability: 'transient',
-      payload: { index, data },
-    })
+  progress(data: JsonValue, refs: StageRefs): void {
+    const type = RUN_PROGRESS
+    const payload: RunProgressPayload = { index: this.#progressIndex, data }
+    this.#progressIndex += 1
+    this.#emit({ ...this.#common(type, refs), type, durability: 'transient', payload })
   }
 
   /**

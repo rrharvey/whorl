@@ -42,8 +42,8 @@ import {
   type ModelResponseCompletedPayload,
   type ModelResponseFailedPayload,
   type ToolCallStartedPayload,
-  TOOL_PROGRESS,
-  type ToolProgress,
+  RUN_PROGRESS,
+  type RunProgress,
   type TransientRunEvent,
 } from './events.js'
 import type { Fulfilment, FulfilmentRequest, ToolFulfiller } from './fulfil.js'
@@ -369,8 +369,8 @@ describe('a turn that works', () => {
   })
 })
 
-/** A transient event the model's own output makes, which leaves out a tool's progress. */
-type ModelDelta = Exclude<TransientRunEvent, ToolProgress>
+/** A transient event the model's own output makes, which leaves out progress. */
+type ModelDelta = Exclude<TransientRunEvent, RunProgress>
 
 describe('deltas', () => {
   it('reach the sink anchored on the request, gap-free, with no seq', async () => {
@@ -387,7 +387,7 @@ describe('deltas', () => {
     const result = await take(store, conversation, causedBy, {
       adapter,
       sink: (event) => {
-        if (event.type !== TOOL_PROGRESS) seen.push(event)
+        if (event.type !== RUN_PROGRESS) seen.push(event)
       },
     })
 

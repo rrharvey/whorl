@@ -57,7 +57,7 @@ the older one's next write is refused, so the two can never mix up the log. The 
 is tried once more, and then answers 503 so the client can try again.
 
 If you already run a message service, `createHttpHost` takes a `notifier`, which tells other
-servers about new entries, and a `bus`, which carries streamed text and tool progress between them. Whorl ships only
+servers about new entries, and a `bus`, which carries streamed text and progress between them. Whorl ships only
 versions that work inside one process.
 
 ## Connecting another database

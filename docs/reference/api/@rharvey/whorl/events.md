@@ -385,8 +385,8 @@ state.
 
 `transient` events skip the log and ride a channel that is allowed to drop
 them. That is safe for one of two reasons. A token delta or a partial tool
-argument turns up again in a later durable event. A tool's progress is
-advisory: nothing repeats it, and nothing depends on it.
+argument turns up again in a later durable event. Progress is advisory:
+nothing repeats it, and nothing depends on it.
 
 You could work this out from `type`, but then every subscriber would need
 the whole type list just to filter.
@@ -608,7 +608,7 @@ type TransientEvent<TType, TPayload> = EnvelopeCommon<TType> & RunRefs & object;
 
 **`Stable`**
 
-A token delta, a partial tool argument, or a tool's progress.
+A token delta, a partial tool argument, or progress.
 
 These never enter the durable log and never take a sequence number. Both
 halves matter. The log has no gaps, because nothing droppable ever took a
@@ -616,7 +616,7 @@ number. And a writer can recover the next `seq` by reading the durable tail,
 because that tail holds every number ever issued.
 
 Ordering is local only. A delta's payload carries its own anchor and index,
-and a progress payload counts within its tool call.
+and a progress payload counts within its run.
 
 #### Type Parameters
 
@@ -720,6 +720,12 @@ const EVENT_TYPES: readonly [{
   stream: "conversation";
   summary: "A marker on the conversation that one of its runs changed state";
   type: "run.status.changed";
+}, {
+  durability: "transient";
+  entity: "Run";
+  stream: "run";
+  summary: "What a tool, hook, reply check or resolver says it is doing";
+  type: "run.progress";
 }, {
   durability: "durable";
   entity: "Step";
@@ -894,12 +900,6 @@ const EVENT_TYPES: readonly [{
   stream: "run";
   summary: "A piece of a tool call's arguments as they stream in";
   type: "tool.arguments.delta";
-}, {
-  durability: "transient";
-  entity: "Tool";
-  stream: "run";
-  summary: "What a tool says about a call that is still running";
-  type: "tool.progress";
 }, {
   durability: "durable";
   entity: "Guardrail";

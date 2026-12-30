@@ -1,11 +1,11 @@
 {
-  "name": "tool-progress",
-  "description": "A tool reports what it is doing while it runs, and a second tool reports nothing. Progress is a hint: it reaches the client before the events of the call it is about, some of it is lost, and none of it is sent again after a drop.",
+  "name": "progress",
+  "description": "The host says what it is doing: a hook before the model answers, then a tool while it runs, then a reply check. Progress is a hint. A tool's reaches the client before the events of the call it is about, some of it is lost, and none of it is sent again after a drop.",
   "protocol": 1,
   "conversationId": "conv_progress",
   "connections": [
     {
-      "note": "search_papers is read-only, so the host does not write its tool.call.requested and tool.call.started until later. Its progress arrives first. Then the connection drops.",
+      "note": "A hook says it is loading notes. No toolCallId, so it is about the run. Then the connection drops.",
       "request": {
         "runId": "run_1"
       },
@@ -95,16 +95,96 @@
           }
         },
         {
+          "event": "run.progress",
+          "data": {
+            "id": "evt_05",
+            "type": "run.progress",
+            "durability": "transient",
+            "ts": 1770000000500,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "payload": {
+              "index": 0,
+              "data": {
+                "phase": "loading-notes"
+              }
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 6,
+          "note": "The run holds the progress, and no tool call is pending.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                }
+              ],
+              "children": {},
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_u1"
+            },
+            "currentPath": ["node_u1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [],
+              "progress": {
+                "runId": "run_1",
+                "data": {
+                  "phase": "loading-notes"
+                }
+              }
+            },
+            "position": {
+              "conversationSeq": 2,
+              "runSeq": 2,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "search_papers is read-only, so the host does not write its tool.call.requested and tool.call.started until later. Its progress arrives first. Then the connection drops again.",
+      "request": {
+        "runId": "run_1",
+        "sinceConversationSeq": 2,
+        "sinceRunSeq": 2
+      },
+      "frames": [
+        {
+          "event": "caught-up",
+          "data": {
+            "protocol": 1
+          }
+        },
+        {
           "event": "message.appended",
           "id": 3,
           "data": {
-            "id": "evt_08",
+            "id": "evt_09",
             "type": "message.appended",
             "durability": "durable",
-            "ts": 1770000000800,
+            "ts": 1770000000900,
             "conversationId": "conv_progress",
             "seq": 3,
-            "causedBy": "evt_07",
+            "causedBy": "evt_08",
             "payload": {
               "nodeId": "node_a1",
               "parentNodeId": "node_u1",
@@ -141,15 +221,15 @@
           "event": "model.response.completed",
           "id": 5,
           "data": {
-            "id": "evt_07",
+            "id": "evt_08",
             "type": "model.response.completed",
             "durability": "durable",
-            "ts": 1770000000700,
+            "ts": 1770000000800,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "seq": 5,
-            "causedBy": "evt_06",
+            "causedBy": "evt_07",
             "payload": {
               "stopReason": "tool-use",
               "usage": {
@@ -163,29 +243,10 @@
           }
         },
         {
-          "event": "tool.progress",
-          "data": {
-            "id": "evt_11",
-            "type": "tool.progress",
-            "durability": "transient",
-            "ts": 1770000001100,
-            "conversationId": "conv_progress",
-            "runId": "run_1",
-            "stepId": "step_1",
-            "toolCallId": "call_papers",
-            "payload": {
-              "index": 0,
-              "data": {
-                "phase": "searching"
-              }
-            }
-          }
-        },
-        {
-          "event": "tool.progress",
+          "event": "run.progress",
           "data": {
             "id": "evt_12",
-            "type": "tool.progress",
+            "type": "run.progress",
             "durability": "transient",
             "ts": 1770000001200,
             "conversationId": "conv_progress",
@@ -194,6 +255,25 @@
             "toolCallId": "call_papers",
             "payload": {
               "index": 1,
+              "data": {
+                "phase": "searching"
+              }
+            }
+          }
+        },
+        {
+          "event": "run.progress",
+          "data": {
+            "id": "evt_13",
+            "type": "run.progress",
+            "durability": "transient",
+            "ts": 1770000001300,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_papers",
+            "payload": {
+              "index": 2,
               "data": {
                 "phase": "reading",
                 "done": 1,
@@ -205,8 +285,52 @@
       ],
       "checkpoints": [
         {
-          "after": 7,
-          "note": "The model asked for two calls. Nothing has said that either one started.",
+          "after": 1,
+          "note": "The client still watches the run, so what the run said last stays.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                }
+              ],
+              "children": {},
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_u1"
+            },
+            "currentPath": ["node_u1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [],
+              "progress": {
+                "runId": "run_1",
+                "data": {
+                  "phase": "loading-notes"
+                }
+              }
+            },
+            "position": {
+              "conversationSeq": 2,
+              "runSeq": 2,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 3,
+          "note": "The model asked for two calls, and its message took the place of the run's progress. Nothing has said that either call started.",
           "expect": {
             "tree": {
               "nodes": [
@@ -275,8 +399,8 @@
           }
         },
         {
-          "after": 9,
-          "note": "Progress makes the call pending, and only the latest is kept. The name and arguments come from the assistant message.",
+          "after": 5,
+          "note": "Progress with a toolCallId makes the call pending, and only the latest is kept. The name and arguments come from the assistant message.",
           "expect": {
             "tree": {
               "nodes": [
@@ -366,7 +490,7 @@
       ]
     },
     {
-      "note": "Progress 2 went out while the client was away and is gone. Progress 3 is the next one.",
+      "note": "Progress 3 went out while the client was away and is gone. Progress 4 is the next one.",
       "request": {
         "runId": "run_1",
         "sinceConversationSeq": 3,
@@ -380,18 +504,18 @@
           }
         },
         {
-          "event": "tool.progress",
+          "event": "run.progress",
           "data": {
-            "id": "evt_13",
-            "type": "tool.progress",
+            "id": "evt_14",
+            "type": "run.progress",
             "durability": "transient",
-            "ts": 1770000001300,
+            "ts": 1770000001400,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_papers",
             "payload": {
-              "index": 3,
+              "index": 4,
               "data": {
                 "phase": "summarizing"
               }
@@ -402,13 +526,13 @@
           "event": "message.appended",
           "id": 4,
           "data": {
-            "id": "evt_15",
+            "id": "evt_16",
             "type": "message.appended",
             "durability": "durable",
-            "ts": 1770000001500,
+            "ts": 1770000001600,
             "conversationId": "conv_progress",
             "seq": 4,
-            "causedBy": "evt_14",
+            "causedBy": "evt_15",
             "payload": {
               "nodeId": "node_t1",
               "parentNodeId": "node_a1",
@@ -427,18 +551,18 @@
           }
         },
         {
-          "event": "tool.progress",
+          "event": "run.progress",
           "data": {
-            "id": "evt_18",
-            "type": "tool.progress",
+            "id": "evt_19",
+            "type": "run.progress",
             "durability": "transient",
-            "ts": 1770000001800,
+            "ts": 1770000001900,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_papers",
             "payload": {
-              "index": 4,
+              "index": 5,
               "data": {
                 "phase": "finishing"
               }
@@ -449,16 +573,16 @@
           "event": "tool.call.requested",
           "id": 6,
           "data": {
-            "id": "evt_09",
+            "id": "evt_10",
             "type": "tool.call.requested",
             "durability": "durable",
-            "ts": 1770000000900,
+            "ts": 1770000001000,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_papers",
             "seq": 6,
-            "causedBy": "evt_08",
+            "causedBy": "evt_09",
             "payload": {
               "name": "search_papers",
               "arguments": {
@@ -475,16 +599,16 @@
           "event": "tool.call.started",
           "id": 7,
           "data": {
-            "id": "evt_10",
+            "id": "evt_11",
             "type": "tool.call.started",
             "durability": "durable",
-            "ts": 1770000001000,
+            "ts": 1770000001100,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_papers",
             "seq": 7,
-            "causedBy": "evt_09",
+            "causedBy": "evt_10",
             "payload": {
               "name": "search_papers"
             }
@@ -494,16 +618,16 @@
           "event": "tool.call.completed",
           "id": 8,
           "data": {
-            "id": "evt_14",
+            "id": "evt_15",
             "type": "tool.call.completed",
             "durability": "durable",
-            "ts": 1770000001400,
+            "ts": 1770000001500,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_papers",
             "seq": 8,
-            "causedBy": "evt_10",
+            "causedBy": "evt_11",
             "payload": {
               "name": "search_papers",
               "result": {
@@ -525,16 +649,16 @@
           "event": "tool.call.requested",
           "id": 9,
           "data": {
-            "id": "evt_16",
+            "id": "evt_17",
             "type": "tool.call.requested",
             "durability": "durable",
-            "ts": 1770000001600,
+            "ts": 1770000001700,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_clock",
             "seq": 9,
-            "causedBy": "evt_15",
+            "causedBy": "evt_16",
             "payload": {
               "name": "current_time",
               "arguments": {
@@ -551,16 +675,16 @@
           "event": "tool.call.started",
           "id": 10,
           "data": {
-            "id": "evt_17",
+            "id": "evt_18",
             "type": "tool.call.started",
             "durability": "durable",
-            "ts": 1770000001700,
+            "ts": 1770000001800,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_clock",
             "seq": 10,
-            "causedBy": "evt_16",
+            "causedBy": "evt_17",
             "payload": {
               "name": "current_time"
             }
@@ -570,16 +694,16 @@
           "event": "tool.call.completed",
           "id": 11,
           "data": {
-            "id": "evt_19",
+            "id": "evt_20",
             "type": "tool.call.completed",
             "durability": "durable",
-            "ts": 1770000001900,
+            "ts": 1770000002000,
             "conversationId": "conv_progress",
             "runId": "run_1",
             "stepId": "step_1",
             "toolCallId": "call_clock",
             "seq": 11,
-            "causedBy": "evt_17",
+            "causedBy": "evt_18",
             "payload": {
               "name": "current_time",
               "result": {
@@ -601,13 +725,13 @@
           "event": "message.appended",
           "id": 5,
           "data": {
-            "id": "evt_20",
+            "id": "evt_21",
             "type": "message.appended",
             "durability": "durable",
-            "ts": 1770000002000,
+            "ts": 1770000002100,
             "conversationId": "conv_progress",
             "seq": 5,
-            "causedBy": "evt_19",
+            "causedBy": "evt_20",
             "payload": {
               "nodeId": "node_t2",
               "parentNodeId": "node_t1",
@@ -624,12 +748,94 @@
               "toolCallId": "call_clock"
             }
           }
+        },
+        {
+          "event": "step.completed",
+          "id": 12,
+          "data": {
+            "id": "evt_22",
+            "type": "step.completed",
+            "durability": "durable",
+            "ts": 1770000002200,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 12,
+            "causedBy": "evt_21",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 13,
+          "data": {
+            "id": "evt_23",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000002300,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "seq": 13,
+            "causedBy": "evt_22",
+            "payload": {
+              "stepIndex": 1
+            }
+          }
+        },
+        {
+          "event": "run.progress",
+          "data": {
+            "id": "evt_26",
+            "type": "run.progress",
+            "durability": "transient",
+            "ts": 1770000002600,
+            "conversationId": "conv_progress",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "payload": {
+              "index": 6,
+              "data": {
+                "phase": "checking-links"
+              }
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 6,
+          "data": {
+            "id": "evt_28",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000002800,
+            "conversationId": "conv_progress",
+            "seq": 6,
+            "causedBy": "evt_27",
+            "payload": {
+              "nodeId": "node_a2",
+              "parentNodeId": "node_t2",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 38,
+                  "hash": "sha256:efadbaf3310a8a72bf47d5dd0e51fe31e90de48f65af3a8e36a82c22af8a6972",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Four new papers on tides. It is 09:30."
+                }
+              ]
+            }
+          }
         }
       ],
       "checkpoints": [
         {
           "after": 1,
-          "note": "The call is still pending. Its progress went with the old connection.",
+          "note": "The call is still pending, and what it said last stays.",
           "expect": {
             "tree": {
               "nodes": [
@@ -700,6 +906,11 @@
                     "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
                     "tags": ["tool-io"],
                     "kind": "redacted"
+                  },
+                  "progress": {
+                    "phase": "reading",
+                    "done": 1,
+                    "of": 4
                   }
                 }
               ]
@@ -713,7 +924,7 @@
         },
         {
           "after": 2,
-          "note": "The index jumped from 1 to 3, which is how a client can tell one was lost.",
+          "note": "The index jumped from 2 to 4, which is how a client can tell one was lost.",
           "expect": {
             "tree": {
               "nodes": [
@@ -985,8 +1196,8 @@
           }
         },
         {
-          "after": 11,
-          "note": "Both results are in the tree. Nothing is in flight.",
+          "after": 14,
+          "note": "Both results are in the tree. The host held back the answer to check it, and says so.",
           "expect": {
             "tree": {
               "nodes": [
@@ -1077,11 +1288,135 @@
             "currentPath": ["node_u1", "node_a1", "node_t1", "node_t2"],
             "provisional": {
               "deltas": [],
-              "toolCalls": []
+              "toolCalls": [],
+              "progress": {
+                "runId": "run_1",
+                "data": {
+                  "phase": "checking-links"
+                }
+              }
             },
             "position": {
               "conversationSeq": 5,
-              "runSeq": 11,
+              "runSeq": 13,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 15,
+          "note": "The checked answer took the place of the progress. Nothing is in flight.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 42,
+                      "hash": "sha256:a8b7b1e5ebb2d0c09e1e30c47832ad968c8063c1210798d5c2270618a67a3ba0",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "What is new on tides, and what time is it?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_papers",
+                      "name": "search_papers",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:c05ef271265d2515d7d0407fab5632661a0b805b0d6b047b902b61a08c86732b",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    },
+                    {
+                      "toolCallId": "call_clock",
+                      "name": "current_time",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 2,
+                        "hash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 11,
+                      "hash": "sha256:27c4de42df919b36081a04cb18206108f313cdc7d43616fc5a146b5fb1a8e832",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_papers"
+                },
+                {
+                  "nodeId": "node_t2",
+                  "parentNodeId": "node_t1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 5,
+                      "hash": "sha256:6c85f2b7fb5fb527d658a97912ec706d6963b5051eaaf03ca2f8329d6f374ea2",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_clock"
+                },
+                {
+                  "nodeId": "node_a2",
+                  "parentNodeId": "node_t2",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 38,
+                      "hash": "sha256:efadbaf3310a8a72bf47d5dd0e51fe31e90de48f65af3a8e36a82c22af8a6972",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Four new papers on tides. It is 09:30."
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"],
+                "node_t1": ["node_t2"],
+                "node_t2": ["node_a2"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a2"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1", "node_t2", "node_a2"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 6,
+              "runSeq": 13,
               "runId": "run_1"
             }
           }

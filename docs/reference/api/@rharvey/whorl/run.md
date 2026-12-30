@@ -294,24 +294,16 @@ Makes everything through `seq` durable, in order, and waits.
 ##### progress()
 
 ```ts
-progress(
-   index, 
-   data, 
-   refs
-): void;
+progress(data, refs): void;
 ```
 
-What a tool's handler said about the call it is running, straight to the
-sink. Like [delta](#delta), it takes no `seq` and never touches the log.
+What host code said about the work it is doing, straight to the sink. Like
+[delta](#delta), it takes no `seq` and never touches the log.
 
-`index` comes from the caller, because calls that run at once each count
-their own.
+One counter covers the whole run, whoever sends, so a client can put
+everything it hears in order and see that something was dropped.
 
 ###### Parameters
-
-###### index
-
-`number`
 
 ###### data
 
@@ -2434,6 +2426,26 @@ Root to head, oldest first: the path the step was assembled from. Every
 tool result of the turn so far is on it as a `tool` node, so a check that
 needs to know what a tool returned reads it here.
 
+##### progress
+
+```ts
+readonly progress: (data) => void;
+```
+
+Tells the clients on this conversation what the check is doing, such as
+`progress({ label: 'Checking the links' })`. Works as `progress` on a tool's
+context does, and does nothing once the check has ended.
+
+###### Parameters
+
+###### data
+
+[`JsonValue`](events.md#jsonvalue)
+
+###### Returns
+
+`void`
+
 ##### retriesUsed?
 
 ```ts
@@ -3607,7 +3619,7 @@ run(ctx): Promise<void>;
 
 **`Stable`**
 
-Everything a hook invocation sees and can do. Read-only beyond the two
+Everything a hook invocation sees and can do. Read-only beyond its
 methods — there is deliberately no way to reach the blocks assembly is
 about to build, only to leave something on the path for the *next* assembly
 to find.
@@ -3666,6 +3678,26 @@ readonly path: readonly MessageNode[];
 ```
 
 Root to head, oldest first, as of the moment this hook started.
+
+##### progress
+
+```ts
+readonly progress: (data) => void;
+```
+
+Tells the clients on this conversation what the hook is doing, such as
+`progress({ label: 'Loading your notes' })`. Works as `progress` on a tool's
+context does, and does nothing once the hook has ended.
+
+###### Parameters
+
+###### data
+
+[`JsonValue`](events.md#jsonvalue)
+
+###### Returns
+
+`void`
 
 ##### runId
 
@@ -4632,8 +4664,14 @@ Combined with `id` as `id@version` on `context.assembled`'s `resolverVersions`. 
 ##### resolve()
 
 ```ts
-resolve(ref, versionId): Promise<ContentPart>;
+resolve(
+   ref, 
+   versionId, 
+   context
+): Promise<ContentPart>;
 ```
+
+The content must depend on `ref` and `versionId` alone.
 
 ###### Parameters
 
@@ -4645,9 +4683,44 @@ resolve(ref, versionId): Promise<ContentPart>;
 
 `string`
 
+###### context
+
+[`ResolverContext`](#resolvercontext)
+
 ###### Returns
 
 `Promise`\<[`ContentPart`](events.md#contentpart)\>
+
+***
+
+### ResolverContext
+
+**`Stable`**
+
+What a resolver is given beside the reference.
+
+#### Properties
+
+##### progress
+
+```ts
+readonly progress: (data) => void;
+```
+
+Tells the clients on this conversation what the resolver is doing, such as
+`progress({ label: 'Loading your plan' })`. Works as `progress` on a
+tool's context does. Does nothing outside a turn, such as when the host
+writes a slot itself or the dev tools read one back.
+
+###### Parameters
+
+###### data
+
+[`JsonValue`](events.md#jsonvalue)
+
+###### Returns
+
+`void`
 
 ***
 
@@ -5362,6 +5435,38 @@ What the run waits for. `result` is a client-side tool's answer, after a
 `tool.call.started`. `approval` is a person's decision on a call that has
 not started. Left out on a log written before approvals existed, which
 means `result`.
+
+***
+
+### RunProgressPayload
+
+**`Stable`**
+
+What host code said about the work it is doing for a run: a tool's handler,
+a hook, a reply check or a resolver.
+
+Advisory: unlike a delta, no later durable event repeats it. A reader may
+show it and must not depend on it. The envelope carries a `toolCallId` only
+when a tool's handler sent it.
+
+#### Properties
+
+##### data
+
+```ts
+readonly data: JsonValue;
+```
+
+What the code passed. The host and its client agree on its shape.
+
+##### index
+
+```ts
+readonly index: number;
+```
+
+0-based across the run, whoever sent it, and gap-free as emitted. A gap
+means one was dropped. A paused run counts from 0 again when it resumes.
 
 ***
 
@@ -6571,36 +6676,6 @@ fulfil(request): Fulfilment | Promise<Fulfilment>;
 ###### Returns
 
 [`Fulfilment`](#fulfilment) \| `Promise`\<[`Fulfilment`](#fulfilment)\>
-
-***
-
-### ToolProgressPayload
-
-**`Stable`**
-
-What a tool's handler said about a call that is still running.
-
-Advisory: unlike a delta, no later durable event repeats it. A reader may
-show it and must not depend on it. The envelope's `toolCallId` says which
-call it is about.
-
-#### Properties
-
-##### data
-
-```ts
-readonly data: JsonValue;
-```
-
-What the handler passed. The host and its client agree on its shape.
-
-##### index
-
-```ts
-readonly index: number;
-```
-
-0-based per tool call, gap-free as emitted. A gap means one was dropped.
 
 ***
 
@@ -8086,6 +8161,18 @@ The payload a given type carries, read straight off the event union.
 
 ***
 
+### RunProgress
+
+```ts
+type RunProgress = TransientEvent<typeof RUN_PROGRESS, RunProgressPayload>;
+```
+
+**`Stable`**
+
+The `run.progress` event.
+
+***
+
 ### RunRecovered
 
 ```ts
@@ -8471,18 +8558,6 @@ on `context.assembled` as `toolChoice`.
 
 ***
 
-### ToolProgress
-
-```ts
-type ToolProgress = TransientEvent<typeof TOOL_PROGRESS, ToolProgressPayload>;
-```
-
-**`Stable`**
-
-The `tool.progress` event.
-
-***
-
 ### TransientRunEvent
 
 ```ts
@@ -8490,7 +8565,7 @@ type TransientRunEvent =
   | ModelOutputDelta
   | ModelReasoningDelta
   | ToolArgumentsDelta
-  | ToolProgress;
+  | RunProgress;
 ```
 
 **`Stable`**
@@ -8523,7 +8598,7 @@ Where transient events go. Never awaited, and allowed to drop everything.
 
 A sink that throws would take the model call down with it, so the writer
 swallows what it throws. That is safe because a delta's content turns up
-again in a later durable event, and nothing depends on a tool's progress.
+again in a later durable event, and nothing depends on progress.
 
 #### Parameters
 
@@ -8884,6 +8959,18 @@ The `run.paused` event type.
 
 ***
 
+### RUN\_PROGRESS
+
+```ts
+const RUN_PROGRESS: "run.progress" = 'run.progress';
+```
+
+**`Stable`**
+
+The `run.progress` event type.
+
+***
+
 ### RUN\_RECOVERED
 
 ```ts
@@ -9073,18 +9160,6 @@ const TOOL_CALL_STARTED: "tool.call.started" = 'tool.call.started';
 **`Stable`**
 
 The `tool.call.started` event type.
-
-***
-
-### TOOL\_PROGRESS
-
-```ts
-const TOOL_PROGRESS: "tool.progress" = 'tool.progress';
-```
-
-**`Stable`**
-
-The `tool.progress` event type.
 
 ## Functions
 

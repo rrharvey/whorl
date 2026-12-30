@@ -105,6 +105,13 @@ export const EVENT_TYPES = [
     summary: 'A marker on the conversation that one of its runs changed state',
   },
   {
+    type: 'run.progress',
+    entity: 'Run',
+    stream: 'run',
+    durability: 'transient',
+    summary: 'What a tool, hook, reply check or resolver says it is doing',
+  },
+  {
     type: 'step.started',
     entity: 'Step',
     stream: 'run',
@@ -306,13 +313,6 @@ export const EVENT_TYPES = [
     stream: 'run',
     durability: 'transient',
     summary: "A piece of a tool call's arguments as they stream in",
-  },
-  {
-    type: 'tool.progress',
-    entity: 'Tool',
-    stream: 'run',
-    durability: 'transient',
-    summary: 'What a tool says about a call that is still running',
   },
   {
     type: 'guardrail.evaluated',

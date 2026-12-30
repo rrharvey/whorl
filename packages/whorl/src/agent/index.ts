@@ -77,6 +77,7 @@ export {
   type ProposalHook,
   type ProposalHookContext,
   type Resolver,
+  type ResolverContext,
 } from '../run/index.js'
 export type { SlotDeclaration } from '../slots/index.js'
 // Re-exported so a `whorl.config.ts` can write its price sheet and create

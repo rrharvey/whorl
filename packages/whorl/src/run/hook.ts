@@ -6,7 +6,8 @@
  * but it may only affect context by emitting recorded operations onto the
  * path: slot operations with pins and hashes, or message appends. It never
  * gets a handle on the assembled payload. `ProposalHookContext` is that
- * seam: `propose` and `appendMessage` are the only two things a hook can do.
+ * seam: `propose` and `appendMessage` are the only two ways a hook changes
+ * what the model sees. `progress` reaches the user's page and nothing else.
  *
  * The emitter (`createProposalEmitter`) is what makes `propose` safe to call
  * more than once against the same slot within one hook, or across several
@@ -27,7 +28,7 @@ import type {
   MessageDraft,
   MessageNode,
 } from '../conversation/index.js'
-import type { EventId, RunId } from '../events/index.js'
+import type { EventId, JsonValue, RunId } from '../events/index.js'
 import type { ConversationScope, StorageDriver } from '../log/index.js'
 import { type FoldedSlotState, type SlotDeclaration, type SlotOperation } from '../slots/index.js'
 import { emptySlotState, foldSlotOperation } from '../slots/fold.js'
@@ -43,7 +44,7 @@ import { foldConversationSlotState, foldRunSlotState, mergeRunEvents } from './s
 import type { RunWriter } from './writer.js'
 
 /**
- * Everything a hook invocation sees and can do. Read-only beyond the two
+ * Everything a hook invocation sees and can do. Read-only beyond its
  * methods — there is deliberately no way to reach the blocks assembly is
  * about to build, only to leave something on the path for the *next* assembly
  * to find.
@@ -70,6 +71,12 @@ export interface ProposalHookContext<HostContext = unknown> {
    * when the host passed none. Whorl never writes it to the log.
    */
   readonly host: HostContext
+  /**
+   * Tells the clients on this conversation what the hook is doing, such as
+   * `progress({ label: 'Loading your notes' })`. Works as `progress` on a tool's
+   * context does, and does nothing once the hook has ended.
+   */
+  readonly progress: (data: JsonValue) => void
   /** Writes one slot operation, checked and recorded the same way a direct write is. */
   propose(operation: SlotOperation): Promise<AppendSlotOperationResult>
   /** Appends a message under the current head — a hook's own escape hatch beyond a slot write. */
@@ -141,7 +148,8 @@ export const NO_HOOKS: ProposalHookRegistry = proposalHookRegistry([])
  * @internal
  */
 export interface ProposalHookInvocation {
-  readonly context: ProposalHookContext
+  /** The loop adds `progress` and `compact`, which need the run around the hook. */
+  readonly context: Omit<ProposalHookContext, 'progress' | 'compact'>
   /**
    * Filled in as `context.propose`/`context.appendMessage` succeed or are
    * denied — a denial is included, since `context.state.denied` is exactly

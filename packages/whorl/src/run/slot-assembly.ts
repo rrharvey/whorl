@@ -24,7 +24,7 @@ import type {
 import type { RecordedSlotMember } from './events.js'
 import { AssemblyError } from './policy.js'
 import { readStream } from './read.js'
-import type { ResolverRegistry } from './resolver.js'
+import { OUTSIDE_A_TURN, type ResolverRegistry } from './resolver.js'
 import { foldConversationSlotState, foldRunSlotState, mergeRunEvents } from './state-reader.js'
 import type { RunWriter } from './writer.js'
 
@@ -138,7 +138,7 @@ async function resolveRefMember(
       `slot "${declaration.name}" has a ref member with no recorded hash to check against`,
     )
   }
-  const content = await resolver.resolve(ref, versionId)
+  const content = await resolver.resolve(ref, versionId, OUTSIDE_A_TURN)
   const drift =
     content.hash === pinnedHash
       ? {}

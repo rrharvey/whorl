@@ -19,7 +19,7 @@
  */
 
 import type { TransientRunEvent, TransientSink } from '../run/index.js'
-import { TOOL_PROGRESS } from '../run/index.js'
+import { RUN_PROGRESS } from '../run/index.js'
 import { messageOf } from './fault.js'
 import type { DeltaRecord } from './record.js'
 import type { Sampler } from './sample.js'
@@ -80,7 +80,7 @@ export interface DeltaSinkOptions {
 }
 
 /**
- * A transient sink that reports deltas and tool progress to diagnostics.
+ * A transient sink that reports deltas and progress to diagnostics.
  *
  * The text never comes through — a delta's value here is that it arrived and
  * when, and the durable event that follows restates what it said. Keeping every
@@ -117,7 +117,7 @@ export function deltaSink(options: DeltaSinkOptions): TransientSink {
 
 /** Where the event falls in its own count, and how many characters it carried. */
 function measure(event: TransientRunEvent): { readonly index: number; readonly length: number } {
-  return event.type === TOOL_PROGRESS
+  return event.type === RUN_PROGRESS
     ? { index: event.payload.index, length: JSON.stringify(event.payload.data).length }
     : { index: event.payload.deltaIndex, length: event.payload.text.length }
 }

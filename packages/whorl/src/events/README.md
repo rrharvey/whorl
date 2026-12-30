@@ -68,15 +68,15 @@ is allowed to drop them. That is safe because there are only two kinds:
 
 - **A delta is redundant.** It is a piece of text or of a tool's arguments, and a later durable
   event carries the whole.
-- **A tool's progress is advisory.** `tool.progress` is a hint about a call that is still
-  running. No later event repeats it, and nothing depends on it.
+- **Progress is advisory.** `run.progress` is a hint from the host's code about work that is
+  still going on. No later event repeats it, and nothing depends on it.
 
 **Never build state from transient events.** Build it from durable
 ones, and treat the transient channel as a way to show progress sooner.
 
 Deltas order locally only. Each carries `anchorId`, naming the model request or tool call
 being streamed, and `deltaIndex`, counting from 0 per anchor. A gap in `deltaIndex` means
-coalescing or a drop, both legal. Progress carries `index`, counting from 0 per tool call.
+coalescing or a drop, both legal. Progress carries `index`, counting from 0 per run.
 
 ### Echoes are provisional until the durable copy lands
 

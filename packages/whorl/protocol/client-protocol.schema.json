@@ -115,6 +115,7 @@
         "run.failed",
         "run.cancelled",
         "run.paused",
+        "run.progress",
         "step.started",
         "step.completed",
         "step.failed",
@@ -127,8 +128,7 @@
         "tool.call.denied",
         "tool.call.started",
         "tool.call.completed",
-        "tool.call.failed",
-        "tool.progress"
+        "tool.call.failed"
       ]
     },
     "KnownEventRules": {
@@ -261,6 +261,19 @@
           },
           "then": {
             "$ref": "#/$defs/RunPausedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.progress"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/RunProgressEvent"
           }
         },
         {
@@ -431,19 +444,6 @@
           "then": {
             "$ref": "#/$defs/ToolCallFailedEvent"
           }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "tool.progress"
-              }
-            },
-            "required": ["type"]
-          },
-          "then": {
-            "$ref": "#/$defs/ToolProgressEvent"
-          }
         }
       ]
     },
@@ -573,6 +573,18 @@
         }
       }
     },
+    "RunProgressEvent": {
+      "description": "What a tool, a hook, a reply check or a resolver on the host says it is doing. toolCallId is there only when a tool sent it. Transient: no seq, never replayed, may be dropped. No later event repeats it, so show it and depend on nothing in it.",
+      "properties": {
+        "durability": {
+          "const": "transient"
+        },
+        "payload": {
+          "$ref": "#/$defs/RunProgressPayload"
+        }
+      },
+      "required": ["runId"]
+    },
     "StepStartedEvent": {
       "$ref": "#/$defs/StepScope",
       "properties": {
@@ -683,18 +695,6 @@
           "$ref": "#/$defs/ToolCallFailedPayload"
         }
       }
-    },
-    "ToolProgressEvent": {
-      "description": "What a tool says about a call that is still running. Transient: no seq, never replayed, may be dropped. No later event repeats it, so show it and depend on nothing in it.",
-      "properties": {
-        "durability": {
-          "const": "transient"
-        },
-        "payload": {
-          "$ref": "#/$defs/ToolProgressPayload"
-        }
-      },
-      "required": ["runId", "stepId", "toolCallId"]
     },
     "Content": {
       "description": "One piece of content. kind says whether the bytes are here (inline), stored elsewhere (ref), or withheld from this client (redacted). The metadata is the same in all three.",
@@ -1037,6 +1037,19 @@
       },
       "required": ["stepIndex", "head"]
     },
+    "RunProgressPayload": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/Count",
+          "description": "Counts from 0 per run, whoever sent it, and from 0 again when a paused run resumes. A gap means one was dropped."
+        },
+        "data": {
+          "description": "Any JSON value. The host's code and its client agree on the shape."
+        }
+      },
+      "required": ["index", "data"]
+    },
     "PauseReason": {
       "description": "What a paused run waits for: result is a client-side tool's answer, sent to POST /runs/{runId}/tool-result. approval is a person's decision on a call that has not started, sent to POST /runs/{runId}/tool-decision. A log written before approvals existed leaves it out, which means result.",
       "enum": ["result", "approval"]
@@ -1251,19 +1264,6 @@
         }
       },
       "required": ["code", "message", "name", "durationMs"]
-    },
-    "ToolProgressPayload": {
-      "type": "object",
-      "properties": {
-        "index": {
-          "$ref": "#/$defs/Count",
-          "description": "Counts from 0 per toolCallId. A gap means one was dropped."
-        },
-        "data": {
-          "description": "Any JSON value. The host's tool and its client agree on the shape."
-        }
-      },
-      "required": ["index", "data"]
     },
     "FulfilledBy": {
       "description": "Who produced the outcome: the host's own tool, a client answering a client-side tool, or the system.",

@@ -178,6 +178,12 @@ export const TOOL_CALL_FAILED = 'tool.call.failed'
  */
 export const TOOL_CALL_EXPIRED = 'tool.call.expired'
 /**
+ * The `run.progress` event type.
+ *
+ * @stable
+ */
+export const RUN_PROGRESS = 'run.progress'
+/**
  * The `run.status.changed` event type.
  *
  * @stable
@@ -189,12 +195,6 @@ export const RUN_STATUS_CHANGED = 'run.status.changed'
  * @stable
  */
 export const TOOL_ARGUMENTS_DELTA = 'tool.arguments.delta'
-/**
- * The `tool.progress` event type.
- *
- * @stable
- */
-export const TOOL_PROGRESS = 'tool.progress'
 /**
  * The `context.state.appended` event type.
  *
@@ -1359,27 +1359,31 @@ export type ModelReasoningDelta = TransientEvent<typeof MODEL_REASONING_DELTA, M
 export type ToolArgumentsDelta = TransientEvent<typeof TOOL_ARGUMENTS_DELTA, ModelDeltaPayload>
 
 /**
- * What a tool's handler said about a call that is still running.
+ * What host code said about the work it is doing for a run: a tool's handler,
+ * a hook, a reply check or a resolver.
  *
  * Advisory: unlike a delta, no later durable event repeats it. A reader may
- * show it and must not depend on it. The envelope's `toolCallId` says which
- * call it is about.
+ * show it and must not depend on it. The envelope carries a `toolCallId` only
+ * when a tool's handler sent it.
  *
  * @stable
  */
-export interface ToolProgressPayload {
-  /** 0-based per tool call, gap-free as emitted. A gap means one was dropped. */
+export interface RunProgressPayload {
+  /**
+   * 0-based across the run, whoever sent it, and gap-free as emitted. A gap
+   * means one was dropped. A paused run counts from 0 again when it resumes.
+   */
   readonly index: number
-  /** What the handler passed. The host and its client agree on its shape. */
+  /** What the code passed. The host and its client agree on its shape. */
   readonly data: JsonValue
 }
 
 /**
- * The `tool.progress` event.
+ * The `run.progress` event.
  *
  * @stable
  */
-export type ToolProgress = TransientEvent<typeof TOOL_PROGRESS, ToolProgressPayload>
+export type RunProgress = TransientEvent<typeof RUN_PROGRESS, RunProgressPayload>
 
 /**
  * The model asked for a call. Written for every call in the response, before
@@ -2058,7 +2062,7 @@ export type TransientRunEvent =
   | ModelOutputDelta
   | ModelReasoningDelta
   | ToolArgumentsDelta
-  | ToolProgress
+  | RunProgress
 
 /**
  * Any event a run writes, durable or transient.
@@ -2120,5 +2124,5 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [TOOL_CALL_COMPLETED]: 1,
   [TOOL_CALL_FAILED]: 1,
   [TOOL_ARGUMENTS_DELTA]: 1,
-  [TOOL_PROGRESS]: 1,
+  [RUN_PROGRESS]: 1,
 }

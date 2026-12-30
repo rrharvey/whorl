@@ -485,9 +485,9 @@ describe('resolveTurnSlots against a slot with a budget', () => {
     const counting: Resolver = {
       id: 'file-resolver',
       version: '1',
-      async resolve(ref, versionId) {
+      async resolve(...args) {
         calls += 1
-        return await fakeResolver('contents', 'file-resolver').resolve(ref, versionId)
+        return await fakeResolver('contents', 'file-resolver').resolve(...args)
       },
     }
     const [resolved] = await resolveTurnSlots(

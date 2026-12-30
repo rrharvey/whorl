@@ -80,8 +80,7 @@ export interface TraceRecord extends RecordBase {
 }
 
 /**
- * One transient event: a token delta, a partial tool argument, or a tool's
- * progress.
+ * One transient event: a token delta, a partial tool argument, or progress.
  *
  * The text is not here. Deltas are the largest thing diagnostics could produce
  * and almost all of their value is in the timing, so what is kept is when one
@@ -101,7 +100,7 @@ export interface DeltaRecord extends RecordBase {
   readonly runId?: RunId
   readonly stepId?: StepId
   readonly toolCallId?: ToolCallId
-  /** Which one this is within its model request, or its tool call for progress, counting from 0. */
+  /** Which one this is within its model request, or within its run for progress, counting from 0. */
   readonly deltaIndex: number
   /** Characters in the delta's text, or in the progress as JSON. Never the content. */
   readonly length: number

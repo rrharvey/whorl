@@ -16,7 +16,8 @@ import {
   type ToolCallId,
 } from '../events/ids.js'
 import { currentPath, pathTo, type ConversationTree } from './fold.js'
-import type { ToolCallProgress } from './reconcile.js'
+import type { JsonValue } from '../events/json.js'
+import type { RunProgressState, ToolCallProgress } from './reconcile.js'
 import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'
 import { createTransport, type FileUpload, type RequestHeaders } from './transport.js'
 import {
@@ -66,6 +67,14 @@ export interface ActiveRun {
    * sends. `undefined` when the run is not paused.
    */
   readonly pausedFor: 'result' | 'approval' | undefined
+  /**
+   * The last thing a hook, a reply check or a resolver said it was doing, in
+   * whatever shape the host's code writes. It goes when answer text or the
+   * assistant's message arrives, and when the run pauses or ends. A tool's
+   * progress is on its call in `pendingToolCalls`. It is a hint for display:
+   * the host may drop any of it.
+   */
+  readonly progress?: JsonValue
 }
 
 /**
@@ -218,6 +227,17 @@ function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
   }
 }
 
+/**
+ * The run with what it last said it was doing. Never on a run that is finished
+ * or waits for the user, whatever order the events came in.
+ */
+function withProgress(run: ActiveRun, progress: RunProgressState | undefined): ActiveRun {
+  const waiting = run.finished || run.pausedToolCallId !== undefined
+  return progress === undefined || progress.runId !== run.runId || waiting
+    ? run
+    : { ...run, progress: progress.data }
+}
+
 /** Only the fields a message names a file by. */
 function namingFields(file: MessageFile): MessageFile {
   return file.name === undefined
@@ -303,7 +323,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       connectionStatus,
       messages: currentPath(tree),
       tree,
-      activeRun,
+      activeRun: run === undefined ? undefined : withProgress(run, provisional.progress),
       pendingToolCalls: Array.from(provisional.toolCalls.values()),
       streamingText:
         deltasForRun.length === 0 ? undefined : deltasForRun.map((d) => d.text).join(''),

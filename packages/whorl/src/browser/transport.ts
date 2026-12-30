@@ -339,29 +339,45 @@ export function createTransport(options: TransportOptions): Transport {
     },
 
     subscribe(handlers) {
-      // Separate from `currentAbort` below: this one governs the whole
-      // subscription's lifetime, `currentAbort` just the physical connection
-      // in flight — `setRunId` aborts only the latter, to force a reconnect
-      // without ending the subscription.
+      // Governs the whole subscription's lifetime. Each physical connection has
+      // a controller of its own.
       const lifecycle = new AbortController()
       // The resume positions and the duplicate filter, kept across every
       // physical connection this subscription makes.
       const resume = createResumeState()
-      let currentAbort: AbortController | undefined
-      // Set right before `setRunId` aborts the current connection, so the
-      // reconnect loop can skip its backoff for a caller-requested switch —
-      // only a connection that ended on its own (drop, error) should wait.
-      let reconnectImmediately = false
+      let current: AbortController | undefined
+      // Connections that watch the wrong run now, each still read until the one
+      // that takes over has caught up. Closing them first would lose every
+      // transient event sent in between, and a run starts speaking at once.
+      const outgoing = new Set<AbortController>()
+      // Set while the loop waits on a connection. `setRunId` calls it, so the
+      // loop opens the next connection at once, without the wait a connection
+      // that ended on its own gets.
+      let openNext: (() => void) | undefined
 
-      function handleFrame(raw: string): void {
-        const outcome = resume.accept(raw)
-        if (outcome.kind === 'caught-up') handlers.onCaughtUp()
-        else if (outcome.kind === 'event') handlers.onEvent(outcome.event)
+      function closeOutgoing(): void {
+        for (const controller of outgoing) controller.abort()
+        outgoing.clear()
       }
 
-      async function connectOnce(): Promise<void> {
-        const controller = new AbortController()
-        currentAbort = controller
+      function handleFrame(raw: string, from: AbortController): void {
+        if (from.signal.aborted) return
+        const outcome = resume.accept(raw)
+        if (outcome.kind === 'caught-up') {
+          // An outgoing connection may still be catching up on the old run.
+          if (from !== current) return
+          closeOutgoing()
+          handlers.onCaughtUp()
+        } else if (outcome.kind === 'event') {
+          const { event } = outcome
+          // What an outgoing connection reads from its run's log is about a run
+          // nobody watches any more.
+          if (from !== current && event.seq !== undefined && event.runId !== undefined) return
+          handlers.onEvent(event)
+        }
+      }
+
+      async function connectOnce(controller: AbortController): Promise<void> {
         const query = resume.query()
         handlers.onConnecting(query.runId)
 
@@ -379,7 +395,7 @@ export function createTransport(options: TransportOptions): Transport {
             { signal: controller.signal, headers: await requestHeaders() },
           )
         } catch (error) {
-          if (!controller.signal.aborted) handlers.onError?.(error)
+          reportError(error, controller)
           return
         }
         // A refused stream, such as a 401 for an expired token, answers with a
@@ -396,16 +412,16 @@ export function createTransport(options: TransportOptions): Transport {
             await parseJsonBody(res),
             `stream failed with ${res.status}`,
           )
-          if (!controller.signal.aborted) handlers.onError?.(failed)
+          reportError(failed, controller)
           if (failed instanceof UnsupportedProtocolError || failed instanceof AccessDeniedError) {
             lifecycle.abort()
+            closeOutgoing()
           }
           return
         }
         const body = res.body
         if (body === null) {
-          if (!controller.signal.aborted)
-            handlers.onError?.(new Error('stream response had no body'))
+          reportError(new Error('stream response had no body'), controller)
           return
         }
 
@@ -420,14 +436,19 @@ export function createTransport(options: TransportOptions): Transport {
             buffer += decoder.decode(value, { stream: true })
             let boundary = buffer.indexOf('\n\n')
             while (boundary !== -1) {
-              handleFrame(buffer.slice(0, boundary))
+              handleFrame(buffer.slice(0, boundary), controller)
               buffer = buffer.slice(boundary + 2)
               boundary = buffer.indexOf('\n\n')
             }
           }
         } catch (error) {
-          if (!controller.signal.aborted) handlers.onError?.(error)
+          reportError(error, controller)
         }
+      }
+
+      /** An outgoing connection that fails has a successor already, so nobody hears of it. */
+      function reportError(error: unknown, from: AbortController): void {
+        if (from === current && !from.signal.aborted) handlers.onError?.(error)
       }
 
       async function loop(): Promise<void> {
@@ -436,13 +457,17 @@ export function createTransport(options: TransportOptions): Transport {
         // it every iteration.
         // oxlint-disable-next-line eslint/no-unmodified-loop-condition
         while (!lifecycle.signal.aborted) {
+          const controller = new AbortController()
+          current = controller
+          const switched = new Promise<'switched'>((resolve) => {
+            openNext = () => resolve('switched')
+          })
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential reconnect loop by design
-          await connectOnce()
+          const why = await Promise.race([connectOnce(controller), switched])
           if (lifecycle.signal.aborted) return
-          if (reconnectImmediately) {
-            reconnectImmediately = false
-            continue
-          }
+          if (why === 'switched') continue
+          // Nothing took over from these, and the next attempt reads it all again.
+          closeOutgoing()
           // oxlint-disable-next-line eslint/no-await-in-loop
           await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))
         }
@@ -452,12 +477,14 @@ export function createTransport(options: TransportOptions): Transport {
       return {
         unsubscribe() {
           lifecycle.abort()
-          currentAbort?.abort()
+          current?.abort()
+          closeOutgoing()
         },
         setRunId(runId) {
           if (!resume.watchRun(runId)) return
-          reconnectImmediately = true
-          currentAbort?.abort()
+          if (current !== undefined) outgoing.add(current)
+          current = undefined
+          openNext?.()
         },
       }
     },

@@ -136,7 +136,7 @@ describe('applyClientEvent (tool calls)', () => {
 function progressEvent(payload: unknown): ClientEvent {
   return {
     id: eventId(fresh()),
-    type: 'tool.progress',
+    type: 'run.progress',
     durability: 'transient',
     ts: 0,
     conversationId: CONVO,
@@ -187,12 +187,63 @@ describe('applyClientEvent (tool progress)', () => {
     expect(applyClientEvent(EMPTY_RECONCILED, progressEvent('half'))).toBe(EMPTY_RECONCILED)
   })
 
-  it('a new connection keeps the watched run’s call and drops its progress', () => {
+  it('a new connection keeps the watched run’s call with its progress', () => {
     const state = applyClientEvent(EMPTY_RECONCILED, progressEvent({ index: 0, data: 'searching' }))
     expect([...resetOnReconnect(state, RUN).toolCalls.values()]).toStrictEqual([
-      { toolCallId: CALL, runId: RUN, status: 'started' },
+      { toolCallId: CALL, runId: RUN, status: 'started', progress: 'searching' },
     ])
     expect(resetOnReconnect(state, undefined).toolCalls.size).toBe(0)
+  })
+})
+
+describe('applyClientEvent (progress outside a tool call)', () => {
+  // Sent by a hook, a reply check or a resolver, so it names no call.
+  const said = (data: unknown): ClientEvent => {
+    const { toolCallId: _none, ...event } = progressEvent({ index: 0, data })
+    return event
+  }
+  const loading = applyClientEvent(EMPTY_RECONCILED, said('loading'))
+  const { seq: _seq, ...unrelated } = toolEvent('tool.call.started')
+  const event = (type: string, over: Partial<ClientEvent> = {}): ClientEvent => {
+    const { toolCallId: _none, ...rest } = unrelated
+    return { ...rest, type, payload: {}, ...over }
+  }
+  const text = { anchorId: 'evt_a', deltaIndex: 0, text: 'The' }
+
+  it('keeps the latest beside the run and makes no call pending', () => {
+    expect(loading.toolCalls.size).toBe(0)
+    expect(loading.progress).toStrictEqual({ runId: RUN, data: 'loading' })
+    expect(applyClientEvent(loading, said(null)).progress).toStrictEqual({ runId: RUN, data: null })
+  })
+
+  it.each([
+    ['answer text', event('model.output.delta', { payload: text })],
+    ['the assistant’s message', event('message.appended', { payload: { role: 'assistant' } })],
+    ['a pause', event('run.paused')],
+    ['the run completing', event('run.completed')],
+    ['the run failing', event('run.failed')],
+    ['the run being cancelled', event('run.cancelled')],
+  ])('goes when %s arrives', (_what, next) => {
+    expect(applyClientEvent(loading, next)).not.toHaveProperty('progress')
+  })
+
+  it.each([
+    ['another message', event('message.appended', { payload: { role: 'tool' } })],
+    ['a tool call starting', toolEvent('tool.call.started')],
+    ['a tool’s progress', progressEvent({ index: 1, data: 'reading' })],
+    ['another run ending', event('run.completed', { runId: runId('run_other') })],
+    [
+      'another run’s text',
+      event('model.output.delta', { runId: runId('run_other'), payload: text }),
+    ],
+  ])('stays through %s', (_what, next) => {
+    expect(applyClientEvent(loading, next).progress?.data).toBe('loading')
+  })
+
+  it('stays on a new connection that watches the same run, and goes on any other', () => {
+    expect(resetOnReconnect(loading, RUN).progress?.data).toBe('loading')
+    expect(resetOnReconnect(loading, 'run_other')).not.toHaveProperty('progress')
+    expect(resetOnReconnect(loading, undefined)).not.toHaveProperty('progress')
   })
 })
 

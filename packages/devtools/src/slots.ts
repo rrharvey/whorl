@@ -308,7 +308,9 @@ async function lookupMember(
     return { ok: false, reason: `the agent has no resolver named "${resolverId}"` }
   }
   try {
-    const content = await resolver.resolve(member.ref, member.versionId)
+    const content = await resolver.resolve(member.ref, member.versionId, {
+      progress: () => {},
+    })
     return { ok: true, content, resolverVersion: `${resolver.id}@${resolver.version}` }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

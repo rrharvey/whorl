@@ -125,14 +125,14 @@ describe('deltaSink', () => {
     const { payload: _payload, ...common } = delta('')
     deltaSink({ sink: diagnostics, now: () => 5000 })({
       ...common,
-      type: 'tool.progress',
+      type: 'run.progress',
       toolCallId: toolCallId('call_1'),
       payload: { index: 3, data: { phase: 'reading' } },
     })
 
     const record = deltaAt(diagnostics.records, 0)
     expect(record).toMatchObject({
-      type: 'tool.progress',
+      type: 'run.progress',
       toolCallId: 'call_1',
       deltaIndex: 3,
       length: '{"phase":"reading"}'.length,

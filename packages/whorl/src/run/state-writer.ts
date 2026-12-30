@@ -34,7 +34,7 @@ import {
   type ContextStateDeniedPayload,
   type RecordedSlotMember,
 } from './events.js'
-import type { ResolverRegistry } from './resolver.js'
+import { OUTSIDE_A_TURN, type ResolverRegistry } from './resolver.js'
 import type { RunWriter, StageRefs } from './writer.js'
 
 /**
@@ -111,7 +111,7 @@ async function pinMember(
   if (resolver === undefined) {
     throw new TypeError(`no resolver registered for id "${resolverId}"`)
   }
-  const resolved = await resolver.resolve(member.ref, member.versionId)
+  const resolved = await resolver.resolve(member.ref, member.versionId, OUTSIDE_A_TURN)
   return { kind: 'ref', ref: member.ref, versionId: member.versionId, contentHash: resolved.hash }
 }
 

@@ -30,7 +30,7 @@
  */
 
 import type { MessageNode, ToolCall } from '../conversation/index.js'
-import type { RunId, StepId, ToolCallId } from '../events/index.js'
+import type { JsonValue, RunId, StepId, ToolCallId } from '../events/index.js'
 import type { ConversationScope } from '../log/index.js'
 import { REPLY_NOTE_ID } from './reply.js'
 import type { StepContext } from './step-settings.js'
@@ -88,6 +88,12 @@ export interface GuardrailInput<HostContext = unknown> {
    * needs to know what a tool returned reads it here.
    */
   readonly path: readonly MessageNode[]
+  /**
+   * Tells the clients on this conversation what the check is doing, such as
+   * `progress({ label: 'Checking the links' })`. Works as `progress` on a tool's
+   * context does, and does nothing once the check has ended.
+   */
+  readonly progress: (data: JsonValue) => void
 }
 
 /**

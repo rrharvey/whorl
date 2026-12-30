@@ -81,7 +81,7 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
-  TOOL_PROGRESS,
+  RUN_PROGRESS,
   type ContextCompacted,
   type FulfilledBy,
   type PauseReason,
@@ -103,7 +103,7 @@ import {
   type ToolCallFailed,
   type ToolCallRequested,
   type ToolCallStarted,
-  type ToolProgress,
+  type RunProgress,
 } from '../run/index.js'
 import { type RunStatusChanged, type ToolCallExpired } from '../run/events.js'
 import type { StreamQuery } from './resume.js'
@@ -145,6 +145,7 @@ export interface Expectation {
   readonly provisional: {
     readonly deltas: readonly ExpectedDelta[]
     readonly toolCalls: readonly ExpectedToolCall[]
+    readonly progress?: { readonly runId: string; readonly data: unknown }
   }
   readonly position: {
     readonly conversationSeq: number
@@ -546,19 +547,20 @@ export class RawEvents {
     }
   }
 
-  toolProgress(
+  /** Pass `asked` for progress a tool's handler sent. */
+  progress(
     run: RunId,
     step: StepId,
-    asked: ToolCall,
     index: number,
     data: JsonValue,
-  ): ToolProgress {
+    asked?: ToolCall,
+  ): RunProgress {
     return {
       ...this.#common('system', undefined),
       runId: run,
       stepId: step,
-      toolCallId: asked.toolCallId,
-      type: TOOL_PROGRESS,
+      ...(asked === undefined ? {} : { toolCallId: asked.toolCallId }),
+      type: RUN_PROGRESS,
       durability: 'transient',
       payload: { index, data },
     }
@@ -711,6 +713,7 @@ interface ExpectInput {
   readonly currentPath: readonly string[]
   readonly deltas?: readonly ExpectedDelta[]
   readonly toolCalls?: readonly ExpectedToolCall[]
+  readonly progress?: Expectation['provisional']['progress']
   readonly position: Expectation['position']
 }
 
@@ -724,7 +727,11 @@ export function expectState(input: ExpectInput): Expectation {
       head: input.head,
     },
     currentPath: input.currentPath,
-    provisional: { deltas: input.deltas ?? [], toolCalls: input.toolCalls ?? [] },
+    provisional: {
+      deltas: input.deltas ?? [],
+      toolCalls: input.toolCalls ?? [],
+      ...(input.progress === undefined ? {} : { progress: input.progress }),
+    },
     position: input.position,
   }
 }
@@ -1036,10 +1043,11 @@ function toolCallTurn(): Fixture {
   }
 }
 
-function toolProgress(): Fixture {
+function progress(): Fixture {
   const raw = new RawEvents('conv_progress')
   const run = runId('run_1')
   const step = stepId('step_1')
+  const answering = stepId('step_2')
   const papers = call('call_papers', 'search_papers', '{"topic":"tides"}')
   const clock = call('call_clock', 'current_time', '{}')
 
@@ -1047,23 +1055,39 @@ function toolProgress(): Fixture {
   const running = raw.status(run, 'running', u1.id)
   const started = raw.runStarted(run, u1.id)
   const s0 = raw.stepStarted(run, step, 0, started.id)
-  const anchor = raw.modelRequest(run)
-  const completed = raw.responseCompleted(run, step, anchor, 'tool-use', 0)
-  const a1 = raw.assistant('node_a1', 'node_u1', completed.id, { toolCalls: [papers, clock] })
+  const p0 = raw.progress(run, step, 0, { phase: 'loading-notes' })
+  const anchor0 = raw.modelRequest(run)
+  const completed0 = raw.responseCompleted(run, step, anchor0, 'tool-use', 0)
+  const a1 = raw.assistant('node_a1', 'node_u1', completed0.id, { toolCalls: [papers, clock] })
   const requested0 = raw.toolRequested(run, step, papers, a1.id)
   const started0 = raw.toolStarted(run, step, papers, requested0.id)
-  const p0 = raw.toolProgress(run, step, papers, 0, { phase: 'searching' })
-  const p1 = raw.toolProgress(run, step, papers, 1, { phase: 'reading', done: 1, of: 4 })
-  const p3 = raw.toolProgress(run, step, papers, 3, { phase: 'summarizing' })
+  const p1 = raw.progress(run, step, 1, { phase: 'searching' }, papers)
+  const p2 = raw.progress(run, step, 2, { phase: 'reading', done: 1, of: 4 }, papers)
+  const p4 = raw.progress(run, step, 4, { phase: 'summarizing' }, papers)
   const done0 = raw.toolCompleted(run, step, papers, 'four papers', 'tool', started0.id)
   const t1 = raw.toolResult('node_t1', 'node_a1', done0.id, papers, 'four papers')
   const requested1 = raw.toolRequested(run, step, clock, t1.id)
   const started1 = raw.toolStarted(run, step, clock, requested1.id)
-  const late = raw.toolProgress(run, step, papers, 4, { phase: 'finishing' })
+  const late = raw.progress(run, step, 5, { phase: 'finishing' }, papers)
   const done1 = raw.toolCompleted(run, step, clock, '09:30', 'tool', started1.id)
   const t2 = raw.toolResult('node_t2', 'node_t1', done1.id, clock, '09:30')
+  const s0Done = raw.stepCompleted(run, step, 0, t2.id)
+  const s1 = raw.stepStarted(run, answering, 1, s0Done.id)
+  const anchor1 = raw.modelRequest(run)
+  const p6 = raw.progress(run, answering, 6, { phase: 'checking-links' })
+  const completed1 = raw.responseCompleted(run, answering, anchor1, 'end', 0)
+  const a2 = raw.assistant('node_a2', 'node_t2', completed1.id, {
+    text: 'Four new papers on tides. It is 09:30.',
+  })
 
   const [papersArgs, clockArgs] = nodeOf(a1).toolCalls?.map((asked) => asked.arguments) ?? []
+  const asking = {
+    nodes: [u1],
+    roots: ['node_u1'],
+    head: 'node_u1',
+    currentPath: ['node_u1'],
+    position: { conversationSeq: 2, runSeq: 2, runId: run },
+  }
   const searching = {
     nodes: [u1, a1],
     children: { node_u1: ['node_a1'] },
@@ -1071,6 +1095,22 @@ function toolProgress(): Fixture {
     head: 'node_a1',
     currentPath: ['node_u1', 'node_a1'],
     position: { conversationSeq: 3, runSeq: 5, runId: run },
+  }
+  const searched = {
+    ...searching,
+    nodes: [u1, a1, t1],
+    children: { node_u1: ['node_a1'], node_a1: ['node_t1'] },
+    head: 'node_t1',
+    currentPath: ['node_u1', 'node_a1', 'node_t1'],
+    position: { conversationSeq: 4, runSeq: 5, runId: run },
+  }
+  const answered = {
+    ...searching,
+    nodes: [u1, a1, t1, t2],
+    children: { node_u1: ['node_a1'], node_a1: ['node_t1'], node_t1: ['node_t2'] },
+    head: 'node_t2',
+    currentPath: ['node_u1', 'node_a1', 'node_t1', 'node_t2'],
+    position: { conversationSeq: 5, runSeq: 13, runId: run },
   }
   const pending = {
     toolCallId: papers.toolCallId,
@@ -1080,35 +1120,48 @@ function toolProgress(): Fixture {
     arguments: papersArgs,
   }
   return {
-    name: 'tool-progress',
+    name: 'progress',
     description:
-      'A tool reports what it is doing while it runs, and a second tool reports nothing. Progress is a hint: it reaches the client before the events of the call it is about, some of it is lost, and none of it is sent again after a drop.',
+      "The host says what it is doing: a hook before the model answers, then a tool while it runs, then a reply check. Progress is a hint. A tool's reaches the client before the events of the call it is about, some of it is lost, and none of it is sent again after a drop.",
     protocol: CLIENT_PROTOCOL_VERSION,
     conversationId: raw.conversationId,
     connections: [
       {
-        note: 'search_papers is read-only, so the host does not write its tool.call.requested and tool.call.started until later. Its progress arrives first. Then the connection drops.',
+        note: 'A hook says it is loading notes. No toolCallId, so it is about the run. Then the connection drops.',
         request: { runId: run },
-        frames: [
-          frame(u1),
-          frame(running),
-          frame(started),
-          frame(s0),
-          CAUGHT_UP_FRAME,
-          frame(a1),
-          frame(completed),
-          frame(p0),
-          frame(p1),
-        ],
+        frames: [frame(u1), frame(running), frame(started), frame(s0), CAUGHT_UP_FRAME, frame(p0)],
         checkpoints: [
           {
-            after: 7,
-            note: 'The model asked for two calls. Nothing has said that either one started.',
+            after: 6,
+            note: 'The run holds the progress, and no tool call is pending.',
+            expect: expectState({
+              ...asking,
+              progress: { runId: run, data: { phase: 'loading-notes' } },
+            }),
+          },
+        ],
+      },
+      {
+        note: 'search_papers is read-only, so the host does not write its tool.call.requested and tool.call.started until later. Its progress arrives first. Then the connection drops again.',
+        request: { runId: run, sinceConversationSeq: 2, sinceRunSeq: 2 },
+        frames: [CAUGHT_UP_FRAME, frame(a1), frame(completed0), frame(p1), frame(p2)],
+        checkpoints: [
+          {
+            after: 1,
+            note: 'The client still watches the run, so what the run said last stays.',
+            expect: expectState({
+              ...asking,
+              progress: { runId: run, data: { phase: 'loading-notes' } },
+            }),
+          },
+          {
+            after: 3,
+            note: "The model asked for two calls, and its message took the place of the run's progress. Nothing has said that either call started.",
             expect: expectState(searching),
           },
           {
-            after: 9,
-            note: 'Progress makes the call pending, and only the latest is kept. The name and arguments come from the assistant message.',
+            after: 5,
+            note: 'Progress with a toolCallId makes the call pending, and only the latest is kept. The name and arguments come from the assistant message.',
             expect: expectState({
               ...searching,
               toolCalls: [{ ...pending, progress: { phase: 'reading', done: 1, of: 4 } }],
@@ -1117,11 +1170,11 @@ function toolProgress(): Fixture {
         ],
       },
       {
-        note: 'Progress 2 went out while the client was away and is gone. Progress 3 is the next one.',
+        note: 'Progress 3 went out while the client was away and is gone. Progress 4 is the next one.',
         request: { runId: run, sinceConversationSeq: 3, sinceRunSeq: 5 },
         frames: [
           CAUGHT_UP_FRAME,
-          frame(p3),
+          frame(p4),
           frame(t1),
           frame(late),
           frame(requested0),
@@ -1131,16 +1184,23 @@ function toolProgress(): Fixture {
           frame(started1),
           frame(done1),
           frame(t2),
+          frame(s0Done),
+          frame(s1),
+          frame(p6),
+          frame(a2),
         ],
         checkpoints: [
           {
             after: 1,
-            note: 'The call is still pending. Its progress went with the old connection.',
-            expect: expectState({ ...searching, toolCalls: [pending] }),
+            note: 'The call is still pending, and what it said last stays.',
+            expect: expectState({
+              ...searching,
+              toolCalls: [{ ...pending, progress: { phase: 'reading', done: 1, of: 4 } }],
+            }),
           },
           {
             after: 2,
-            note: 'The index jumped from 1 to 3, which is how a client can tell one was lost.',
+            note: 'The index jumped from 2 to 4, which is how a client can tell one was lost.',
             expect: expectState({
               ...searching,
               toolCalls: [{ ...pending, progress: { phase: 'summarizing' } }],
@@ -1149,24 +1209,13 @@ function toolProgress(): Fixture {
           {
             after: 4,
             note: 'The result settled the call. Progress that arrives after it changes nothing.',
-            expect: expectState({
-              ...searching,
-              nodes: [u1, a1, t1],
-              children: { node_u1: ['node_a1'], node_a1: ['node_t1'] },
-              head: 'node_t1',
-              currentPath: ['node_u1', 'node_a1', 'node_t1'],
-              position: { conversationSeq: 4, runSeq: 5, runId: run },
-            }),
+            expect: expectState(searched),
           },
           {
             after: 9,
             note: 'current_time sent no progress, so its entry has none.',
             expect: expectState({
-              ...searching,
-              nodes: [u1, a1, t1],
-              children: { node_u1: ['node_a1'], node_a1: ['node_t1'] },
-              head: 'node_t1',
-              currentPath: ['node_u1', 'node_a1', 'node_t1'],
+              ...searched,
               toolCalls: [
                 {
                   toolCallId: clock.toolCallId,
@@ -1176,19 +1225,27 @@ function toolProgress(): Fixture {
                   arguments: clockArgs,
                 },
               ],
-              position: { conversationSeq: 4, runSeq: 10, runId: run },
+              position: { ...searched.position, runSeq: 10 },
             }),
           },
           {
-            after: 11,
-            note: 'Both results are in the tree. Nothing is in flight.',
+            after: 14,
+            note: 'Both results are in the tree. The host held back the answer to check it, and says so.',
             expect: expectState({
-              ...searching,
-              nodes: [u1, a1, t1, t2],
-              children: { node_u1: ['node_a1'], node_a1: ['node_t1'], node_t1: ['node_t2'] },
-              head: 'node_t2',
-              currentPath: ['node_u1', 'node_a1', 'node_t1', 'node_t2'],
-              position: { conversationSeq: 5, runSeq: 11, runId: run },
+              ...answered,
+              progress: { runId: run, data: { phase: 'checking-links' } },
+            }),
+          },
+          {
+            after: 15,
+            note: 'The checked answer took the place of the progress. Nothing is in flight.',
+            expect: expectState({
+              ...answered,
+              nodes: [u1, a1, t1, t2, a2],
+              children: { ...answered.children, node_t2: ['node_a2'] },
+              head: 'node_a2',
+              currentPath: [...answered.currentPath, 'node_a2'],
+              position: { conversationSeq: 6, runSeq: 13, runId: run },
             }),
           },
         ],
@@ -1796,7 +1853,7 @@ export function buildFixtures(): readonly Fixture[] {
   return [
     simpleTurn(),
     toolCallTurn(),
-    toolProgress(),
+    progress(),
     toolEndsTurn(),
     branchAndSwitch(),
     reconnectMidRun(),
@@ -1840,7 +1897,7 @@ export function everyForwardedType(): readonly WhorlEvent[] {
     raw.toolAuthorized(run, step, asked, a1.id),
     raw.toolDenied(run, step, asked, a1.id),
     raw.toolStarted(run, step, asked, a1.id),
-    raw.toolProgress(run, step, asked, 0, { phase: 'reading' }),
+    raw.progress(run, step, 0, { phase: 'reading' }, asked),
     raw.toolCompleted(run, step, asked, 'found', 'tool', a1.id),
     raw.toolFailed(run, step, asked, a1.id),
     raw.runPaused(run, step, asked.toolCallId, 0, 'node_a1', a1.id),

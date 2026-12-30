@@ -123,11 +123,12 @@ function checkedResolver(resolver: Resolver, checked: Set<string>): Resolver {
   return {
     id: resolver.id,
     version: resolver.version,
-    async resolve(ref, versionId) {
-      const first = await resolver.resolve(ref, versionId)
+    async resolve(ref, versionId, context) {
+      const first = await resolver.resolve(ref, versionId, context)
       const key = JSON.stringify([resolver.id, ref, versionId])
       if (checked.has(key)) return first
-      const second = await resolver.resolve(ref, versionId)
+      // Checking is not work the page should hear about a second time.
+      const second = await resolver.resolve(ref, versionId, { progress: () => {} })
       if (first.hash !== second.hash) {
         throw new AssemblyError(
           UNSTABLE_RESOLVER,
