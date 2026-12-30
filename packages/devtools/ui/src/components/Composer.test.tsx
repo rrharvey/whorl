@@ -122,6 +122,31 @@ describe('Composer', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('picks the marked skill with Tab', () => {
+    const { container, box } = open('n2', false, undefined, skilled)
+    fireEvent.input(box, { target: { value: '/pa' } })
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(box.value).toBe('/packing-list ')
+    expect(listed(container)).toEqual([])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('calls a skill on a branch from an earlier message', async () => {
+    const { box, form } = open('n2', false, { nodeId: 'n0', preview: 'hello' }, skilled)
+    fireEvent.input(box, { target: { value: '/refund-help order 12' } })
+    fireEvent.submit(form)
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled()
+    })
+    expect(sent().body).toEqual({
+      principal: 'devtools',
+      text: 'order 12',
+      expectedHeadNodeId: 'n2',
+      skill: 'refund-help',
+      fork: { fromNodeId: 'n0', reason: 'fork' },
+    })
+  })
+
   it('shuts the list on Escape until the text changes', () => {
     const { container, box } = open('n2', false, undefined, skilled)
     fireEvent.input(box, { target: { value: '/' } })

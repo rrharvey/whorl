@@ -910,6 +910,19 @@ describe('deleting a conversation', () => {
       expect(tree.body).toMatchObject({
         nodes: [{ parts: [], skill: { name: 'refund-help', version: '1' } }, {}],
       })
+      // A branch from the first message calls a skill the same way.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the tree view this server just answered with
+      const { head, nodes } = tree.body as { head: string; nodes: { nodeId: string }[] }
+      const branched = await postTo(port, path('messages'), {
+        principal: PRINCIPAL,
+        text: 'order 12',
+        expectedHeadNodeId: head,
+        skill: 'refund-help',
+        fork: { fromNodeId: nodes[0]?.nodeId, reason: 'fork' },
+      })
+      expect(branched.status).toBe(202)
+      const after = await getFrom(port, `/conversations/${SCOPE.conversationId}?tenant=${TENANT}`)
+      expect(JSON.stringify(after.body)).toContain('"skill":{"name":"refund-help"')
     })
   })
 
