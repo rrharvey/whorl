@@ -19,7 +19,8 @@ message, and needs only the prices.
   reason. A call that may have been charged but reported no usage is counted as `unmetered`. Treat
   both as "at least this much", above all if you use the numbers for a spending limit.
 - **Your tools' spending isn't included.** Whorl can't see it, so [record that
-  yourself](./host-records.md).
+  yourself](./host-records.md). A model call your tool makes is recorded there too, with its
+  tokens, its request and its response, and never in these tables.
 
 Whorl ships no prices of its own, because they change and yours may be negotiated. It writes rows to
 a table and stops there. Charts, alerts and how long to keep the rows are up to you.

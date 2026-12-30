@@ -127,8 +127,14 @@ export function chatUsageOf(raw: unknown): ModelUsage | undefined {
  * `refusal` declined to answer, whatever its finish reason says. A reason
  * Whorl has no word for becomes `other`, so a new one never makes an event
  * unreadable.
+ *
+ * @internal
  */
-function stopReason(finish: string | undefined, sawCalls: boolean, refused: boolean): StopReason {
+export function stopReason(
+  finish: string | undefined,
+  sawCalls: boolean,
+  refused: boolean,
+): StopReason {
   if (refused) return 'refusal'
   switch (finish) {
     case 'stop':

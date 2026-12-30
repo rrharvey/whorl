@@ -619,6 +619,100 @@ out. Use it for OpenAI's own models.
 
 ***
 
+### readChatCompletionsRequest()
+
+```ts
+function readChatCompletionsRequest(body): HostModelRequest | undefined;
+```
+
+**`Stable`**
+
+Reads the request body of a Chat Completions call into the shape a host
+record holds for a model call. Answers `undefined` for a body with no list
+of messages. A system message stays in the list where the request had it.
+
+#### Parameters
+
+##### body
+
+`unknown`
+
+#### Returns
+
+[`HostModelRequest`](whorl/metrics.md#hostmodelrequest) \| `undefined`
+
+***
+
+### readChatCompletionsResponse()
+
+```ts
+function readChatCompletionsResponse(body): HostModelResponse | undefined;
+```
+
+**`Stable`**
+
+Reads the response body of a Chat Completions call into the shape a host
+record holds for a model call. It reads the first choice, and answers
+`undefined` for a body with none.
+
+#### Parameters
+
+##### body
+
+`unknown`
+
+#### Returns
+
+[`HostModelResponse`](whorl/metrics.md#hostmodelresponse) \| `undefined`
+
+***
+
+### readResponsesRequest()
+
+```ts
+function readResponsesRequest(body): HostModelRequest | undefined;
+```
+
+**`Stable`**
+
+Reads the request body of a Responses API call into the shape a host record
+holds for a model call. Answers `undefined` for a body with no `input`.
+
+#### Parameters
+
+##### body
+
+`unknown`
+
+#### Returns
+
+[`HostModelRequest`](whorl/metrics.md#hostmodelrequest) \| `undefined`
+
+***
+
+### readResponsesResponse()
+
+```ts
+function readResponsesResponse(body): HostModelResponse | undefined;
+```
+
+**`Stable`**
+
+Reads the response body of a Responses API call into the shape a host record
+holds for a model call. Answers `undefined` for a body with no `output` list.
+
+#### Parameters
+
+##### body
+
+`unknown`
+
+#### Returns
+
+[`HostModelResponse`](whorl/metrics.md#hostmodelresponse) \| `undefined`
+
+***
+
 ### takesCacheMarks()
 
 ```ts

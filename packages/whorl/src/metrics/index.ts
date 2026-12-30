@@ -57,7 +57,18 @@ export {
   type TotalsQuery,
 } from './store.js'
 
-export type { HostModelUsage, HostRecord, HostRecordsProvider } from './host-record.js'
+export type {
+  HostModelAttempt,
+  HostModelCall,
+  HostModelFailure,
+  HostModelMessage,
+  HostModelPart,
+  HostModelRequest,
+  HostModelResponse,
+  HostModelUsage,
+  HostRecord,
+  HostRecordsProvider,
+} from './host-record.js'
 
 export { priceHostRecord, type HostCost } from './host-cost.js'
 

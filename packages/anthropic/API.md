@@ -15,6 +15,8 @@ major release.
 - const `anthropicRenderer: Renderer`: Turns the blocks an assembly policy chose into a request body for Anthropic's Messages API.
 - const `DEFAULT_MODEL: "claude-sonnet-5"`: What the model is called when the caller does not say.
 - interface `MessagesClient`: The whole of the SDK this adapter uses.
+- function `readMessagesRequest(body: unknown): HostModelRequest | undefined`: Reads the request body of a Messages API call into the shape a host record holds for a model call.
+- function `readMessagesResponse(body: unknown): HostModelResponse | undefined`: Reads the response body of a Messages API call into the shape a host record holds for a model call.
 
 ## @rharvey/whorl-anthropic/advanced
 

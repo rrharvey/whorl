@@ -1,7 +1,6 @@
 {
-  // Matches the other packages, so `pnpm typecheck` treats this one the same
-  // way. There are no tests here. The recorder's own tests live in
-  // `packages/metrics`.
+  // Type-checks the example and its test, the way `pnpm typecheck` checks
+  // every package.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,

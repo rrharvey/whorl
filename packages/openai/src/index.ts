@@ -35,3 +35,9 @@ export {
   openaiProvider,
   type ChatCompletionsProviderOptions,
 } from './provider.js'
+export {
+  readChatCompletionsRequest,
+  readChatCompletionsResponse,
+  readResponsesRequest,
+  readResponsesResponse,
+} from './read.js'

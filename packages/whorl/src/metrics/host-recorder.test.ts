@@ -1,7 +1,12 @@
 import { conversationId, runId, tenantId } from '../events/index.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { HostRecord, HostRecordsProvider } from './host-record.js'
-import { createHostRecorder, MemoryHostRecordStore, type HostRecordStore } from './host-recorder.js'
+import {
+  createHostRecorder,
+  MemoryHostRecordStore,
+  type HostRecordItem,
+  type HostRecordStore,
+} from './host-recorder.js'
 
 const SCOPE = { tenantId: tenantId('tenant-1'), conversationId: conversationId('conv-1') }
 const RUN = runId('run-1')
@@ -148,6 +153,85 @@ describe('createHostRecorder', () => {
       item.payload({ request: 'hello' })
     })
     expect((await rows(keeping.provider))[0]?.payload).toStrictEqual({ request: 'hello' })
+  })
+
+  const REQUEST = {
+    system: 'Answer in one line.',
+    messages: [{ role: 'user', parts: [{ kind: 'text', text: 'Will it rain in Lisbon?' }] }],
+    tools: ['forecast'],
+    modelSettings: { maxOutputTokens: 200 },
+  } as const
+
+  /** A model call that failed once with a 529, went out again and was cut off. */
+  function modelCallWork(item: HostRecordItem): void {
+    item.input({ place: 'Lisbon' })
+    item.modelRequest(REQUEST)
+    item.modelAttempt({ status: 529, code: 'overloaded', message: 'busy: Lisbon', delayMs: 500 })
+    item.modelAttempt({ ts: 5, code: 'connection' })
+    item.modelResponse({ parts: [{ kind: 'text', text: 'No rain.' }], stopReason: 'max-tokens' })
+    item.modelFailure({ code: 'bad-request', message: 'cannot read Lisbon', status: 400 })
+    item.output({ answer: 'No rain.' })
+  }
+
+  it('keeps the input, output and model call when asked to keep payloads', async () => {
+    const recorder = createHostRecorder({ keepPayloads: true, now: ticking() })
+    await recorder.record(CONTEXT, { kind: 'model', label: 'summary' }, modelCallWork)
+    const [record] = await rows(recorder.provider)
+    expect(record?.input).toStrictEqual({ place: 'Lisbon' })
+    expect(record?.output).toStrictEqual({ answer: 'No rain.' })
+    expect(record?.modelCall).toStrictEqual({
+      request: REQUEST,
+      response: { parts: [{ kind: 'text', text: 'No rain.' }], stopReason: 'max-tokens' },
+      attempts: [
+        // The recorder's clock stamps an attempt that names no time.
+        { ts: 1_010, status: 529, code: 'overloaded', message: 'busy: Lisbon', delayMs: 500 },
+        { ts: 5, code: 'connection' },
+      ],
+      failure: { code: 'bad-request', message: 'cannot read Lisbon', status: 400 },
+    })
+  })
+
+  it('keeps only the stop reason, codes and timing of a model call by default', async () => {
+    const recorder = createHostRecorder({ now: ticking() })
+    await recorder.record(CONTEXT, { kind: 'model', label: 'summary' }, modelCallWork)
+    const [record] = await rows(recorder.provider)
+    expect(record?.input).toBeUndefined()
+    expect(record?.output).toBeUndefined()
+    expect(record?.modelCall).toStrictEqual({
+      response: { stopReason: 'max-tokens' },
+      attempts: [
+        { ts: 1_010, status: 529, code: 'overloaded', delayMs: 500 },
+        { ts: 5, code: 'connection' },
+      ],
+      failure: { code: 'bad-request', status: 400 },
+    })
+    expect(JSON.stringify(record)).not.toContain('Lisbon')
+  })
+
+  it('writes no model call for a response and a failure that held only text', async () => {
+    const recorder = createHostRecorder()
+    await recorder.record(CONTEXT, { kind: 'model', label: 'summary' }, (item) => {
+      item.modelResponse({ parts: [{ kind: 'text', text: 'No rain.' }] })
+      item.modelFailure({ message: 'cannot read Lisbon' })
+    })
+    expect((await rows(recorder.provider))[0]).not.toHaveProperty('modelCall')
+  })
+
+  it('keeps what a model call reported before it threw', async () => {
+    const recorder = createHostRecorder()
+    await expect(
+      recorder.record(CONTEXT, { kind: 'model', label: 'summary' }, (item) => {
+        item.modelAttempt({ ts: 1, status: 529 })
+        item.modelFailure({ code: 'overloaded', status: 529 })
+        throw new Error('gave up')
+      }),
+    ).rejects.toThrow('gave up')
+    const [record] = await rows(recorder.provider)
+    expect(record?.outcome).toBe('failed')
+    expect(record?.modelCall).toStrictEqual({
+      attempts: [{ ts: 1, status: 529 }],
+      failure: { code: 'overloaded', status: 529 },
+    })
   })
 
   it('copies only the scope and ids from the context', async () => {

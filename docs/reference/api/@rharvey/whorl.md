@@ -3365,6 +3365,48 @@ Re-exports [HostCost](whorl/metrics.md#hostcost)
 
 ***
 
+### HostModelAttempt
+
+Re-exports [HostModelAttempt](whorl/metrics.md#hostmodelattempt)
+
+***
+
+### HostModelCall
+
+Re-exports [HostModelCall](whorl/metrics.md#hostmodelcall)
+
+***
+
+### HostModelFailure
+
+Re-exports [HostModelFailure](whorl/metrics.md#hostmodelfailure)
+
+***
+
+### HostModelMessage
+
+Re-exports [HostModelMessage](whorl/metrics.md#hostmodelmessage)
+
+***
+
+### HostModelPart
+
+Re-exports [HostModelPart](whorl/metrics.md#hostmodelpart)
+
+***
+
+### HostModelRequest
+
+Re-exports [HostModelRequest](whorl/metrics.md#hostmodelrequest)
+
+***
+
+### HostModelResponse
+
+Re-exports [HostModelResponse](whorl/metrics.md#hostmodelresponse)
+
+***
+
 ### HostModelUsage
 
 Re-exports [HostModelUsage](whorl/metrics.md#hostmodelusage)

@@ -162,6 +162,116 @@ describe('host records on the conversation screen', () => {
     expect(alone).not.toContain('0.0000888')
   })
 
+  it('shows a model call the code recorded: what it asked, what came back and each retry', () => {
+    if (summary.kind !== 'host-record') throw new Error('not a record')
+    const record = {
+      ...summary.record,
+      modelCall: {
+        request: {
+          system: 'Answer in  one line.\n',
+          messages: [
+            { role: 'user', parts: [{ kind: 'text', text: 'Will it rain in Oslo?' }] },
+            {
+              role: 'assistant',
+              parts: [
+                {
+                  kind: 'tool-call',
+                  toolCallId: 'x1',
+                  name: 'radar',
+                  arguments: '{"city": "Oslo"}',
+                },
+              ],
+            },
+            {
+              role: 'tool',
+              parts: [
+                { kind: 'tool-result', toolCallId: 'x1', content: 'no radar', isError: true },
+                { kind: 'other', type: 'image' },
+              ],
+            },
+          ],
+          tools: ['radar', 'tides'],
+          modelSettings: { maxOutputTokens: 200, stopSequences: ['END'] },
+        },
+        response: { parts: [{ kind: 'text', text: 'Dry all day.' }], stopReason: 'max-tokens' },
+        attempts: [{ ts: 260, status: 529, code: 'overloaded', message: 'busy', delayMs: 500 }],
+        failure: { code: 'bad-request', status: 400, message: 'refused' },
+      },
+    } as const
+    const { container } = render(() => (
+      <HostRecordDetail record={record} cost={undefined} runs={[]} events={[]} />
+    ))
+    const section = (title: string): HTMLElement => {
+      const found = [...container.querySelectorAll<HTMLElement>('.insp-sec')].find(
+        (each) => each.querySelector('.insp-sec-title')?.textContent === title,
+      )
+      if (found === undefined) throw new Error(`no ${title} section`)
+      return found
+    }
+
+    const request = section('Request')
+    // Whorl did not send this request, and the section says so.
+    expect(request.textContent).toContain('Your code wrote this request down')
+    const messages = [...request.querySelectorAll('.ctx-msg')]
+    expect(messages.map((each) => each.querySelector('.ctx-role')?.textContent)).toStrictEqual([
+      'system',
+      'user',
+      'assistant',
+      'tool',
+    ])
+    // Every text is the record's own, spaces and line breaks included.
+    expect(messages[0]?.querySelector('.exact')?.textContent).toBe('Answer in  one line.\n')
+    expect(messages[2]?.textContent).toContain('tool call · radar · x1')
+    expect(messages[2]?.querySelector('.exact')?.textContent).toBe('{"city": "Oslo"}')
+    expect(messages[3]?.textContent).toContain('tool result · x1 · error')
+    expect(messages[3]?.textContent).toContain('A image part')
+    expect(request.textContent).toContain('radar, tides')
+    expect(request.textContent).toContain('200')
+    expect(request.textContent).toContain('["END"]')
+
+    const response = section('Response')
+    expect(response.textContent).toContain('max-tokens · it ran out of room')
+    expect(response.querySelector('.exact')?.textContent).toBe('Dry all day.')
+
+    expect(section('Retries').textContent).toContain(
+      'status 529 · overloaded · waited 500 ms · busy',
+    )
+    expect(section('Failure').textContent).toContain('status 400 · bad-request · refused')
+  })
+
+  it('shows the input, the output and the payload each under its own title', () => {
+    if (summary.kind !== 'host-record') throw new Error('not a record')
+    const record = { ...summary.record, input: { query: 'oslo rain' }, output: { hits: 3 } }
+    const { container } = render(() => (
+      <HostRecordDetail record={record} cost={undefined} runs={[]} events={[]} />
+    ))
+    const sections = [...container.querySelectorAll('.insp-sec')].map((each) => [
+      each.querySelector('.insp-sec-title')?.textContent,
+      each.textContent,
+    ])
+    expect(sections.map(([title]) => title)).toStrictEqual(['Input', 'Output', 'Payload'])
+    expect(sections[0]?.[1]).toContain('oslo rain')
+    expect(sections[1]?.[1]).toContain('hits')
+    expect(sections[2]?.[1]).toContain('Oslo')
+  })
+
+  it('shows only what a model call kept when its writer kept no bodies', () => {
+    if (summary.kind !== 'host-record') throw new Error('not a record')
+    const record = {
+      ...summary.record,
+      modelCall: { response: { stopReason: 'end' }, attempts: [{ ts: 260 }] },
+    } as const
+    const { container } = render(() => (
+      <HostRecordDetail record={record} cost={undefined} runs={[]} events={[]} />
+    ))
+    const titles = [...container.querySelectorAll('.insp-sec-title')].map(
+      (each) => each.textContent,
+    )
+    expect(titles).toStrictEqual(['Response', 'Retries', 'Payload'])
+    expect(container.querySelector('.ctx-msg')).toBeNull()
+    expect(container.textContent).toContain('end · it finished')
+  })
+
   it('reads the records from the reports, and asks the server nothing more for them', async () => {
     const { container } = render(() => (
       <StreamWorkspace
