@@ -3,6 +3,29 @@
 Each release of the Whorl packages, newest first. All the packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.7.0
+
+Most hosts need no code changes, and stored conversations read as before. If your
+`package.json` asks for `^0.6.0`, change the range, because it does not accept 0.7.
+
+Two kinds of TypeScript code may need a small change:
+
+- Code that builds a `ToolContext` by hand, such as a test of a tool, must add
+  `progress: () => {}`.
+- A `sink` that reads `event.payload.text` must check `event.type` first, because a sink now
+  also receives `tool.progress` events.
+
+**Show the user what a slow tool is doing.** A tool's `run` can call
+`progress({ label: 'Reading 8 notes' })` while it works, and the page reads the latest one from
+`progress` on the call in `pendingToolCalls`. Progress goes to everyone who can open the
+conversation, exactly as the tool wrote it, so leave out anything private. It is never saved, and
+the model never sees it. One report can hold up to 4,096 bytes of JSON.
+[Show what a tool is doing](https://github.com/rrharvey/whorl/blob/main/docs/react.md#show-what-a-tool-is-doing)
+has an example.
+
+If you use `deltaSink`, your diagnostics now also report each tool's progress, by size and never
+content.
+
 ## 0.6.1
 
 Your code and config need no changes, and stored conversations read as before.
