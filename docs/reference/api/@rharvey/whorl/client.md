@@ -146,6 +146,14 @@ readonly reasoning?: ClientProviderReasoning;
 readonly role: MessageRole;
 ```
 
+##### skills?
+
+```ts
+readonly skills?: readonly object[];
+```
+
+The skills the person called with this message, by name. Their instructions stay on the server.
+
 ##### toolCallId?
 
 ```ts
@@ -252,7 +260,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message)
+[`Failure`](run.md#failure).[`message`](run.md#message-1)
 
 ##### parts
 
@@ -530,7 +538,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message)
+[`Failure`](run.md#failure).[`message`](run.md#message-1)
 
 ##### name
 
@@ -762,6 +770,29 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 ###### Inherited from
 
 `ClientContentBase.tags`
+
+***
+
+### SkillListItem
+
+**`Stable`**
+
+One skill a person may call, in the list `GET /conversations/{id}/skills`
+answers with. Pass its `name` in a message's `skills` to call it.
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+##### name
+
+```ts
+readonly name: string;
+```
 
 ***
 

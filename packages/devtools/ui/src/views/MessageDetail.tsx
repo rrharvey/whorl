@@ -156,6 +156,13 @@ export function MessageDetail(props: {
         <Fact label="bytes" hint="The size of the message's parts, summed.">
           {formatExactBytes(bytes())}
         </Fact>
+        <For each={node().skills}>
+          {(skill) => (
+            <Fact field="skills" hint="A skill the person called with this message.">
+              {skill.name} · {skill.version}
+            </Fact>
+          )}
+        </For>
         <Show when={typeof recorded()['isError'] === 'boolean'}>
           <Fact field="isError" hint="Whether the tool result this message holds was a failure.">
             {String(recorded()['isError'])}

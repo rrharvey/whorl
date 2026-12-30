@@ -1,15 +1,17 @@
 # Skills
 
-<!-- covers: packages/whorl/src/run/skills.ts packages/whorl/src/agent/skills.ts packages/whorl/src/run/loop.ts -->
+<!-- covers: packages/whorl/src/run/skills.ts packages/whorl/src/agent/skills.ts packages/whorl/src/run/loop.ts packages/whorl/src/http/host.ts packages/devtools/ui/src/components/Composer.tsx -->
 
 Some instructions matter only now and then. A weather agent needs two pages on storm safety when
 there is a storm, and on every other day those pages cost money and distract it. A
-[skill](./glossary.md#skill) lets the model fetch instructions when it needs them.
+[skill](./glossary.md#skill) lets the model fetch instructions when it needs them. You can also let
+your users call one themselves, the way a slash command works in a chat app.
 
 Use a skill for long instructions that few conversations need. If every conversation needs them, or
 they are short, put them in the system prompt, where the model can't miss them.
 
-This page shows how to write a skill, what the model sees, and when it pays to keep tools back.
+This page shows how to write a skill, who can call it, what the model sees, and when it pays to keep
+tools back.
 
 ## How a skill works
 
@@ -57,9 +59,51 @@ letters, digits and hyphens.
 
 The description decides whether the model loads the skill, so say when to use it, not what is in it.
 
+## Letting a person call a skill
+
+`calledBy` on a skill says who may call it:
+
+- **`'model'`,** the default: the model loads it when a task fits. Your users can't see it.
+- **`'person'`:** it loads only when a user calls it, and the model is never told it exists. Use this
+  for a task someone should choose to start, such as closing an account.
+- **`'both'`:** either can call it.
+
+A call goes along with a message, and the text may be empty:
+
+<!-- docs-check setup
+import { defineAgent, startConversation } from '@rharvey/whorl'
+import type { ModelProvider } from '@rharvey/whorl/run'
+import { createConversationClient } from '@rharvey/whorl/browser'
+declare const provider: ModelProvider
+const agent = defineAgent({ model: 'any-model', systemPrompt: 'Help with trips.' })
+const chat = await startConversation(agent, provider)
+const client = createConversationClient({ baseUrl: '/whorl', conversationId: 'c1' })
+-->
+
+```ts
+// On your server
+await chat.send('Is Saturday safe?', { skills: ['storm-safety'] })
+
+// In the browser, or from useConversation in React
+const skills = await client.listSkills() // [{ name, description }]
+await client.sendMessage('Is Saturday safe?', { skills: ['storm-safety'] })
+```
+
+`listSkills` gives you what to put in a menu, and it works before the first message. It lists only
+the skills a person may call, so write their descriptions for your users to read too. Calling any
+other name fails, and nothing is saved. Typing `/storm-safety` does nothing by itself. If you want
+slash commands, have your page turn the text into `skills`.
+
+The model reads the skill just before the user's words, from its first call on. It counts as loaded
+like any other, so its tools are offered and the model doesn't need to load it again. The user's page
+gets the skill's name on the message, never its text.
+
+In `whorl-dev`, use the skill menu beside the message box.
+
 ## What the model sees
 
-This goes at the end of the system prompt, and never changes during a conversation:
+This goes at the end of the system prompt, and never changes during a conversation. It leaves out
+any skill that only a person can call:
 
 ```text
 <skills>
@@ -79,6 +123,17 @@ Reference files for this skill. Read one with the read_skill_file tool when you 
 </skill>
 ```
 
+When a user calls a skill, the same text comes at the start of their message:
+
+```text
+The user called the skill storm-safety with this message. Follow its instructions.
+<skill name="storm-safety" version="sha256:9f2c41d07ab3">
+...
+</skill>
+```
+
+If that text is already in view, a short line points back to it, so you don't pay for it twice.
+
 The model is told to follow what is inside a `<skill>` tag. No other text can pretend to be a skill,
 because Whorl escapes that tag everywhere else.
 
@@ -87,7 +142,8 @@ because Whorl escapes that tag everywhere else.
 The four newest skills stay when old messages are
 [left out to save space](./customizing-the-prompt.md#when-the-request-gets-too-big). Change the
 number with `skillLimit`. An older one may be dropped, and the model can load it again. Reference
-files are dropped like any other old message.
+files are dropped like any other old message. The text of a skill a user called stays with their
+message, so the two are kept or dropped together.
 
 If you change a skill's text, a conversation that already loaded it can load the new text. The
 version comes from the text, unless you set `version` yourself. Set it if your function returns
@@ -97,7 +153,7 @@ something different each time, such as text with the date in it.
 
 A model with many similar tools picks the wrong one more often. Name a tool in a skill's `tools`,
 and the model isn't offered it until that skill is loaded. If it asks too early, it is told which
-skill to load.
+skill to load, or that a user has to call it.
 
 This has a price. Model services keep the start of a request in a cache and charge much less to read
 it, and the list of tools comes first of all. So when a skill adds its tools, the next request is
@@ -111,7 +167,9 @@ A skill without `tools` changes nothing at the start of the request, so loading 
 own text.
 
 The inspector shows tools that were kept back greyed out, with the skill that adds them. The reasons
-are in [record 0052](./decisions/0052-a-skill-holds-tools-back-until-it-loads.md).
+are in [record 0052](./decisions/0052-a-skill-holds-tools-back-until-it-loads.md), and
+[record 0083](./decisions/0083-a-skill-says-who-may-call-it.md) has those for letting a person call a
+skill.
 
 ## Open issues
 

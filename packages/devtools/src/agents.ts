@@ -13,6 +13,7 @@ import { conversationAgent, isAgentName } from '@rharvey/whorl/conversation/adva
 import type { RunId } from '@rharvey/whorl/events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import { readStream, RUN_STARTED, type AgentRunConfig, type Renderer } from '@rharvey/whorl/run'
+import { LOAD_SKILL_TOOL } from '@rharvey/whorl/run/advanced'
 import type { VerifyOptions } from './context.js'
 import type { AgentsHostOptions, HostOptions } from './host.js'
 
@@ -214,6 +215,19 @@ export interface RebuildSources {
 }
 
 /**
+ * The tools of an agent, for how many results of each are kept. An agent whose
+ * every skill only a person can call offers no `load_skill`, and its limit on
+ * loaded skills then stands in for that tool's.
+ */
+function keepingTools(agent: HostOptions): NonNullable<VerifyOptions['tools']> {
+  const tools = agent.tools?.declarations ?? []
+  const { skillLimit } = agent.assembly
+  return skillLimit === undefined || tools.some((tool) => tool.name === LOAD_SKILL_TOOL)
+    ? tools
+    : [...tools, { name: LOAD_SKILL_TOOL, keepNewestResults: skillLimit }]
+}
+
+/**
  * What rebuilding a run's requests needs, or undefined with no renderer at all.
  *
  * A step with slots rebuilds only through its own agent's resolvers, so the
@@ -238,6 +252,6 @@ export async function rebuildOptions(
     renderer,
     renderers,
     ...(agent?.slots === undefined ? {} : { slots: agent.slots }),
-    ...(agent?.tools === undefined ? {} : { tools: agent.tools.declarations }),
+    ...(agent === undefined ? {} : { tools: keepingTools(agent) }),
   }
 }

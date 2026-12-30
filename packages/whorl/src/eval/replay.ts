@@ -397,6 +397,7 @@ export async function copyPath(
     const draft: MessageDraft = {
       role: node.role,
       parts: node.parts,
+      ...(node.skills === undefined ? {} : { skills: node.skills }),
       ...(node.interrupted === undefined ? {} : { interrupted: node.interrupted }),
       ...(node.reasoning === undefined ? {} : { reasoning: node.reasoning }),
       ...(node.toolCalls === undefined ? {} : { toolCalls: node.toolCalls }),

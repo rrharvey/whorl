@@ -1,9 +1,11 @@
 import type { AddressInfo } from 'node:net'
 import { openConversation } from '@rharvey/whorl/conversation'
 import { principalId, tenantId, traceId } from '@rharvey/whorl/events'
+import { agentRunOptions, defineAgent } from '@rharvey/whorl'
 import { inlineText, type ProposalHook } from '@rharvey/whorl/run'
 import { proposalHookRegistry } from '@rharvey/whorl/run/advanced'
 import { SqliteDriver } from '@rharvey/whorl/sqlite'
+import { scriptedModel as modelProvider } from '@rharvey/whorl/testing'
 import { toolRegistry } from '@rharvey/whorl/tools'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -865,6 +867,49 @@ describe('deleting a conversation', () => {
       expect(reused.status).toBe(410)
       expect(reused.body).toMatchObject({ ok: false, reason: 'destroyed' })
       expect(JSON.stringify(reused.body)).toContain('cannot be used again')
+    })
+  })
+
+  it('lists the skills a person may call, sends one, and refuses any other', async () => {
+    const model = modelProvider({ text: 'done' })
+    const agent = defineAgent({
+      model: 'fake-model',
+      systemPrompt: 'be terse',
+      skills: [
+        {
+          name: 'refund-help',
+          description: 'Explains a refund.',
+          calledBy: 'person',
+          version: '1',
+          instructions: () => 'Give the date it arrives.',
+        },
+        { name: 'house-tone', description: 'How we write.', instructions: () => 'Be brief.' },
+      ],
+    })
+    const skilled = { ...agentRunOptions(agent, model), secretHashKey: SECRET_HASH_KEY }
+    await serve({ host: skilled }, async (port) => {
+      expect((await getFrom(port, '/capabilities')).body).toMatchObject({
+        agents: [{ skills: [{ name: 'refund-help', description: 'Explains a refund.' }] }],
+      })
+      const send = (skills: unknown) =>
+        postTo(port, path('messages'), {
+          principal: PRINCIPAL,
+          text: '',
+          expectedHeadNodeId: null,
+          skills,
+        })
+      const refused = await send(['house-tone'])
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(refused.body)).toContain('house-tone')
+      expect((await send('refund-help')).status).toBe(400)
+      expect((await send([])).status).toBe(400)
+      expect((await send(['refund-help'])).status).toBe(202)
+      await settledHead(port)
+      expect(JSON.stringify(model.requests[0])).toContain('Give the date it arrives.')
+      const tree = await getFrom(port, `/conversations/${SCOPE.conversationId}?tenant=${TENANT}`)
+      expect(tree.body).toMatchObject({
+        nodes: [{ parts: [], skills: [{ name: 'refund-help', version: '1' }] }, {}],
+      })
     })
   })
 

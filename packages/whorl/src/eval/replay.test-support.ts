@@ -9,7 +9,7 @@
  * across a package boundary that was closed on purpose.
  */
 
-import { openConversation, type ToolCall } from '../conversation/index.js'
+import { openConversation, type CalledSkill, type ToolCall } from '../conversation/index.js'
 import {
   conversationId as toConversationId,
   principalId,
@@ -403,6 +403,13 @@ export async function recordSlotRun(
  * Records a run the ordinary way — real handlers, real tools, no shim — so
  * there is something to replay.
  */
+/** A skill called with a message, as the message stores it. */
+export const STORM_CALLED: CalledSkill = {
+  name: 'storm-safety',
+  version: '1',
+  content: inlineText('Lead with the warning.', ['internal']),
+}
+
 export async function recordRun(
   driver: StorageDriver,
   script: readonly ScriptedStep[],
@@ -410,6 +417,8 @@ export async function recordRun(
   options: {
     readonly scope?: ConversationScope
     readonly text?: string
+    /** Skills the recorded question calls. */
+    readonly skills?: readonly CalledSkill[]
     /** How many steps the run may take. Set to 1 with a script that asks for a tool to record a failure. */
     readonly maxSteps?: number
     /** Per-step model, its settings and tool choice for the recording. */
@@ -428,6 +437,7 @@ export async function recordRun(
     expectedHeadNodeId: conversation.head,
     role: 'user',
     parts: [inlineText(options.text ?? 'find me something')],
+    ...(options.skills === undefined ? {} : { skills: options.skills }),
   })
   if (!sent.ok) throw new Error('the test could not seed its conversation')
   try {

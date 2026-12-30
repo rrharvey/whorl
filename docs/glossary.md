@@ -157,7 +157,8 @@ An event's number in its stream, counting from 1.
 
 ### Skill
 
-Instructions the model loads only when it needs them ([more](./skills.md)).
+Instructions that reach the model only when it asks for them or a person calls them
+([more](./skills.md)).
 
 ### Slot
 

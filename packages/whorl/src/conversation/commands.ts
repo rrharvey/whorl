@@ -22,7 +22,7 @@ import type {
   TraceId,
 } from '../events/index.js'
 import type { DeletionReason } from './events.js'
-import type { BranchReason, MessageRole, ProviderReasoning, ToolCall } from './node.js'
+import type { CalledSkill, BranchReason, MessageRole, ProviderReasoning, ToolCall } from './node.js'
 
 /**
  * Who is acting and under what trace. Every command carries it.
@@ -46,6 +46,11 @@ export interface CommandContext {
 export interface MessageDraft {
   readonly role: MessageRole
   readonly parts: readonly ContentPart[]
+  /**
+   * The skills the person called with this message, as `callableSkills.call`
+   * on the agent's run options returns them. User drafts only.
+   */
+  readonly skills?: readonly CalledSkill[]
   /** The run was cancelled or failed part-way through this message. */
   readonly interrupted?: boolean
   readonly reasoning?: ProviderReasoning

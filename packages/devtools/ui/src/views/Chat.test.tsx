@@ -28,7 +28,7 @@ const tree: ConversationTreeView = {
   archived: false,
   branches: [],
   nodes: [
-    node('n1', 'user'),
+    { ...node('n1', 'user'), skills: [{ name: 'storm-safety', version: '1' }] },
     {
       ...node('n2', 'assistant', 'n1'),
       parts: [],
@@ -195,6 +195,10 @@ describe('the conversation screen', () => {
     expect(container.querySelector('[data-row="run:r1"]')?.getAttribute('aria-expanded')).toBe(
       'false',
     )
+  })
+
+  it('names the skill a person called with their message', () => {
+    expect(open().querySelector('.chat-msg-user .chat-skill')?.textContent).toBe('/storm-safety')
   })
 
   it('draws a reply as Markdown elements', () => {

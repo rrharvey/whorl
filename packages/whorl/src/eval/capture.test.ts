@@ -27,6 +27,7 @@ import {
   SEARCH,
   SECRET_HASH_KEY,
   SOURCE_SCOPE,
+  STORM_CALLED,
   TENANT,
   TICKET_TEXT,
   type ScriptedStep,
@@ -417,6 +418,21 @@ describe('captureCase', () => {
     // there is nothing behind it, which is a different answer from "already
     // captured".
     expect(second).toMatchObject({ ok: false, code: 'case-tombstoned' })
+  })
+
+  it('copies the skills a message called, text and all', async () => {
+    const recorded = await recordRun(driver, SEARCHED, failingTools(), { skills: [STORM_CALLED] })
+    const outcome = await captureCase({
+      driver,
+      store,
+      datasetId: DATASET_ID,
+      source: { scope: SOURCE_SCOPE, runId: recorded.runId },
+      basis: BASIS,
+      capturedBy: CONTEXT.principal,
+      now: NOW,
+    })
+    if (!outcome.ok) throw new Error(outcome.code)
+    expect(outcome.case.content?.transcript[0]?.skills).toStrictEqual([STORM_CALLED])
   })
 
   it('copies what makes a message more than its text', async () => {

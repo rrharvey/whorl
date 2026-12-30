@@ -58,6 +58,8 @@ Some things are never left out:
 - the newest message from the user
 - the newest results of a tool that sets `keepNewestResults`, such as the note a notes app
   opened last
+- the newest [skills](./skills.md#how-long-a-skill-stays), with the user's message when the user
+  called one
 
 If the request is still too big, the step fails with `over-hard-limit`. A single huge message
 does this too, because Whorl never cuts a message in half.

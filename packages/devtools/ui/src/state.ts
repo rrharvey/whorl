@@ -1,6 +1,6 @@
 import type { TenantListing } from '../../dist/index.js'
 import { createSignal } from 'solid-js'
-import type { Capabilities } from './api.js'
+import type { SkillChoice, Capabilities } from './api.js'
 
 /**
  * What the screen needs to know about a tenant. The server's listing fits,
@@ -121,6 +121,15 @@ export function pickedAgent(): string | undefined {
     : (server()?.defaultAgent ?? choices[0])
 }
 
+/** The skills a person may call on this agent. No name means the server's default agent. */
+function skillsOf(name: string | undefined): { readonly skills?: readonly SkillChoice[] } {
+  const agents = server()?.agents ?? []
+  const wanted = name ?? server()?.defaultAgent
+  const agent =
+    agents.find((each) => each.name === wanted) ?? (agents.length === 1 ? agents[0] : undefined)
+  return agent?.skills === undefined ? {} : { skills: agent.skills }
+}
+
 /** Which agent a conversation has, as its screen shows it. */
 export interface ConversationAgent {
   /** The name to show. Absent when there is only one agent and it is this one. */
@@ -129,6 +138,8 @@ export interface ConversationAgent {
   readonly first?: string
   /** The conversation's agent is not in the config, so nobody can answer here. */
   readonly missing: boolean
+  /** The skills a person may call here. Absent when there are none. */
+  readonly skills?: readonly SkillChoice[]
 }
 
 export function conversationAgent(tree: {
@@ -137,10 +148,18 @@ export function conversationAgent(tree: {
 }): ConversationAgent {
   if (tree.agent === undefined && tree.nodes.length === 0) {
     const name = pickedAgent()
-    return { missing: false, ...(name === undefined ? {} : { shown: name, first: name }) }
+    return {
+      missing: false,
+      ...(name === undefined ? {} : { shown: name, first: name }),
+      ...skillsOf(name),
+    }
   }
   const name = tree.agent
-  if (name === undefined) return { missing: false }
+  if (name === undefined) return { missing: false, ...skillsOf(undefined) }
   const missing = server()?.write === true && !agentNames().includes(name)
-  return { missing, ...(missing || agentChoices().length > 0 ? { shown: name } : {}) }
+  return {
+    missing,
+    ...(missing || agentChoices().length > 0 ? { shown: name } : {}),
+    ...(missing ? {} : skillsOf(name)),
+  }
 }

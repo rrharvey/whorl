@@ -2079,6 +2079,20 @@ getState(): ClientState;
 
 [`ClientState`](#clientstate)
 
+##### listSkills()
+
+```ts
+listSkills(): Promise<readonly SkillListItem[]>;
+```
+
+The skills the user may call in this conversation, to offer in a menu. It
+answers before the first message too, and empty when there are none. Pass
+a skill's `name` to `sendMessage` in `skills` to call it.
+
+###### Returns
+
+`Promise`\<readonly [`SkillListItem`](client.md#skilllistitem)[]\>
+
 ##### sendMessage()
 
 ```ts
@@ -2088,7 +2102,8 @@ sendMessage(text, options?): Promise<{
 ```
 
 Sends the user's text, and any files uploaded with `uploadFile`, and
-starts a run. The text may be empty when the message carries a file.
+starts a run. The text may be empty when the message carries a file or
+calls a skill.
 
 ###### Parameters
 
@@ -2098,13 +2113,7 @@ starts a run. The text may be empty when the message carries a file.
 
 ###### options?
 
-###### branchFrom?
-
-[`NodeId`](events.md#nodeid)
-
-###### files?
-
-readonly [`MessageFile`](client.md#messagefile)[]
+[`SendMessageOptions`](#sendmessageoptions)
 
 ###### Returns
 
@@ -2358,6 +2367,42 @@ readonly signal?: AbortSignal;
 
 ***
 
+### SendMessageOptions
+
+**`Stable`**
+
+What goes with a message beside its text.
+
+#### Properties
+
+##### branchFrom?
+
+```ts
+readonly branchFrom?: NodeId;
+```
+
+Answer this older message and start a new branch there. Left out, the message follows the newest one.
+
+##### files?
+
+```ts
+readonly files?: readonly MessageFile[];
+```
+
+Files already uploaded with `uploadFile`.
+
+##### skills?
+
+```ts
+readonly skills?: readonly string[];
+```
+
+Skills to call with this message, by the names `listSkills` gives. The
+model reads their instructions ahead of the text. The host refuses a name
+the user may not call with a `WhorlHttpError` of status 400.
+
+***
+
 ### ToolCallProgress
 
 **`Stable`**
@@ -2562,6 +2607,12 @@ Re-exports [ConversationListPage](client.md#conversationlistpage)
 ### MessageFile
 
 Re-exports [MessageFile](client.md#messagefile)
+
+***
+
+### SkillListItem
+
+Re-exports [SkillListItem](client.md#skilllistitem)
 
 ***
 

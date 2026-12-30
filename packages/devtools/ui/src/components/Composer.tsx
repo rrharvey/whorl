@@ -11,11 +11,14 @@
  * is picked, so a file the server refuses says so before the message is sent,
  * and the message then names the stored files. A message may be files alone.
  *
+ * An agent with skills a person may call has a menu of them. A picked skill
+ * goes with the message, and a message may be a skill alone.
+ *
  * Data reaches the DOM as text nodes only, never through Solid's `innerHTML`
  * prop — the same rule the rest of this package holds.
  */
 
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import type { MessageFile, Scope, UploadedFile } from '../api.js'
 import { DevtoolsApiError, isNotConfigured, sendMessage, uploadFile } from '../api.js'
 import { formatBytes } from '../format.js'
@@ -70,6 +73,13 @@ export function Composer(props: {
   const [trouble, setTrouble] = createSignal<string | undefined>()
   const [files, setFiles] = createSignal<readonly UploadedFile[]>([])
   const [uploading, setUploading] = createSignal(0)
+  const [skills, setSkills] = createSignal<readonly string[]>([])
+
+  const choices = () => props.agent?.skills ?? []
+  // Picking another agent can leave a skill behind that the new one lacks.
+  const called = createMemo(() =>
+    skills().filter((name) => choices().some((skill) => skill.name === name)),
+  )
 
   // The box grows with what is typed, up to the max-height in the stylesheet,
   // and only then scrolls. A textarea's own height never matches its text
@@ -113,7 +123,10 @@ export function Composer(props: {
   }
 
   const ready = (): boolean =>
-    !sending() && !closed() && uploading() === 0 && (text().trim().length > 0 || files().length > 0)
+    !sending() &&
+    !closed() &&
+    uploading() === 0 &&
+    (text().trim().length > 0 || files().length > 0 || called().length > 0)
 
   // Uploads them all at once, then adds the stored ones in the order picked,
   // so the message lists them that way.
@@ -134,6 +147,7 @@ export function Composer(props: {
     if (!ready()) return
     const words = text().trim()
     const attached = files()
+    const picked = called()
     const replyTo = props.replyTo
     setSending(true)
     setTrouble(undefined)
@@ -148,12 +162,14 @@ export function Composer(props: {
           : {
               files: attached.map(namingFields),
             }),
+        ...(picked.length === 0 ? {} : { skills: picked }),
         ...(replyTo === undefined ? {} : { fork: { fromNodeId: replyTo.nodeId, reason: 'fork' } }),
       })
       // Cleared only once it has landed, so a refused message is still there
       // to send again.
       setText('')
       setFiles([])
+      setSkills([])
       if (replyTo !== undefined) props.onClearReply()
     } catch (error) {
       setTrouble(saying(error))
@@ -180,8 +196,23 @@ export function Composer(props: {
           </p>
         )}
       </Show>
-      <Show when={files().length > 0 || uploading() > 0}>
+      <Show when={files().length > 0 || uploading() > 0 || called().length > 0}>
         <p class="composer-files chips">
+          <For each={called()}>
+            {(name) => (
+              <span class="chip composer-file">
+                /{name}
+                <button
+                  type="button"
+                  class="ghost-button"
+                  aria-label={`remove the skill ${name}`}
+                  onClick={() => setSkills((current) => current.filter((each) => each !== name))}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+          </For>
           <For each={files()}>
             {(file) => (
               <span class="chip composer-file">
@@ -202,20 +233,45 @@ export function Composer(props: {
           </Show>
         </p>
       </Show>
-      <label class="composer-attach ghost-button" title="Attach images or files">
-        <input
-          type="file"
-          multiple
-          disabled={closed() || sending()}
-          onChange={(change) => {
-            const picked = [...(change.currentTarget.files ?? [])]
-            // Cleared so picking the same file again still fires a change.
-            change.currentTarget.value = ''
-            void attach(picked)
-          }}
-        />
-        attach
-      </label>
+      <div class="composer-tools">
+        <label class="composer-attach ghost-button" title="Attach images or files">
+          <input
+            type="file"
+            multiple
+            disabled={closed() || sending()}
+            onChange={(change) => {
+              const picked = [...(change.currentTarget.files ?? [])]
+              // Cleared so picking the same file again still fires a change.
+              change.currentTarget.value = ''
+              void attach(picked)
+            }}
+          />
+          attach
+        </label>
+        <Show when={choices().length > 0}>
+          <select
+            class="composer-skill"
+            aria-label="Call a skill"
+            title="Call a skill with this message. The model reads its instructions before your words."
+            disabled={closed() || sending()}
+            onChange={(change) => {
+              const name = change.currentTarget.value
+              // Back to the label, because the chip shows what was picked.
+              change.currentTarget.value = ''
+              setSkills((current) => (current.includes(name) ? current : [...current, name]))
+            }}
+          >
+            <option value="">skill</option>
+            <For each={choices()}>
+              {(skill) => (
+                <option value={skill.name} title={skill.description}>
+                  /{skill.name}
+                </option>
+              )}
+            </For>
+          </select>
+        </Show>
+      </div>
       <textarea
         ref={(el) => (box = el)}
         class="composer-text"

@@ -40,6 +40,8 @@ import { textHash, utf8Bytes } from './content.js'
 import { dataNotice, markData } from './data-marking.js'
 import { fileText, refPart } from './media.js'
 import {
+  calledLoads,
+  calledSkillText,
   escapeSkillTags,
   LOAD_SKILL_TOOL,
   skillCatalog,
@@ -87,7 +89,7 @@ export const DEFAULT_POLICY_ID = 'whorl/default'
  *
  * @advanced
  */
-export const DEFAULT_POLICY_VERSION = 8
+export const DEFAULT_POLICY_VERSION = 9
 
 /**
  * No custom reducer is declared, so the recipe records the framework's.
@@ -195,18 +197,50 @@ function toolResultParts(
  * Read off the path and the config, both of which a replay has, so a rebuild
  * escapes the same results the original step did.
  */
-function skillLoadCalls(
-  nodes: readonly MessageNode[],
-  config: ResolvedConfig,
-): ReadonlySet<ToolCallId> {
+function skillLoadCalls(nodes: readonly MessageNode[], config: ResolvedConfig): SkillLoads {
   const calls = new Set<ToolCallId>()
-  if (config.skills.length === 0) return calls
+  if (config.skills.length === 0) return { declared: false, calls }
   for (const node of nodes) {
     for (const call of node.toolCalls ?? []) {
       if (call.name === LOAD_SKILL_TOOL) calls.add(call.toolCallId)
     }
   }
-  return calls
+  return { declared: true, calls }
+}
+
+/** Which `<skill>` tags on a path come from the host. */
+interface SkillLoads {
+  /** Whether the agent declares skills, so the notice tells the model to follow the tag. */
+  readonly declared: boolean
+  readonly calls: ReadonlySet<ToolCallId>
+}
+
+/**
+ * The skills a person called with this message, one text part each, ahead of
+ * their words. An agent that no longer declares any skills has no notice that
+ * explains the tag, so the tag is escaped like any other text.
+ */
+function calledSkillParts(node: MessageNode, declared: boolean): readonly RenderedPart[] {
+  return (node.skills ?? []).map((skill): RenderedPart => {
+    const content = skill.content === undefined ? undefined : partText(skill.content)
+    const text = calledSkillText(skill, content)
+    return { kind: 'text', text: declared ? text : escapeSkillTags(text) }
+  })
+}
+
+/**
+ * One part of a message that is not a tool result. When the agent has skills,
+ * a skill tag in it is escaped, so nobody can type one and pose as the host.
+ */
+function messagePart(
+  part: ContentPart,
+  skillsDeclared: boolean,
+  refContent: ReadonlyMap<string, Uint8Array> | undefined,
+): RenderedPart {
+  const rendered = renderPart(part, refContent)
+  return skillsDeclared && rendered.kind === 'text'
+    ? { ...rendered, text: escapeSkillTags(rendered.text) }
+    : rendered
 }
 
 /** A call the assistant asked for, as the renderer wants it. */
@@ -234,14 +268,15 @@ function toBlock(
   node: MessageNode,
   providerId: string,
   keep: (call: ToolCall) => boolean,
-  skillLoads: ReadonlySet<ToolCallId>,
+  skillLoads: SkillLoads,
   refContent: ReadonlyMap<string, Uint8Array> | undefined,
 ): Block {
   const parts =
     node.role === 'tool'
-      ? toolResultParts(node, skillLoads, refContent)
+      ? toolResultParts(node, skillLoads.calls, refContent)
       : [
-          ...node.parts.map((part) => renderPart(part, refContent)),
+          ...calledSkillParts(node, skillLoads.declared),
+          ...node.parts.map((part) => messagePart(part, skillLoads.declared, refContent)),
           ...(node.toolCalls ?? []).filter(keep).map(toolCallPart),
         ]
   const base: Block = { role: node.role satisfies BlockRole, parts, nodeId: node.nodeId }
@@ -348,7 +383,7 @@ function buildTranscript(
   nodes: readonly MessageNode[],
   providerId: string,
   plan: UnpairedPlan,
-  skillLoads: ReadonlySet<ToolCallId>,
+  skillLoads: SkillLoads,
   refContent: ReadonlyMap<string, Uint8Array> | undefined,
 ): readonly Block[] {
   const blocks: Block[] = []
@@ -727,6 +762,9 @@ function spliceSubstitutions(
  * refuses a call that has no result after it. A result with `isError` set
  * takes no place, so a failed load leaves the count for the real ones.
  *
+ * A skill a person called counts as a `load_skill` result, and the message it
+ * came with is kept the same way.
+ *
  * Reads only the path and the declared counts. A rebuild never runs it: the
  * evictions are recorded, and so are the nodes a compaction kept.
  *
@@ -755,6 +793,13 @@ export function keptNodes(
 
   const counted = new Map<string, number>()
   for (const node of nodes.toReversed()) {
+    const called = calledLoads(node).length
+    const skillLimit = keep.get(LOAD_SKILL_TOOL)
+    if (called > 0 && skillLimit !== undefined) {
+      const newer = counted.get(LOAD_SKILL_TOOL) ?? 0
+      if (newer < skillLimit) kept.add(node.nodeId)
+      counted.set(LOAD_SKILL_TOOL, newer + called)
+    }
     if (node.role !== 'tool' || node.toolCallId === undefined || node.isError === true) continue
     const call = calls.get(node.toolCallId)
     if (call === undefined) continue
@@ -913,10 +958,11 @@ function skillFields(input: AssemblyInput, config: ResolvedConfig): Partial<Poli
   // catalog with none hashes the same as one written before skills could
   // hold tools back.
   const entries = config.skills.map(
-    ({ name, description, tools }): SkillCatalogEntry => ({
+    ({ name, description, tools, calledBy }): SkillCatalogEntry => ({
       name,
       description,
       ...(tools === undefined || tools.length === 0 ? {} : { tools }),
+      ...(calledBy === undefined ? {} : { calledBy }),
     }),
   )
   return {

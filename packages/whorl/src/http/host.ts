@@ -43,16 +43,22 @@ import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION, toClientEvent } from '
 import {
   ACCESS_DENIED,
   parseProtocolVersion,
+  UNKNOWN_SKILL,
   UNSUPPORTED_PROTOCOL,
   type ConversationListPage,
+  type SkillList,
 } from '../client/protocol.js'
-import type {
-  ApplyResult,
-  BranchReason,
-  CommandContext,
-  ConversationWriter,
-  DeletionReason,
-  SecretHashKey,
+import {
+  currentPath,
+  pathTo,
+  type ApplyResult,
+  type BranchReason,
+  type CalledSkill,
+  type CommandContext,
+  type ConversationWriter,
+  type DeletionReason,
+  type MessageNode,
+  type SecretHashKey,
 } from '../conversation/index.js'
 import { isAgentName } from '../conversation/agents.js'
 import { CONVERSATION_AGENT_BOUND } from '../conversation/events.js'
@@ -96,6 +102,7 @@ import {
   reconcile,
   resumeTurn,
   runTurn,
+  UnknownSkillError,
   type AgentRunConfig,
   type ToolCallDecision,
   type TurnResult,
@@ -931,6 +938,7 @@ const IN_HANDLER: RouteAccess = { at: 'handler' }
 type RouteName =
   | 'list'
   | 'messages'
+  | 'skills'
   | 'upload'
   | 'blob'
   | 'branches'
@@ -955,6 +963,7 @@ const ROUTES: readonly {
     pattern: /^\/conversations\/([^/]+)\/messages$/,
     access: WRITE,
   },
+  { name: 'skills', method: 'GET', pattern: /^\/conversations\/([^/]+)\/skills$/, access: READ },
   { name: 'upload', method: 'POST', pattern: /^\/conversations\/([^/]+)\/blobs$/, access: WRITE },
   { name: 'blob', method: 'GET', pattern: /^\/conversations\/([^/]+)\/blobs$/, access: READ },
   {
@@ -1134,6 +1143,40 @@ function readAgent(fields: Record<string, unknown>): string | undefined {
     throw new HttpError(400, '"agent" must be a non-empty string')
   }
   return value
+}
+
+/** The optional `skills` field of a message body: the names of the skills it calls. */
+function readSkillNames(fields: Record<string, unknown>): readonly string[] {
+  const value = fields['skills']
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new HttpError(400, '"skills" must be a list of names')
+  return (value as readonly unknown[]).map((name) => {
+    if (typeof name !== 'string' || name === '') {
+      throw new HttpError(400, '"skills" must be a list of names')
+    }
+    return name
+  })
+}
+
+/**
+ * The skills a message calls, read from the agent's own list, for a message
+ * that goes after `path`. A name a person cannot call is refused, and the
+ * answer is the same whether the skill is hidden or does not exist.
+ */
+async function calledSkills(
+  agent: HttpHostAgent,
+  names: readonly string[],
+  path: readonly MessageNode[],
+): Promise<{ readonly skills?: readonly CalledSkill[] } | { readonly refused: Response }> {
+  const [first] = names
+  if (first === undefined) return {}
+  try {
+    if (agent.callableSkills === undefined) throw new UnknownSkillError(first)
+    return { skills: await agent.callableSkills.call(names, path) }
+  } catch (error) {
+    if (!(error instanceof UnknownSkillError)) throw error
+    return { refused: json(400, { error: UNKNOWN_SKILL, skill: error.skill }) }
+  }
 }
 
 /** The fields of a turn or a resume that come from the agent that runs it. */
@@ -1383,7 +1426,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
   /**
    * A message's parts: its text, then its files. The text may be empty only
-   * when the message carries a file. Each file is read back from the
+   * when the message carries a file or calls a skill. Each file is read back from the
    * conversation, so its size and hash are the bytes' own.
    */
   async function messageParts(
@@ -1393,12 +1436,52 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const files = readMessageFiles(fields)
     if (typeof files === 'string') throw new HttpError(400, files)
     const text = fields['text']
-    if (typeof text !== 'string' || (text.length === 0 && files.length === 0)) {
+    if (
+      typeof text !== 'string' ||
+      (text.length === 0 && files.length === 0 && readSkillNames(fields).length === 0)
+    ) {
       throw new HttpError(400, 'missing or invalid "text"')
     }
     const read = await messageFileParts(options.driver, scope, files, uploads)
     if (!read.ok) throw new HttpError(400, read.reason)
     return [...(text === '' ? [] : [inlineText(text, ['user-content'])]), ...read.parts]
+  }
+
+  /**
+   * The skills this caller may call in this conversation, by name and
+   * description. A new conversation answers for the agent its first message
+   * would bind it to, so a page can offer the skills before anything is said.
+   * Reads the log and opens no writer.
+   */
+  async function handleListSkills(
+    caller: Caller,
+    conversationIdParam: string,
+    params: URLSearchParams,
+  ): Promise<Response> {
+    const requested = params.get('agent') ?? undefined
+    if (requested !== undefined && !served.byName.has(requested)) {
+      throw new HttpError(400, `this host serves no agent "${requested}"`)
+    }
+    let first: DurableEvent | undefined
+    try {
+      first = await firstEvent({
+        tenantId: caller.tenantId,
+        conversationId: conversationId(conversationIdParam),
+      })
+    } catch (error) {
+      if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
+      throw error
+    }
+    const name =
+      first === undefined
+        ? (requested ?? (await agentForCaller(caller)) ?? served.defaultAgent)
+        : agentNameFrom(first)
+    const agent = served.byName.get(name)
+    if (agent === undefined || (requested !== undefined && requested !== name)) {
+      return json(409, { error: 'other-agent', agent: name ?? null })
+    }
+    const body: SkillList = { skills: agent.callableSkills?.list ?? [] }
+    return json(200, body)
   }
 
   /**
@@ -1538,6 +1621,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const parts = await messageParts(fields, scope)
     const expectedHeadNodeId = readExpectedHead(fields)
     const requested = readAgent(fields)
+    const skillNames = readSkillNames(fields)
 
     // Kept for the whole request, because the command below can run again and
     // the host author's function should be asked once.
@@ -1556,24 +1640,37 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // moment the message lands, so a binding written by a request just ahead in
     // line is the one this request sees.
     const { result: outcome, lease } = await withConversation(scope, async (writer) => {
-      const append = (name: string | undefined): Promise<ApplyResult> =>
-        writer.appendMessage({
+      const append = async (
+        chosen: Extract<AgentChoice, { ok: true }>,
+      ): Promise<ApplyResult | { readonly refused: Response }> => {
+        // A message the writer will refuse has no need of its skills.
+        const called = await calledSkills(
+          chosen.agent,
+          !writer.deleted && writer.head === expectedHeadNodeId ? skillNames : [],
+          currentPath(writer.tree),
+        )
+        if ('refused' in called) return called
+        return writer.appendMessage({
           ...context,
+          ...called,
           expectedHeadNodeId,
           role: 'user',
           parts,
-          ...(name === undefined ? {} : { agent: name }),
+          ...(chosen.name === undefined ? {} : { agent: chosen.name }),
         })
+      }
       let choice = await choose(writer)
       if (!choice.ok) return choice
-      let asked = await append(choice.name)
+      let asked = await append(choice)
+      if ('refused' in asked) return { ok: false as const, response: asked.refused }
       // This message named no agent, so it cannot be for the wrong one. Another
       // first message was still being saved when the agent was chosen. Its
       // binding is in place now and never changes, so one more try settles it.
       if (!asked.ok && asked.reason === 'other-agent' && requested === undefined) {
         choice = chooseAgent(served, writer, undefined)
         if (!choice.ok) return choice
-        asked = await append(choice.name)
+        asked = await append(choice)
+        if ('refused' in asked) return { ok: false as const, response: asked.refused }
       }
       if (!asked.ok) return { ok: false as const, response: rejectionResponse(asked) }
       return { ok: true as const, choice, asked }
@@ -1667,21 +1764,32 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const expectedHeadNodeId = readExpectedHead(fields)
     const fromNodeId = nodeId(requireString(fields, 'fromNodeId'))
     const reason = requireOneOf(fields, 'reason', BRANCH_REASONS)
+    const skillNames = readSkillNames(fields)
 
-    const { result, lease } = await withConversation<ApplyResult | Response>(scope, (writer) => {
-      const choice = chooseAgent(served, writer, undefined)
-      if (!choice.ok) return Promise.resolve(choice.response)
-      const unknown = unknownNode(writer, fromNodeId, 'fromNodeId')
-      if (unknown !== undefined) return Promise.resolve(unknown)
-      return writer.createBranch({
-        ...context,
-        expectedHeadNodeId,
-        fromNodeId,
-        reason,
-        role: 'user',
-        parts,
-      })
-    })
+    const { result, lease } = await withConversation<ApplyResult | Response>(
+      scope,
+      async (writer) => {
+        const choice = chooseAgent(served, writer, undefined)
+        if (!choice.ok) return choice.response
+        const unknown = unknownNode(writer, fromNodeId, 'fromNodeId')
+        if (unknown !== undefined) return unknown
+        const called = await calledSkills(
+          choice.agent,
+          !writer.deleted && writer.head === expectedHeadNodeId ? skillNames : [],
+          pathTo(writer.tree, fromNodeId),
+        )
+        if ('refused' in called) return called.refused
+        return writer.createBranch({
+          ...context,
+          ...called,
+          expectedHeadNodeId,
+          fromNodeId,
+          reason,
+          role: 'user',
+          parts,
+        })
+      },
+    )
     // Nothing holds this writer after the command — no run took it — so the
     // lease goes back before anything else can throw and pin it.
     lease.release()
@@ -2034,9 +2142,25 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    * this host does not serve.
    */
   function agentFrom(first: DurableEvent): HttpHostAgent | undefined {
-    if (first.type !== CONVERSATION_AGENT_BOUND) return served.byName.get(served.defaultAgent)
+    return served.byName.get(agentNameFrom(first))
+  }
+
+  /** The name behind {@link agentFrom}, whether or not this host serves it. */
+  function agentNameFrom(first: DurableEvent): string | undefined {
+    if (first.type !== CONVERSATION_AGENT_BOUND) return served.defaultAgent
     const name = isRecord(first.payload) ? first.payload['agent'] : undefined
-    return typeof name === 'string' ? served.byName.get(name) : undefined
+    return typeof name === 'string' ? name : undefined
+  }
+
+  /** A conversation's first event, or `undefined` when nobody has started it. */
+  async function firstEvent(scope: ConversationScope): Promise<DurableEvent | undefined> {
+    const [first] = await options.driver.read({ scope: 'conversation', ...scope }, 1, 1)
+    if (first === undefined) return undefined
+    const decoded = decodeEvent(first.bytes)
+    if (!decoded.ok || decoded.value.durability !== 'durable') {
+      throw new Error(`the first event of ${scope.conversationId} cannot be read`)
+    }
+    return decoded.value
   }
 
   /**
@@ -2045,12 +2169,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    */
   async function startedAgent(scope: ConversationScope): Promise<HttpHostAgent | undefined> {
     try {
-      const [first] = await options.driver.read({ scope: 'conversation', ...scope }, 1, 1)
-      if (first === undefined) return undefined
-      const decoded = decodeEvent(first.bytes)
-      return decoded.ok && decoded.value.durability === 'durable'
-        ? agentFrom(decoded.value)
-        : undefined
+      const first = await firstEvent(scope)
+      return first === undefined ? undefined : agentFrom(first)
     } catch {
       return undefined
     }
@@ -2246,6 +2366,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   > = {
     list: (_request, caller, _id, params) => handleList(caller, params),
     messages: (request, caller, id) => handleSendMessage(request, caller, id),
+    skills: (_request, caller, id, params) => handleListSkills(caller, id, params),
     upload: (request, caller, id, params) => handleUpload(request, caller, id, params),
     blob: (_request, caller, id, params) => handleFetchBlob(caller, id, params),
     branches: (request, caller, id) => handleCreateBranch(request, caller, id),

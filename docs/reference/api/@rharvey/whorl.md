@@ -731,6 +731,19 @@ readonly assembly: AssemblyConfig;
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
 
+##### callableSkills?
+
+```ts
+readonly callableSkills?: CallableSkills;
+```
+
+The skills a person may call, for the host to list and to load when a
+message calls one. A turn does not read it. Absent when there are none.
+
+###### Inherited from
+
+`AgentRunConfig.callableSkills`
+
 ##### ~~guardrail?~~
 
 ```ts
@@ -2268,6 +2281,16 @@ text, in a `<file>` tag that names it. Any other type goes to the
 provider as a file, and a provider that cannot take the type fails the
 step with `unsupported-media` before any call goes out.
 
+##### skills?
+
+```ts
+readonly skills?: readonly string[];
+```
+
+Skills to call with this message, by name. The model reads each one's
+instructions ahead of the text. A name whose skill a person may not call
+rejects with `UnknownSkillError`, and nothing is sent.
+
 ***
 
 ### ServedAgentOptions
@@ -2317,6 +2340,19 @@ readonly assembly: AssemblyConfig;
 ###### Inherited from
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
+
+##### callableSkills?
+
+```ts
+readonly callableSkills?: CallableSkills;
+```
+
+The skills a person may call, for the host to list and to load when a
+message calls one. A turn does not read it. Absent when there are none.
+
+###### Inherited from
+
+`AgentRunConfig.callableSkills`
 
 ##### ~~guardrail?~~
 
@@ -2514,6 +2550,20 @@ client-side one.
 One skill, as a host declares it on `defineAgent`.
 
 #### Properties
+
+##### calledBy?
+
+```ts
+readonly calledBy?: "model" | "person" | "both";
+```
+
+Who may call the skill. `model` is the default: the model loads it when a
+task fits. `person` keeps it from the model, so it loads only when a
+message calls it, which suits a task someone should choose to start.
+`both` allows either.
+
+Clients can list the name and description of a `person` or `both` skill,
+so write those for users to read.
 
 ##### description
 
@@ -2952,7 +3002,7 @@ How many loaded skills stay in view when old turns are trimmed, unless the host 
 ### agentRunOptions()
 
 ```ts
-function agentRunOptions(definition, provider): AgentRunOptions;
+function agentRunOptions(definition, provider): AgentRunConfig;
 ```
 
 **`Stable`**
@@ -2980,7 +3030,7 @@ follow the host's own, and the skill catalog goes to the policy.
 
 #### Returns
 
-[`AgentRunOptions`](#agentrunoptions)
+[`AgentRunConfig`](whorl/run.md#agentrunconfig)
 
 ***
 
@@ -3158,9 +3208,9 @@ function skillTools(skills, skillLimit): readonly ToolHandler[];
 
 **`Stable`**
 
-The tools Whorl builds for a list of skills: `load_skill`, and
-`read_skill_file` when some skill has reference files. None at all for an
-agent with no skills.
+The tools Whorl builds for a list of skills: `load_skill` when the model may
+load some skill, and `read_skill_file` when some skill has reference files.
+None at all for an agent with no skills.
 
 #### Parameters
 

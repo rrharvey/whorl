@@ -86,7 +86,7 @@ export function dropSecretAtEmit(part: ContentPart, hashSecret: SecretHasher): C
 
 /**
  * Runs {@link tagAtEmit} over every part of a node: the body, the reasoning
- * block, and the arguments of every tool call.
+ * block, the skills called with it, and the arguments of every tool call.
  *
  * Tool arguments go through the same door as everything else. Normally the
  * model should never be able to put a credential there — tools are meant to
@@ -112,6 +112,18 @@ export function tagNodeAtEmit(node: MessageNode, hashSecret: SecretHasher): Mess
         ...node.reasoning,
         block: tagAtEmit(node.reasoning.block, 'internal', hashSecret),
       },
+    }
+  }
+  if (node.skills !== undefined) {
+    // The host's own instructions, which the person who called the skill has
+    // not been shown.
+    tagged = {
+      ...tagged,
+      skills: node.skills.map((skill) =>
+        skill.content === undefined
+          ? skill
+          : { ...skill, content: tagAtEmit(skill.content, 'internal', hashSecret) },
+      ),
     }
   }
   if (node.toolCalls === undefined) return tagged

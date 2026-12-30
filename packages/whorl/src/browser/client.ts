@@ -6,7 +6,13 @@
  * (interface + factory function, not a bare class).
  */
 
-import type { ClientEvent, ClientMessageNode, MessageFile, UploadedFile } from '../client/index.js'
+import type {
+  ClientEvent,
+  ClientMessageNode,
+  MessageFile,
+  SkillListItem,
+  UploadedFile,
+} from '../client/index.js'
 import {
   nodeId,
   runId,
@@ -128,6 +134,24 @@ export interface CancelResult {
 }
 
 /**
+ * What goes with a message beside its text.
+ *
+ * @stable
+ */
+export interface SendMessageOptions {
+  /** Answer this older message and start a new branch there. Left out, the message follows the newest one. */
+  readonly branchFrom?: NodeId
+  /** Files already uploaded with `uploadFile`. */
+  readonly files?: readonly MessageFile[]
+  /**
+   * Skills to call with this message, by the names `listSkills` gives. The
+   * model reads their instructions ahead of the text. The host refuses a name
+   * the user may not call with a `WhorlHttpError` of status 400.
+   */
+  readonly skills?: readonly string[]
+}
+
+/**
  * A browser-side handle on one conversation. It sends messages, streams the
  * answers, and keeps a {@link ClientState} current.
  *
@@ -138,12 +162,16 @@ export interface ConversationClient {
   subscribe(listener: (state: ClientState) => void): () => void
   /**
    * Sends the user's text, and any files uploaded with `uploadFile`, and
-   * starts a run. The text may be empty when the message carries a file.
+   * starts a run. The text may be empty when the message carries a file or
+   * calls a skill.
    */
-  sendMessage(
-    text: string,
-    options?: { readonly branchFrom?: NodeId; readonly files?: readonly MessageFile[] },
-  ): Promise<{ readonly runId: RunId }>
+  sendMessage(text: string, options?: SendMessageOptions): Promise<{ readonly runId: RunId }>
+  /**
+   * The skills the user may call in this conversation, to offer in a menu. It
+   * answers before the first message too, and empty when there are none. Pass
+   * a skill's `name` to `sendMessage` in `skills` to call it.
+   */
+  listSkills(): Promise<readonly SkillListItem[]>
   /**
    * Uploads one file to the conversation, ready to send with a message. Pass
    * what it answers to `sendMessage` in `files`. A type the host does not
@@ -425,7 +453,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
 
   async function sendMessage(
     text: string,
-    sendOptions?: { readonly branchFrom?: NodeId; readonly files?: readonly MessageFile[] },
+    sendOptions?: SendMessageOptions,
   ): Promise<{ readonly runId: RunId }> {
     const expectedHeadNodeId = sendOptions?.branchFrom ?? pendingHead ?? folded.tree.head ?? null
     // Only the fields a message names a file by, whatever else the caller's
@@ -436,6 +464,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
         text,
         expectedHeadNodeId,
         ...(files.length === 0 ? {} : { files }),
+        ...(sendOptions?.skills === undefined ? {} : { skills: sendOptions.skills }),
       })
       const acceptedHead = nodeId(accepted.head)
       // The SSE echo can beat this response — event delivery is push-fed, the
@@ -517,6 +546,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       }
     },
     sendMessage,
+    listSkills: () => transport.listSkills(),
     uploadFile: (file) => transport.uploadFile(file),
     fetchFile: (uri) => transport.fetchFile(uri),
     decideToolCall,

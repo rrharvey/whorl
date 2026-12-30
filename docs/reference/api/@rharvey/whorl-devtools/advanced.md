@@ -475,6 +475,14 @@ readonly provider: string;
 readonly role: MessageRole;
 ```
 
+##### skills?
+
+```ts
+readonly skills?: readonly object[];
+```
+
+The skills the person called with a `user` message.
+
 ##### toolCallId?
 
 ```ts
@@ -488,9 +496,6 @@ Which call a `tool` message answers.
 ```ts
 readonly toolCalls?: readonly object[];
 ```
-
-The calls an assistant message asked for. A reply that only calls a tool has
-no `parts`, so these are all a view has to show for it.
 
 ##### ts?
 
@@ -1936,13 +1941,22 @@ readonly fromNodeId: NodeId;
 readonly reason: BranchReason;
 ```
 
+##### skills?
+
+```ts
+readonly skills?: readonly string[];
+```
+
+Skills to call with the message, by name. One a person may not call throws
+an `UnknownSkillError`, and nothing is written.
+
 ##### text
 
 ```ts
 readonly text: string;
 ```
 
-The message's words. Empty only when `files` is not.
+The message's words. Empty only when `files` or `skills` is not.
 
 ***
 

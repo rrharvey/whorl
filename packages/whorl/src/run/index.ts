@@ -255,7 +255,12 @@ export {
 
 export { dataNotice, escapeDataTags, type DataNoticeKinds } from './data-marking.js'
 
-export { type SkillCatalogEntry } from './skills.js'
+export {
+  UnknownSkillError,
+  type CallableSkill,
+  type CallableSkills,
+  type SkillCatalogEntry,
+} from './skills.js'
 
 export type {
   Block,

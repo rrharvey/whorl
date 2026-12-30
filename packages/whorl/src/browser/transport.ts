@@ -14,6 +14,7 @@ import type {
   ClientEvent,
   ConversationListPage,
   MessageFile,
+  SkillListItem,
   UploadedFile,
 } from '../client/index.js'
 import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '../client/protocol.js'
@@ -64,7 +65,9 @@ export interface Transport {
     readonly text: string
     readonly expectedHeadNodeId: string | null
     readonly files?: readonly MessageFile[]
+    readonly skills?: readonly string[]
   }): Promise<SendMessageAccepted>
+  listSkills(): Promise<readonly SkillListItem[]>
   uploadFile(file: FileUpload): Promise<UploadedFile>
   fetchFile(uri: string): Promise<Blob>
   answerToolCall(
@@ -249,6 +252,21 @@ export function createTransport(options: TransportOptions): Transport {
   const conversationPath = `/conversations/${encodeURIComponent(options.conversationId)}`
 
   return {
+    async listSkills() {
+      const query = options.agent === undefined ? '' : `?agent=${encodeURIComponent(options.agent)}`
+      const { status, body } = await get(`${conversationPath}/skills${query}`)
+      if (status === 200 && isRecord(body) && Array.isArray(body['skills'])) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 200 body
+        return body['skills'] as readonly SkillListItem[]
+      }
+      if (status === 409 && errorBody(body) === 'other-agent' && isRecord(body)) {
+        const agent = body['agent']
+        throw new OtherAgentError(typeof agent === 'string' ? agent : null)
+      }
+      if (status === 410) throw new ConversationDeletedError(options.conversationId)
+      throw httpError(status, body, `listSkills failed with ${status}`)
+    },
+
     async uploadFile(file) {
       const query = file.name === undefined ? '' : `?name=${encodeURIComponent(file.name)}`
       const res = await fetch(`${baseUrl}${conversationPath}/blobs${query}`, {
@@ -279,6 +297,9 @@ export function createTransport(options: TransportOptions): Transport {
         text: params.text,
         expectedHeadNodeId: params.expectedHeadNodeId,
         ...(params.files === undefined || params.files.length === 0 ? {} : { files: params.files }),
+        ...(params.skills === undefined || params.skills.length === 0
+          ? {}
+          : { skills: params.skills }),
         ...(options.agent === undefined ? {} : { agent: options.agent }),
       })
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body

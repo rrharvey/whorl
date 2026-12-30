@@ -18,6 +18,7 @@
  * schema forgot fails here.
  */
 
+import { callableSkills } from '../agent/skills.js'
 import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION, toClientEvent } from '../client/index.js'
 import {
   CONVERSATION_AGENT_BOUND,
@@ -253,6 +254,18 @@ interface Recording {
   readonly answers: Answer[]
 }
 
+const STORM_SKILL = callableSkills(
+  [
+    {
+      name: 'storm-safety',
+      description: 'Advice for a storm.',
+      calledBy: 'person',
+      instructions: () => 'Lead with the warning.',
+    },
+  ],
+  4,
+)
+
 const hosts: RunningHost[] = []
 const recordings: Recording[] = []
 
@@ -262,9 +275,10 @@ afterEach(async () => {
 })
 
 function definitionFor(status: number, body: unknown, ok: string): string {
+  if (status === 400 && hasError(body, 'unknown-skill')) return 'UnknownSkill'
   if (status === 406) return 'UnsupportedProtocol'
   if (status === 415) return 'UnsupportedMedia'
-  if (status === 409 && isOtherAgent(body)) return 'OtherAgent'
+  if (status === 409 && hasError(body, 'other-agent')) return 'OtherAgent'
   if (status === 409) return 'StaleHead'
   if (status === 410) return 'Deleted'
   if (status === 403) return 'AccessDenied'
@@ -272,10 +286,8 @@ function definitionFor(status: number, body: unknown, ok: string): string {
   return ok
 }
 
-function isOtherAgent(body: unknown): boolean {
-  return (
-    typeof body === 'object' && body !== null && 'error' in body && body.error === 'other-agent'
-  )
+function hasError(body: unknown, error: string): boolean {
+  return typeof body === 'object' && body !== null && 'error' in body && body.error === error
 }
 
 /**
@@ -460,6 +472,37 @@ function recordedTurns(): Promise<Recording[]> {
         answer('messages', await settled(future), 'SendMessageAccepted')
       },
     ),
+    // The skills a person may call, one called with a message, and one refused.
+    record(
+      [{ deltas: ['done'] }, { deltas: ['done again'] }],
+      STORM_SKILL === undefined ? {} : { callableSkills: STORM_SKILL },
+      async ({ host, answer, live }) => {
+        const listed = await fetch(`${host.baseUrl}/conversations/c1/skills`, {
+          headers: { ...IDENTITY_HEADERS, ...PROTOCOL_HEADERS },
+        })
+        answer('skills', await settled(listed), 'SkillList')
+        await live.waitFor((frames) =>
+          frames.some((raw) => JSON.stringify(parseSseFrame(raw)?.data).includes('"finished"')),
+        )
+        const head = live.frames
+          .map((raw) => parseSseFrame(raw)?.data)
+          .filter((data) => JSON.stringify(data).includes('"message.appended"'))
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- read for its node ids only
+          .map((data) => (data as { payload: { nodeId: string } }).payload.nodeId)
+          .at(-1)
+        const send = (skill: string) =>
+          post(host.baseUrl, '/conversations/c1/messages', {
+            text: '',
+            expectedHeadNodeId: head,
+            skills: [skill],
+          })
+        answer('messages', await send('no-such-skill'), 'SendMessageAccepted')
+        answer('messages', await send('storm-safety'), 'SendMessageAccepted')
+        await live.waitFor((frames) => frames.some((raw) => raw.includes('"storm-safety"')))
+        // The browser is sent the skill's name, and never its text.
+        expect(live.frames.join('')).not.toContain('Lead with the warning.')
+      },
+    ),
     // A file uploaded and sent with a message, and a type the host refuses.
     record(
       [{ deltas: ['a cat'] }, { deltas: ['a cat again'] }],
@@ -626,7 +669,7 @@ describe('the schema against the reference host', () => {
     expect(problems).toStrictEqual([])
 
     expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([
-      200, 201, 202, 401, 403, 406, 409, 410, 415,
+      200, 201, 202, 400, 401, 403, 406, 409, 410, 415,
     ])
     const unseen = strict.knownTypes.filter((type) => !seen.has(type)).toSorted()
     expect(unseen).toStrictEqual(NOT_RECORDED)

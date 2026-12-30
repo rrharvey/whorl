@@ -13,7 +13,11 @@ const HOST = {
 
 describe('checking what whorl-dev loads', () => {
   it('takes a config with every field it knows', () => {
-    const config = { db: 'data/agent.db', port: 4319, hostOptions: { ...HOST, agent: 'weather' } }
+    const config = {
+      db: 'data/agent.db',
+      port: 4319,
+      hostOptions: { ...HOST, agent: 'weather', callableSkills: { list: [], call: () => [] } },
+    }
     expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
   })
 

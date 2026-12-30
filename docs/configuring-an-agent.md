@@ -36,7 +36,7 @@ Mistakes show up early. `defineAgent` checks your slots and skills and names the
 | `systemPromptVersion`                                  | Your own label for the prompt. See [Versions](#versions)                                                      |
 | `modelSettings`                                        | Longest answer, effort, and settings only one provider has                                                    |
 | `tools`                                                | What the agent can do ([Give your agent tools](./add-a-tool.md))                                              |
-| `skills`                                               | Instructions the model loads when it needs them ([Skills](./skills.md))                                       |
+| `skills`                                               | Instructions loaded only when they are needed ([Skills](./skills.md))                                         |
 | `skillLimit`                                           | How many loaded skills to keep when old messages are dropped. Default 4                                       |
 | `slots`                                                | State the model always sees. See [Slots](#slots-resolvers-and-hooks)                                          |
 | `slotBlockPosition`                                    | `after` the conversation, the default, or `before`                                                            |

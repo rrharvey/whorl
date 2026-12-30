@@ -45,6 +45,7 @@ import type { ReplySchema } from '../run/reply.js'
 import { parseSlotDeclaration, type SlotDeclaration } from '../slots/index.js'
 import { toolRegistry, type ToolDeclaration, type ToolHandler } from '../tools/index.js'
 import {
+  callableSkills,
   checkSkills,
   DEFAULT_SKILL_LIMIT,
   SKILL_TOOL_NAMES,
@@ -473,6 +474,7 @@ export function agentRunOptions(
         ...skillTools(definition.skills, definition.skillLimit).map((each) => each.declaration),
       ]
     : undefined
+  const callable = callableSkills(definition.skills, definition.skillLimit)
   return {
     ...(definition.name === undefined ? {} : { agent: definition.name }),
     renderer: provider.renderer,
@@ -501,7 +503,9 @@ export function agentRunOptions(
         : { toolTimeoutMs: definition.toolTimeoutMs }),
       slotBlockPosition: definition.slotBlockPosition,
       dataNotice: definition.dataNotice,
-      ...(definition.skills.length === 0 ? {} : { skills: skillCatalogEntries(definition.skills) }),
+      ...(definition.skills.length === 0
+        ? {}
+        : { skills: skillCatalogEntries(definition.skills), skillLimit: definition.skillLimit }),
       ...(offered === undefined ? {} : { tools: offered }),
     },
     ...(handlers.length === 0 ? {} : { tools: toolRegistry(handlers) }),
@@ -516,5 +520,6 @@ export function agentRunOptions(
     ...(definition.hooks.length === 0 ? {} : { hooks: proposalHookRegistry(definition.hooks) }),
     ...(definition.guardrails.length === 0 ? {} : { guardrails: definition.guardrails }),
     ...(definition.policy === undefined ? {} : { policy: definition.policy }),
+    ...(callable === undefined ? {} : { callableSkills: callable }),
   }
 }

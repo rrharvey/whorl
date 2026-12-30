@@ -29,6 +29,7 @@ export {
   type ConversationListItem,
   type ConversationListPage,
   type MessageFile,
+  type SkillListItem,
   type UploadedFile,
 } from './protocol.js'
 

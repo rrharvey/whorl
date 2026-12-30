@@ -706,6 +706,12 @@ readonly parts: readonly ContentPart[];
 readonly role: string;
 ```
 
+##### skills?
+
+```ts
+readonly skills?: readonly CalledSkill[];
+```
+
 ##### toolCallId?
 
 ```ts
@@ -838,7 +844,7 @@ holds, so there is no cache to invalidate and nothing to get better at.
 ### DEFAULT\_POLICY\_VERSION
 
 ```ts
-const DEFAULT_POLICY_VERSION: 8 = 8;
+const DEFAULT_POLICY_VERSION: 9 = 9;
 ```
 
 **`Advanced`**
@@ -1174,6 +1180,9 @@ result within its tool's count is kept. So is the assistant node that made
 the call, with every other result that node's calls got, because a provider
 refuses a call that has no result after it. A result with `isError` set
 takes no place, so a failed load leaves the count for the real ones.
+
+A skill a person called counts as a `load_skill` result, and the message it
+came with is kept the same way.
 
 Reads only the path and the declared counts. A rebuild never runs it: the
 evictions are recorded, and so are the nodes a compaction kept.

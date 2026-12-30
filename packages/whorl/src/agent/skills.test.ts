@@ -266,7 +266,7 @@ describe('load_skill', () => {
     ]
     await expect(load.run({ name: 'trip-planner' }, context(path))).resolves.toStrictEqual({
       content:
-        'The skill trip-planner is already loaded. Its instructions are in an earlier load_skill result in this conversation.',
+        'The skill trip-planner is already loaded. Its instructions are earlier in this conversation.',
       isError: true,
     })
   })

@@ -240,6 +240,24 @@ identity headers go with it.
 
 [`ConversationClient`](whorl/browser.md#conversationclient).[`fetchFile`](whorl/browser.md#fetchfile)
 
+##### listSkills()
+
+```ts
+listSkills(): Promise<readonly SkillListItem[]>;
+```
+
+The skills the user may call in this conversation, to offer in a menu. It
+answers before the first message too, and empty when there are none. Pass
+a skill's `name` to `sendMessage` in `skills` to call it.
+
+###### Returns
+
+`Promise`\<readonly [`SkillListItem`](whorl/client.md#skilllistitem)[]\>
+
+###### Inherited from
+
+[`ConversationClient`](whorl/browser.md#conversationclient).[`listSkills`](whorl/browser.md#listskills)
+
 ##### sendMessage()
 
 ```ts
@@ -249,7 +267,8 @@ sendMessage(text, options?): Promise<{
 ```
 
 Sends the user's text, and any files uploaded with `uploadFile`, and
-starts a run. The text may be empty when the message carries a file.
+starts a run. The text may be empty when the message carries a file or
+calls a skill.
 
 ###### Parameters
 
@@ -259,13 +278,7 @@ starts a run. The text may be empty when the message carries a file.
 
 ###### options?
 
-###### branchFrom?
-
-[`NodeId`](whorl/events.md#nodeid)
-
-###### files?
-
-readonly [`MessageFile`](whorl/client.md#messagefile)[]
+[`SendMessageOptions`](whorl/browser.md#sendmessageoptions)
 
 ###### Returns
 

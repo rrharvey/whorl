@@ -138,6 +138,7 @@ function draftNode(draft: MessageDraft, parentNodeId: NodeId | undefined): Messa
     role: draft.role,
     parts: draft.parts,
     ...(parentNodeId === undefined ? {} : { parentNodeId }),
+    ...(draft.skills === undefined || draft.skills.length === 0 ? {} : { skills: draft.skills }),
     ...(draft.interrupted === undefined ? {} : { interrupted: true }),
     ...(draft.reasoning === undefined ? {} : { reasoning: draft.reasoning }),
     ...(draft.toolCalls === undefined ? {} : { toolCalls: draft.toolCalls }),

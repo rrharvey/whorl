@@ -79,6 +79,43 @@ describe('Composer', () => {
     })
   })
 
+  it('sends a picked skill with the message, or on its own', async () => {
+    const { container, form } = open('n2', false, undefined, {
+      missing: false,
+      skills: [
+        { name: 'refund-help', description: 'Explains a refund.' },
+        { name: 'packing-list', description: 'Writes a packing list.' },
+      ],
+    })
+    const menu = container.querySelector<HTMLSelectElement>('.composer-skill')
+    if (menu === null) throw new Error('no skill menu')
+    for (const value of ['refund-help', 'packing-list', 'refund-help']) {
+      fireEvent.change(menu, { target: { value } })
+    }
+    const chips = () => [...container.querySelectorAll('.composer-file')].map((c) => c.textContent)
+    expect(chips()).toEqual(['/refund-help×', '/packing-list×'])
+    const remove = container.querySelector('[aria-label="remove the skill packing-list"]')
+    if (remove === null) throw new Error('no remove button')
+    fireEvent.click(remove)
+    fireEvent.submit(form)
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled()
+    })
+    expect(sent().body).toEqual({
+      principal: 'devtools',
+      text: '',
+      expectedHeadNodeId: 'n2',
+      skills: ['refund-help'],
+    })
+    await vi.waitFor(() => {
+      expect(chips()).toEqual([])
+    })
+  })
+
+  it('has no skill menu when a person may call none', () => {
+    expect(open('n2').container.querySelector('.composer-skill')).toBeNull()
+  })
+
   it('names the agent it talks to, and sends the name only with the first message', async () => {
     const first = open(undefined, false, undefined, {
       missing: false,

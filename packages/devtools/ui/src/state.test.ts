@@ -101,6 +101,27 @@ describe('the agents a server runs', () => {
     expect(conversationAgent(said('gone'))).toEqual({ missing: true, shown: 'gone' })
   })
 
+  it('offers the skills of the agent a conversation has, or is about to get', () => {
+    const skills = [{ name: 'refund-help', description: 'Explains a refund.' }]
+    setServer({ write: true, delete: true, agents: [{ model: 'm', skills }] })
+    expect(conversationAgent(EMPTY).skills).toBe(skills)
+    expect(conversationAgent(said()).skills).toBe(skills)
+    setServer({
+      write: true,
+      delete: true,
+      defaultAgent: 'notes',
+      agents: [
+        { name: 'notes', model: 'm' },
+        { name: 'shop', model: 'm', skills },
+      ],
+    })
+    expect(conversationAgent(EMPTY)).not.toHaveProperty('skills')
+    expect(conversationAgent(said('shop')).skills).toBe(skills)
+    expect(conversationAgent(said('gone'))).not.toHaveProperty('skills')
+    pickAgent('shop')
+    expect(conversationAgent(EMPTY).skills).toBe(skills)
+  })
+
   it('says nothing is missing on a server that only reads', () => {
     setServer({ write: false, delete: false, agents: [] })
     expect(conversationAgent(said('notes'))).toEqual({ missing: false })

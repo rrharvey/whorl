@@ -12,20 +12,26 @@
  *   files. A file comes back as an ordinary tool result and is trimmed like
  *   one, because reference files are long and usually read once.
  *
+ * A person may also call a skill whose `calledBy` allows it. Its text then goes
+ * into the conversation with their message, and no tool is involved.
+ *
  * This follows the open Agent Skills format. The model always sees the short
  * catalog, and it pays for a skill's full text only after it asks for it.
  */
 
-import { type SkillCatalogEntry } from '../run/index.js'
-import { contentLabel } from '../run/content.js'
+import type { CalledSkill } from '../conversation/index.js'
+import type { CallableSkills, SkillCatalogEntry } from '../run/index.js'
+import { contentLabel, inlineText } from '../run/content.js'
 import {
   keptSkillLoads,
   LOAD_SKILL_TOOL,
   markSkill,
   READ_SKILL_FILE_TOOL,
   skillOpening,
+  UnknownSkillError,
+  type SkillPathMessage,
 } from '../run/skills.js'
-import type { ToolHandler, ToolPathMessage } from '../tools/index.js'
+import type { ToolHandler } from '../tools/index.js'
 import { tool } from './tool.js'
 
 /**
@@ -44,6 +50,9 @@ const MAX_DESCRIPTION_LENGTH = 1024
  */
 const SKILL_NAME = /^[a-z0-9](?:-?[a-z0-9])*$/u
 const MAX_NAME_LENGTH = 64
+
+/** Widened to strings, because a plain JavaScript config can hold any. */
+const CALLERS: ReadonlySet<string> = new Set(['model', 'person', 'both'])
 
 /**
  * One reference file a skill offers, read only when the model asks for it.
@@ -72,6 +81,16 @@ export interface Skill {
   readonly name: string
   /** One line in the catalog. The model reads it to decide when to load the skill. */
   readonly description: string
+  /**
+   * Who may call the skill. `model` is the default: the model loads it when a
+   * task fits. `person` keeps it from the model, so it loads only when a
+   * message calls it, which suits a task someone should choose to start.
+   * `both` allows either.
+   *
+   * Clients can list the name and description of a `person` or `both` skill,
+   * so write those for users to read.
+   */
+  readonly calledBy?: 'model' | 'person' | 'both'
   /**
    * It goes on the `<skill>` tag, so the record shows which text the model
    * read, and a skill loaded at an older version loads again. Leave it out and
@@ -134,6 +153,9 @@ export function checkSkills(skills: readonly Skill[], skillLimit: number): void 
     ) {
       issues.push(`${label}: the version, when given, must be a non-empty string`)
     }
+    if (skill.calledBy !== undefined && !CALLERS.has(skill.calledBy)) {
+      issues.push(`${label}: calledBy must be "model", "person" or "both"`)
+    }
     if (typeof skill.instructions !== 'function') {
       issues.push(`${label}: instructions must be a function that returns the skill's text`)
     }
@@ -180,10 +202,11 @@ function isSkillName(name: string): boolean {
 
 /** The catalog entries the default policy writes into the system part. */
 export function skillCatalogEntries(skills: readonly Skill[]): readonly SkillCatalogEntry[] {
-  return skills.map(({ name, description, tools }) => ({
+  return skills.map(({ name, description, tools, calledBy }) => ({
     name,
     description,
     ...(tools === undefined || tools.length === 0 ? {} : { tools }),
+    ...(calledBy === 'person' ? { calledBy } : {}),
   }))
 }
 
@@ -191,15 +214,51 @@ export function skillCatalogEntries(skills: readonly Skill[]): readonly SkillCat
 export const SKILL_TOOL_NAMES: readonly string[] = [LOAD_SKILL_TOOL, READ_SKILL_FILE_TOOL]
 
 /**
- * The tools Whorl builds for a list of skills: `load_skill`, and
- * `read_skill_file` when some skill has reference files. None at all for an
- * agent with no skills.
+ * The skills a person may call, or `undefined` when there are none.
+ */
+export function callableSkills(
+  skills: readonly Skill[],
+  skillLimit: number,
+): CallableSkills | undefined {
+  const callable = skills.filter(
+    (skill) => skill.calledBy === 'person' || skill.calledBy === 'both',
+  )
+  if (callable.length === 0) return undefined
+  const byName = new Map(callable.map((skill) => [skill.name, skill]))
+  return {
+    list: callable.map(({ name, description }) => ({ name, description })),
+    call: async (names, path) => {
+      const called = [...new Set(names)].map((name) => {
+        const skill = byName.get(name)
+        if (skill === undefined) throw new UnknownSkillError(name)
+        return skill
+      })
+      // The other skills called now are newer than any earlier load, and may
+      // push it past the limit. So only a load that stays kept beside them
+      // counts as loaded.
+      const limit = skillLimit - (called.length - 1)
+      return Promise.all(
+        called.map(async (skill): Promise<CalledSkill> => {
+          const { version, read } = await openSkill(skill)
+          if (isLoaded(path, skill.name, version, limit)) return { name: skill.name, version }
+          const content = inlineText(markSkill(skill.name, version, await read()), ['internal'])
+          return { name: skill.name, version, content }
+        }),
+      )
+    },
+  }
+}
+
+/**
+ * The tools Whorl builds for a list of skills: `load_skill` when the model may
+ * load some skill, and `read_skill_file` when some skill has reference files.
+ * None at all for an agent with no skills.
  *
  * @stable
  */
 export function skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[] {
-  if (skills.length === 0) return []
-  const tools = [loadSkillTool(skills, skillLimit)]
+  const loadable = skills.filter((skill) => skill.calledBy !== 'person')
+  const tools = loadable.length === 0 ? [] : [loadSkillTool(loadable, skillLimit)]
   if (skills.some((skill) => (skill.files ?? []).length > 0)) tools.push(readSkillFileTool(skills))
   return tools
 }
@@ -231,22 +290,33 @@ function loadSkillTool(skills: readonly Skill[], skillLimit: number): ToolHandle
           isError: true,
         }
       }
-      // A skill with no version is labeled from its text, so that text has to
-      // be read before anything can say whether this version is loaded.
-      const read = async (): Promise<string> => withFileList(skill, await skill.instructions())
-      const unlabeled = skill.version === undefined ? await read() : undefined
-      const version = skill.version ?? contentLabel(unlabeled ?? '')
+      const { version, read } = await openSkill(skill)
       // An error result, so it takes no kept place and cannot push the skill
       // it points at out of the newest loads.
       if (isLoaded(context.path, skill.name, version, skillLimit)) {
         return {
-          content: `The skill ${skill.name} is already loaded. Its instructions are in an earlier ${LOAD_SKILL_TOOL} result in this conversation.`,
+          content: `The skill ${skill.name} is already loaded. Its instructions are earlier in this conversation.`,
           isError: true,
         }
       }
-      return markSkill(skill.name, version, unlabeled ?? (await read()))
+      return markSkill(skill.name, version, await read())
     },
   })
+}
+
+/**
+ * A skill's version, and a function that reads its full text.
+ *
+ * A skill with no version is labeled from its text, so that text has to be
+ * read before anything can say whether this version is loaded. It is read once.
+ */
+async function openSkill(
+  skill: Skill,
+): Promise<{ readonly version: string; readonly read: () => Promise<string> }> {
+  const read = async (): Promise<string> => withFileList(skill, await skill.instructions())
+  if (skill.version !== undefined) return { version: skill.version, read }
+  const text = await read()
+  return { version: contentLabel(text), read: () => Promise.resolve(text) }
 }
 
 /** The instructions, followed by the reference files the skill offers, when it has any. */
@@ -263,14 +333,14 @@ function withFileList(skill: Skill, instructions: string): string {
 
 /**
  * Whether this version of the skill is among the kept loads on the path: the
- * newest `skillLimit` successful `load_skill` results.
+ * newest `skillLimit` of the model's loads and the skills a person called.
  *
  * The same count the default policy keeps from trimming, so a skill this
  * reports as loaded is one the model can still see. A load that has fallen out
  * of the newest ones may be trimmed, so the skill loads again.
  */
 function isLoaded(
-  path: readonly ToolPathMessage[],
+  path: readonly SkillPathMessage[],
   name: string,
   version: string,
   skillLimit: number,
@@ -295,13 +365,19 @@ function readSkillFileTool(skills: readonly Skill[]): ToolHandler {
       required: ['skill', 'path'],
       additionalProperties: false,
     },
-    run: async (args) => {
+    run: async (args, context) => {
       const name = args['skill']
       const skill = typeof name === 'string' ? byName.get(name) : undefined
-      if (skill === undefined) {
-        const names = withFiles.map((entry) => entry.name).join(', ')
+      // A skill only a person can call stays unknown to the model until one
+      // has called it in this conversation.
+      const known = (entry: Skill): boolean =>
+        entry.calledBy !== 'person' ||
+        context.path.some((message) => message.skills?.some((each) => each.name === entry.name))
+      if (skill === undefined || !known(skill)) {
+        const names = withFiles.filter(known).map((entry) => entry.name)
+        const listed = names.length === 0 ? '' : ` The skills with files are: ${names.join(', ')}.`
         return {
-          content: `No skill named ${JSON.stringify(name)} has reference files. The skills with files are: ${names}.`,
+          content: `No skill named ${JSON.stringify(name)} has reference files.${listed}`,
           isError: true,
         }
       }

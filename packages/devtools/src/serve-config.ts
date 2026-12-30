@@ -111,6 +111,7 @@ const HOST_OPTION_FIELDS = {
   guardrails: true,
   guardrail: true,
   policy: true,
+  callableSkills: true,
   secretHashKey: true,
   hostContext: true,
 } as const satisfies Record<keyof ConfigHostOptions, true>
