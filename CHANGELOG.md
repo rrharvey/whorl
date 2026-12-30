@@ -8,23 +8,32 @@ GitHub release for each version shows these notes, then the pull requests it inc
 Most hosts need no code changes, and stored conversations read as before. If your
 `package.json` asks for `^0.6.0`, change the range, because it does not accept 0.7.
 
-Two kinds of TypeScript code may need a small change:
+Three kinds of TypeScript code may need a small change:
 
-- Code that builds a `ToolContext` by hand, such as a test of a tool, must add
-  `progress: () => {}`.
+- Code that builds a `ToolContext`, `ProposalHookContext` or `GuardrailInput` by hand, such as a
+  test of a tool, a hook or a reply check, must add `progress: () => {}`.
+- Code that calls a resolver's `resolve` itself must pass a third argument,
+  `{ progress: () => {} }`. The resolvers you wrote work unchanged.
 - A `sink` that reads `event.payload.text` must check `event.type` first, because a sink now
-  also receives `tool.progress` events.
+  also receives `run.progress` events.
 
-**Show the user what a slow tool is doing.** A tool's `run` can call
-`progress({ label: 'Reading 8 notes' })` while it works, and the page reads the latest one from
-`progress` on the call in `pendingToolCalls`. Progress goes to everyone who can open the
-conversation, exactly as the tool wrote it, so leave out anything private. It is never saved, and
-the model never sees it. One report can hold up to 4,096 bytes of JSON.
-[Show what a tool is doing](https://github.com/rrharvey/whorl/blob/main/docs/react.md#show-what-a-tool-is-doing)
+**Show the user what your agent is doing.** A slow tool can call
+`progress({ label: 'Reading 8 notes' })` while it works, and the page shows it right away. Hooks,
+reply checks and resolvers can do the same. The page reads a tool's latest one from `progress` on
+its call in `pendingToolCalls`, and the latest from anything else from `activeRun.progress`.
+
+Progress goes to everyone who can open the conversation, exactly as your code wrote it, so leave
+out anything private. It is never saved, and the model never sees it. One report can hold up to
+4,096 bytes of JSON.
+[Show what your agent is doing](https://github.com/rrharvey/whorl/blob/main/docs/react.md#show-what-your-agent-is-doing)
 has an example.
 
-If you use `deltaSink`, your diagnostics now also report each tool's progress, by size and never
-content.
+If you use `deltaSink`, your diagnostics now also report progress, by size and never content.
+
+Fixed:
+
+- The browser client could lose live updates sent right after a message, while it switched to a
+  new connection. It now reads the old connection until the new one has caught up.
 
 ## 0.6.1
 
