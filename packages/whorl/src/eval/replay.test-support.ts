@@ -417,8 +417,8 @@ export async function recordRun(
   options: {
     readonly scope?: ConversationScope
     readonly text?: string
-    /** Skills the recorded question calls. */
-    readonly skills?: readonly CalledSkill[]
+    /** The skill the recorded question calls. */
+    readonly skill?: CalledSkill
     /** How many steps the run may take. Set to 1 with a script that asks for a tool to record a failure. */
     readonly maxSteps?: number
     /** Per-step model, its settings and tool choice for the recording. */
@@ -437,7 +437,7 @@ export async function recordRun(
     expectedHeadNodeId: conversation.head,
     role: 'user',
     parts: [inlineText(options.text ?? 'find me something')],
-    ...(options.skills === undefined ? {} : { skills: options.skills }),
+    ...(options.skill === undefined ? {} : { skill: options.skill }),
   })
   if (!sent.ok) throw new Error('the test could not seed its conversation')
   try {

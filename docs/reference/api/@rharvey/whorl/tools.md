@@ -1022,13 +1022,13 @@ readonly parts: readonly ContentPart[];
 readonly role: "system" | "user" | "assistant" | "tool";
 ```
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly CalledSkill[];
+readonly skill?: CalledSkill;
 ```
 
-The skills the person called with a `user` message. Absent when they called none.
+The skill the person called with a `user` message. Absent when they called none.
 
 ##### toolCallId?
 

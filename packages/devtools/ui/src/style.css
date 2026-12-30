@@ -1821,20 +1821,41 @@ button:disabled {
   font-size: 12px;
 }
 
-.composer-tools {
-  display: flex;
-  flex-direction: column;
-  align-self: center;
-  gap: 4px;
+.composer {
+  position: relative;
 }
 
-.composer-skill {
-  width: 64px;
-  font-size: 12px;
-  color: var(--text-dim);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 3px;
+/* The skills a typed slash offers, just above the message box. */
+.composer-skills {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  margin: 0 0 4px;
+  padding: 4px 0;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.composer-skills li {
+  display: flex;
+  gap: 12px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.composer-skills li .mono {
+  flex: none;
+  white-space: nowrap;
+}
+
+.composer-skills li[aria-selected='true'] {
+  background: var(--accent-row);
 }
 
 .chat-skill {

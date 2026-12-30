@@ -96,11 +96,11 @@ export interface SendOptions {
    */
   readonly files?: readonly FileInput[]
   /**
-   * Skills to call with this message, by name. The model reads each one's
-   * instructions ahead of the text. A name whose skill a person may not call
-   * rejects with `UnknownSkillError`, and nothing is sent.
+   * A skill to call with this message, by name. The model reads the skill's
+   * instructions, then the text as its arguments. A name whose skill a person
+   * may not call rejects with `UnknownSkillError`, and nothing is sent.
    */
-  readonly skills?: readonly string[]
+  readonly skill?: string
 }
 
 /**
@@ -190,12 +190,14 @@ export async function startConversation<HostContext>(
     conversationId: id,
     async send(text: string, sendOptions?: SendOptions): Promise<AgentReply> {
       const context = { traceId: traceId(`trace_${ulid()}`), initiator: 'user' as const, principal }
-      const names = sendOptions?.skills ?? []
-      const [unknown] = names
-      if (unknown !== undefined && runOptions.callableSkills === undefined) {
-        throw new UnknownSkillError(unknown)
+      const name = sendOptions?.skill
+      if (name !== undefined && runOptions.callableSkills === undefined) {
+        throw new UnknownSkillError(name)
       }
-      const skills = await runOptions.callableSkills?.call(names, currentPath(writer.tree))
+      const skill =
+        name === undefined
+          ? undefined
+          : await runOptions.callableSkills?.call(name, currentPath(writer.tree))
       const files = await Promise.all(
         (sendOptions?.files ?? []).map((file) =>
           storeFile(driver, writer.scope, file, ['user-content']),
@@ -205,9 +207,9 @@ export async function startConversation<HostContext>(
         ...context,
         expectedHeadNodeId: writer.head,
         role: 'user',
-        ...(skills === undefined ? {} : { skills }),
+        ...(skill === undefined ? {} : { skill }),
         parts: [
-          ...(text === '' && (files.length > 0 || names.length > 0)
+          ...(text === '' && (files.length > 0 || name !== undefined)
             ? []
             : [inlineText(text, ['user-content'])]),
           ...files,

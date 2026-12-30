@@ -28,7 +28,7 @@ const tree: ConversationTreeView = {
   archived: false,
   branches: [],
   nodes: [
-    { ...node('n1', 'user'), skills: [{ name: 'storm-safety', version: '1' }] },
+    { ...node('n1', 'user'), skill: { name: 'storm-safety', version: '1' } },
     {
       ...node('n2', 'assistant', 'n1'),
       parts: [],

@@ -494,7 +494,7 @@ function recordedTurns(): Promise<Recording[]> {
           post(host.baseUrl, '/conversations/c1/messages', {
             text: '',
             expectedHeadNodeId: head,
-            skills: [skill],
+            skill,
           })
         answer('messages', await send('no-such-skill'), 'SendMessageAccepted')
         answer('messages', await send('storm-safety'), 'SendMessageAccepted')

@@ -2434,7 +2434,7 @@ function toPathMessage(node: MessageNode): ToolPathMessage {
   const message: {
     -readonly [K in keyof ToolPathMessage]: ToolPathMessage[K]
   } = { nodeId: node.nodeId, role: node.role, parts: node.parts }
-  if (node.skills !== undefined) message.skills = node.skills
+  if (node.skill !== undefined) message.skill = node.skill
   if (node.toolCalls !== undefined) {
     message.toolCalls = node.toolCalls.map(({ toolCallId, name }) => ({ toolCallId, name }))
   }

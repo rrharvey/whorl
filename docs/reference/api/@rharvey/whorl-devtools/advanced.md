@@ -475,13 +475,25 @@ readonly provider: string;
 readonly role: MessageRole;
 ```
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly object[];
+readonly skill?: object;
 ```
 
-The skills the person called with a `user` message.
+The skill the person called with a `user` message. Its text is the skill's arguments.
+
+###### name
+
+```ts
+readonly name: string;
+```
+
+###### version
+
+```ts
+readonly version: string;
+```
 
 ##### toolCallId?
 
@@ -1941,14 +1953,15 @@ readonly fromNodeId: NodeId;
 readonly reason: BranchReason;
 ```
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly string[];
+readonly skill?: string;
 ```
 
-Skills to call with the message, by name. One a person may not call throws
-an `UnknownSkillError`, and nothing is written.
+A skill to call with the message, by name, which makes `text` its
+arguments. One a person may not call throws an `UnknownSkillError`, and
+nothing is written.
 
 ##### text
 
@@ -1956,7 +1969,7 @@ an `UnknownSkillError`, and nothing is written.
 readonly text: string;
 ```
 
-The message's words. Empty only when `files` or `skills` is not.
+The message's words. Empty only when there are `files` or a `skill`.
 
 ***
 

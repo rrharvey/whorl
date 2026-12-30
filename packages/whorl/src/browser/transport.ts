@@ -65,7 +65,7 @@ export interface Transport {
     readonly text: string
     readonly expectedHeadNodeId: string | null
     readonly files?: readonly MessageFile[]
-    readonly skills?: readonly string[]
+    readonly skill?: string
   }): Promise<SendMessageAccepted>
   listSkills(): Promise<readonly SkillListItem[]>
   uploadFile(file: FileUpload): Promise<UploadedFile>
@@ -297,9 +297,7 @@ export function createTransport(options: TransportOptions): Transport {
         text: params.text,
         expectedHeadNodeId: params.expectedHeadNodeId,
         ...(params.files === undefined || params.files.length === 0 ? {} : { files: params.files }),
-        ...(params.skills === undefined || params.skills.length === 0
-          ? {}
-          : { skills: params.skills }),
+        ...(params.skill === undefined ? {} : { skill: params.skill }),
         ...(options.agent === undefined ? {} : { agent: options.agent }),
       })
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body

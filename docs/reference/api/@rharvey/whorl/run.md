@@ -1173,6 +1173,14 @@ One skill a person may call, as a client is shown it.
 
 #### Properties
 
+##### argumentHint?
+
+```ts
+readonly argumentHint?: string;
+```
+
+What the person types after the name, such as `[issue number]`.
+
 ##### description
 
 ```ts
@@ -1199,20 +1207,20 @@ builds it from the agent's skills.
 ##### call
 
 ```ts
-readonly call: (names, path) => Promise<readonly CalledSkill[]>;
+readonly call: (name, path) => Promise<CalledSkill>;
 ```
 
-Reads the named skills for a message that goes after `path`, ready to
-pass as the message's `skills`. A name given twice counts once. A skill
-already loaded on the path comes back without its text. Rejects with
-[UnknownSkillError](#unknownskillerror) for a name that is not in `list`, and with the
-skill's own error when its `instructions` fail.
+Reads the named skill for a message that goes after `path`, ready to
+pass as the message's `skill`. A skill already loaded on the path comes
+back without its text. Rejects with [UnknownSkillError](#unknownskillerror) for a name
+that is not in `list`, and with the skill's own error when its
+`instructions` fail.
 
 ###### Parameters
 
-###### names
+###### name
 
-readonly `string`[]
+`string`
 
 ###### path
 
@@ -1220,7 +1228,7 @@ readonly [`SkillPathMessage`](run/advanced.md#skillpathmessage)[]
 
 ###### Returns
 
-`Promise`\<readonly [`CalledSkill`](conversation.md#calledskill)[]\>
+`Promise`\<[`CalledSkill`](conversation.md#calledskill)\>
 
 ##### list
 

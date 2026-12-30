@@ -123,6 +123,8 @@ export const UNKNOWN_SKILL = 'unknown-skill'
 export interface SkillListItem {
   readonly name: string
   readonly description: string
+  /** What to type after the name, such as `[issue number]`, to show beside it in a menu. */
+  readonly argumentHint?: string
 }
 
 /**

@@ -71,8 +71,8 @@ export interface ToolPathMessage {
   readonly nodeId: NodeId
   readonly role: 'user' | 'assistant' | 'system' | 'tool'
   readonly parts: readonly ContentPart[]
-  /** The skills the person called with a `user` message. Absent when they called none. */
-  readonly skills?: readonly CalledSkill[]
+  /** The skill the person called with a `user` message. Absent when they called none. */
+  readonly skill?: CalledSkill
   /** The calls an `assistant` message asked for. Absent when it asked for none. */
   readonly toolCalls?: readonly ToolPathCall[]
   /** The call a `tool` message answers. */

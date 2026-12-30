@@ -93,11 +93,12 @@ export interface MessageNode {
   readonly role: MessageRole
   readonly parts: readonly ContentPart[]
   /**
-   * The skills the person called with this message. User nodes only. The host
-   * writes them from its own list of skills, and never from text a client
-   * sent, so the model can be told to follow them.
+   * The skill the person called with this message, which makes the message's
+   * text the skill's arguments. User nodes only. The host writes it from its
+   * own list of skills, and never from text a client sent, so the model can
+   * be told to follow it.
    */
-  readonly skills?: readonly CalledSkill[]
+  readonly skill?: CalledSkill
   /**
    * The run was cancelled or failed part-way through this message. The node
    * stays, because partial output the user already read is a fact.

@@ -891,24 +891,24 @@ describe('deleting a conversation', () => {
       expect((await getFrom(port, '/capabilities')).body).toMatchObject({
         agents: [{ skills: [{ name: 'refund-help', description: 'Explains a refund.' }] }],
       })
-      const send = (skills: unknown) =>
+      const send = (skill: unknown) =>
         postTo(port, path('messages'), {
           principal: PRINCIPAL,
           text: '',
           expectedHeadNodeId: null,
-          skills,
+          skill,
         })
-      const refused = await send(['house-tone'])
+      const refused = await send('house-tone')
       expect(refused.status).toBe(400)
       expect(JSON.stringify(refused.body)).toContain('house-tone')
-      expect((await send('refund-help')).status).toBe(400)
-      expect((await send([])).status).toBe(400)
-      expect((await send(['refund-help'])).status).toBe(202)
+      expect((await send(['refund-help'])).status).toBe(400)
+      expect((await send('')).status).toBe(400)
+      expect((await send('refund-help')).status).toBe(202)
       await settledHead(port)
       expect(JSON.stringify(model.requests[0])).toContain('Give the date it arrives.')
       const tree = await getFrom(port, `/conversations/${SCOPE.conversationId}?tenant=${TENANT}`)
       expect(tree.body).toMatchObject({
-        nodes: [{ parts: [], skills: [{ name: 'refund-help', version: '1' }] }, {}],
+        nodes: [{ parts: [], skill: { name: 'refund-help', version: '1' } }, {}],
       })
     })
   })

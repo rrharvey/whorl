@@ -363,7 +363,7 @@ function toCaseMessage(node: MessageNode): CaseMessage {
   return {
     role: node.role,
     parts: node.parts,
-    ...(node.skills === undefined ? {} : { skills: node.skills }),
+    ...(node.skill === undefined ? {} : { skill: node.skill }),
     ...(node.interrupted === undefined ? {} : { interrupted: node.interrupted }),
     ...(node.reasoning === undefined ? {} : { reasoning: node.reasoning }),
     ...(node.toolCalls === undefined ? {} : { toolCalls: node.toolCalls }),
@@ -441,9 +441,7 @@ function partsOfMessages(messages: readonly CaseMessage[]): readonly ContentPart
   for (const message of messages) {
     parts.push(...message.parts)
     if (message.reasoning !== undefined) parts.push(message.reasoning.block)
-    for (const skill of message.skills ?? []) {
-      if (skill.content !== undefined) parts.push(skill.content)
-    }
+    if (message.skill?.content !== undefined) parts.push(message.skill.content)
     for (const call of message.toolCalls ?? []) parts.push(call.arguments)
   }
   return parts

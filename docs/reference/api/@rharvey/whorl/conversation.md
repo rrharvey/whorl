@@ -891,18 +891,18 @@ readonly role: MessageRole;
 
 [`MessageDraft`](#messagedraft).[`role`](#role-2)
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly CalledSkill[];
+readonly skill?: CalledSkill;
 ```
 
-The skills the person called with this message, as `callableSkills.call`
-on the agent's run options returns them. User drafts only.
+The skill the person called with this message, as `callableSkills.call`
+on the agent's run options returns it. User drafts only.
 
 ###### Inherited from
 
-[`MessageDraft`](#messagedraft).[`skills`](#skills-2)
+[`MessageDraft`](#messagedraft).[`skill`](#skill-2)
 
 ##### toolCallId?
 
@@ -1613,18 +1613,18 @@ readonly role: MessageRole;
 
 [`MessageDraft`](#messagedraft).[`role`](#role-2)
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly CalledSkill[];
+readonly skill?: CalledSkill;
 ```
 
-The skills the person called with this message, as `callableSkills.call`
-on the agent's run options returns them. User drafts only.
+The skill the person called with this message, as `callableSkills.call`
+on the agent's run options returns it. User drafts only.
 
 ###### Inherited from
 
-[`MessageDraft`](#messagedraft).[`skills`](#skills-2)
+[`MessageDraft`](#messagedraft).[`skill`](#skill-2)
 
 ##### toolCallId?
 
@@ -1941,14 +1941,14 @@ readonly reasoning?: ProviderReasoning;
 readonly role: MessageRole;
 ```
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly CalledSkill[];
+readonly skill?: CalledSkill;
 ```
 
-The skills the person called with this message, as `callableSkills.call`
-on the agent's run options returns them. User drafts only.
+The skill the person called with this message, as `callableSkills.call`
+on the agent's run options returns it. User drafts only.
 
 ##### toolCallId?
 
@@ -2042,15 +2042,16 @@ readonly reasoning?: ProviderReasoning;
 readonly role: MessageRole;
 ```
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly CalledSkill[];
+readonly skill?: CalledSkill;
 ```
 
-The skills the person called with this message. User nodes only. The host
-writes them from its own list of skills, and never from text a client
-sent, so the model can be told to follow them.
+The skill the person called with this message, which makes the message's
+text the skill's arguments. User nodes only. The host writes it from its
+own list of skills, and never from text a client sent, so the model can
+be told to follow it.
 
 ##### toolCallId?
 

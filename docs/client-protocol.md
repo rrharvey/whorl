@@ -112,32 +112,32 @@ run's stream, and one without counts on the conversation's.
 
 <!-- generated: client-events. Run pnpm docs:generate to update it, never edit it by hand. -->
 
-| Event                      | Stream                 | Payload fields                                                                                                                                     |
-| -------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message.appended`         | conversation           | `nodeId`, `role`, `parts`, and optional `parentNodeId`, `skills`, `interrupted`, `reasoning`, `toolCalls`, `toolCallId`, `isError`, `fromToolCall` |
-| `branch.created`           | conversation           | `fromNodeId`, `reason`                                                                                                                             |
-| `path.moved`               | conversation           | `toNodeId`, and optional `fromNodeId`                                                                                                              |
-| `run.status.changed`       | conversation           | `runId`, `status`, and optional `toolCallId`, `waitingFor`                                                                                         |
-| `tool.call.expired`        | conversation           | `name`, `runId`, `waitedMs`, `timeoutMs`                                                                                                           |
-| `run.started`              | run                    | `runKind`                                                                                                                                          |
-| `run.completed`            | run                    | `stepCount`, and optional `endedBy`                                                                                                                |
-| `run.failed`               | run                    | `code`, `message`, and optional `retriable`                                                                                                        |
-| `run.cancelled`            | run                    | `parts`, `deltaCount`, and optional `usage`, `firstTokenAt`, `lastTokenAt`                                                                         |
-| `run.paused`               | run, in a step         | `stepIndex`, `head`, and optional `waitingFor`                                                                                                     |
-| `run.progress`             | none, sent live only   | `index`, `data`                                                                                                                                    |
-| `step.started`             | run, in a step         | `stepIndex`                                                                                                                                        |
-| `step.completed`           | run, in a step         | `stepIndex`                                                                                                                                        |
-| `step.failed`              | run                    | `code`, `message`, `stepIndex`, and optional `retriable`                                                                                           |
-| `context.compacted`        | run                    | `substitutions`, `runId`                                                                                                                           |
-| `model.response.completed` | run, in a step         | `stopReason`, `usage`, `deltaCount`, and optional `firstTokenAt`, `lastTokenAt`                                                                    |
-| `model.response.failed`    | run, in a step         | `code`, `message`, `parts`, `deltaCount`, and optional `retriable`, `usage`, `firstTokenAt`, `lastTokenAt`                                         |
-| `model.output.delta`       | none, sent live only   | `anchorId`, `deltaIndex`, `text`                                                                                                                   |
-| `tool.call.requested`      | run, for one tool call | `name`, `arguments`, and optional `candidateIds`                                                                                                   |
-| `tool.call.authorized`     | run, for one tool call | `decidedBy`                                                                                                                                        |
-| `tool.call.denied`         | run, for one tool call | `code`, `message`, and optional `retriable`                                                                                                        |
-| `tool.call.started`        | run, for one tool call | `name`                                                                                                                                             |
-| `tool.call.completed`      | run, for one tool call | `name`, `result`, `isError`, `durationMs`, `fulfilledBy`, and optional `endTurn`                                                                   |
-| `tool.call.failed`         | run, for one tool call | `code`, `message`, `name`, `durationMs`, and optional `retriable`, `fulfilledBy`                                                                   |
+| Event                      | Stream                 | Payload fields                                                                                                                                    |
+| -------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message.appended`         | conversation           | `nodeId`, `role`, `parts`, and optional `parentNodeId`, `skill`, `interrupted`, `reasoning`, `toolCalls`, `toolCallId`, `isError`, `fromToolCall` |
+| `branch.created`           | conversation           | `fromNodeId`, `reason`                                                                                                                            |
+| `path.moved`               | conversation           | `toNodeId`, and optional `fromNodeId`                                                                                                             |
+| `run.status.changed`       | conversation           | `runId`, `status`, and optional `toolCallId`, `waitingFor`                                                                                        |
+| `tool.call.expired`        | conversation           | `name`, `runId`, `waitedMs`, `timeoutMs`                                                                                                          |
+| `run.started`              | run                    | `runKind`                                                                                                                                         |
+| `run.completed`            | run                    | `stepCount`, and optional `endedBy`                                                                                                               |
+| `run.failed`               | run                    | `code`, `message`, and optional `retriable`                                                                                                       |
+| `run.cancelled`            | run                    | `parts`, `deltaCount`, and optional `usage`, `firstTokenAt`, `lastTokenAt`                                                                        |
+| `run.paused`               | run, in a step         | `stepIndex`, `head`, and optional `waitingFor`                                                                                                    |
+| `run.progress`             | none, sent live only   | `index`, `data`                                                                                                                                   |
+| `step.started`             | run, in a step         | `stepIndex`                                                                                                                                       |
+| `step.completed`           | run, in a step         | `stepIndex`                                                                                                                                       |
+| `step.failed`              | run                    | `code`, `message`, `stepIndex`, and optional `retriable`                                                                                          |
+| `context.compacted`        | run                    | `substitutions`, `runId`                                                                                                                          |
+| `model.response.completed` | run, in a step         | `stopReason`, `usage`, `deltaCount`, and optional `firstTokenAt`, `lastTokenAt`                                                                   |
+| `model.response.failed`    | run, in a step         | `code`, `message`, `parts`, `deltaCount`, and optional `retriable`, `usage`, `firstTokenAt`, `lastTokenAt`                                        |
+| `model.output.delta`       | none, sent live only   | `anchorId`, `deltaIndex`, `text`                                                                                                                  |
+| `tool.call.requested`      | run, for one tool call | `name`, `arguments`, and optional `candidateIds`                                                                                                  |
+| `tool.call.authorized`     | run, for one tool call | `decidedBy`                                                                                                                                       |
+| `tool.call.denied`         | run, for one tool call | `code`, `message`, and optional `retriable`                                                                                                       |
+| `tool.call.started`        | run, for one tool call | `name`                                                                                                                                            |
+| `tool.call.completed`      | run, for one tool call | `name`, `result`, `isError`, `durationMs`, `fulfilledBy`, and optional `endTurn`                                                                  |
+| `tool.call.failed`         | run, for one tool call | `code`, `message`, `name`, `durationMs`, and optional `retriable`, `fulfilledBy`                                                                  |
 
 <!-- end generated -->
 
@@ -295,19 +295,19 @@ anchor tells the client it joined part way.
 
 <!-- generated: client-routes. Run pnpm docs:generate to update it, never edit it by hand. -->
 
-| Route                                   | Request fields                                                                       | Success                                                                | Head guard |
-| --------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ---------- |
-| `POST /conversations/{id}/messages`     | `text`, `expectedHeadNodeId`, and optional `agent`, `skills`, `files`                | 202 `runId`, `head`, `seq`                                             | yes        |
-| `POST /conversations/{id}/branches`     | `text`, `expectedHeadNodeId`, `fromNodeId`, `reason`, and optional `skills`, `files` | 200 `head`, `seq`                                                      | yes        |
-| `POST /conversations/{id}/path`         | `toNodeId`, `expectedHeadNodeId`                                                     | 200 `head`, `seq`                                                      | yes        |
-| `POST /conversations/{id}/deletion`     | `reason`                                                                             | 200 `seq`                                                              | no         |
-| `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`                                             | 202 `runId`                                                            | no         |
-| `POST /runs/{runId}/tool-decision`      | `conversationId`, `toolCallId`, `decision`                                           | 202 `runId`                                                            | no         |
-| `POST /runs/{runId}/cancel`             | optional `conversationId`                                                            | 202 `runId`                                                            | no         |
-| `GET /conversations`                    | optional `agent`, `archived`, `limit`, `cursor`                                      | 200 `conversations`, and optional `nextCursor`                         | no         |
-| `GET /runs/{runId}?conversationId={id}` | none                                                                                 | 200 `runId`, `finished`, `pausedToolCallId`, and optional `waitingFor` | no         |
-| `GET /conversations/{id}/skills`        | none                                                                                 | 200 `skills`                                                           | no         |
-| `POST /conversations/{id}/blobs`        | none                                                                                 | 201 `uri`, `mediaType`, `bytes`, `hash`, and optional `name`           | no         |
+| Route                                   | Request fields                                                                      | Success                                                                | Head guard |
+| --------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------- |
+| `POST /conversations/{id}/messages`     | `text`, `expectedHeadNodeId`, and optional `agent`, `skill`, `files`                | 202 `runId`, `head`, `seq`                                             | yes        |
+| `POST /conversations/{id}/branches`     | `text`, `expectedHeadNodeId`, `fromNodeId`, `reason`, and optional `skill`, `files` | 200 `head`, `seq`                                                      | yes        |
+| `POST /conversations/{id}/path`         | `toNodeId`, `expectedHeadNodeId`                                                    | 200 `head`, `seq`                                                      | yes        |
+| `POST /conversations/{id}/deletion`     | `reason`                                                                            | 200 `seq`                                                              | no         |
+| `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`                                            | 202 `runId`                                                            | no         |
+| `POST /runs/{runId}/tool-decision`      | `conversationId`, `toolCallId`, `decision`                                          | 202 `runId`                                                            | no         |
+| `POST /runs/{runId}/cancel`             | optional `conversationId`                                                           | 202 `runId`                                                            | no         |
+| `GET /conversations`                    | optional `agent`, `archived`, `limit`, `cursor`                                     | 200 `conversations`, and optional `nextCursor`                         | no         |
+| `GET /runs/{runId}?conversationId={id}` | none                                                                                | 200 `runId`, `finished`, `pausedToolCallId`, and optional `waitingFor` | no         |
+| `GET /conversations/{id}/skills`        | none                                                                                | 200 `skills`                                                           | no         |
+| `POST /conversations/{id}/blobs`        | none                                                                                | 201 `uri`, `mediaType`, `bytes`, `hash`, and optional `name`           | no         |
 
 <!-- end generated -->
 
@@ -344,13 +344,18 @@ row whose id it already shows. A host whose storage cannot page this way answers
 
 ## Skills a person may call
 
-`GET /conversations/{id}/skills` answers with `skills`, the `name` and `description` of each
-[skill](./skills.md) a person may call here. It works before the first message, when an optional
-`?agent=` names the agent the conversation will start with. A send or a branch then lists the names
-it calls in `skills`, and its `text` may be empty. Any other name gets
-`400 {"error":"unknown-skill","skill":...}` and nothing is written. The answer is the same for a
-skill only the model may load, so a client cannot learn that one exists. The message on the stream
-carries the names in `skills`, and never the text the model reads for them.
+`GET /conversations/{id}/skills` answers with `skills`: the `name`, `description` and optional
+`argumentHint` of each [skill](./skills.md) a person may call here. It works before the first
+message, when an optional `?agent=` names the agent the conversation will start with.
+
+A send or a branch calls one by naming it in `skill`. Its `text` is then the skill's arguments, and
+may be empty. The host never reads a call out of `text`, because it cannot tell a command from a
+message that starts with a slash. A client that takes typed commands splits `/name arguments` itself.
+
+Any name not in the list gets `400 {"error":"unknown-skill","skill":...}` and nothing is written.
+The answer is the same for a skill only the model may load, so a client cannot learn that one
+exists. The message on the stream carries `skill` with the name, and never the text the model reads
+for it.
 
 ## Files
 

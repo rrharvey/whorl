@@ -49,8 +49,11 @@ export interface ClientMessageNode {
   readonly parentNodeId?: NodeId
   readonly role: MessageRole
   readonly parts: readonly ClientContent[]
-  /** The skills the person called with this message, by name. Their instructions stay on the server. */
-  readonly skills?: readonly { readonly name: string }[]
+  /**
+   * The skill the person called with this message, by name. The message's
+   * text is the skill's arguments. The instructions stay on the server.
+   */
+  readonly skill?: { readonly name: string }
   readonly interrupted?: boolean
   readonly reasoning?: ClientProviderReasoning
   readonly toolCalls?: readonly ClientToolCall[]
@@ -123,9 +126,7 @@ export function projectMessageNode(
     ...(node.parentNodeId === undefined ? {} : { parentNodeId: node.parentNodeId }),
     role: node.role,
     parts: node.parts.map((part) => projectContent(part, revealTags)),
-    ...(node.skills === undefined
-      ? {}
-      : { skills: node.skills.map((skill) => ({ name: skill.name })) }),
+    ...(node.skill === undefined ? {} : { skill: { name: node.skill.name } }),
     ...(node.interrupted === undefined ? {} : { interrupted: node.interrupted }),
     ...(node.reasoning === undefined
       ? {}

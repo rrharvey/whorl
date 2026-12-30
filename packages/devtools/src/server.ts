@@ -954,16 +954,13 @@ function capabilityOf(name: string | undefined, agent: HostOptions) {
   }
 }
 
-/** The optional `skills` of a message: the names of the skills it calls. */
-function readSkills(value: unknown): readonly string[] {
-  if (value === undefined) return []
-  const names: readonly unknown[] = Array.isArray(value) ? value : [undefined]
-  return names.map((name) => {
-    if (typeof name !== 'string' || name === '') {
-      throw new HttpError(400, '"skills" must be a list of names')
-    }
-    return name
-  })
+/** The optional `skill` of a message: the name of the skill it calls. */
+function readSkill(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value === '') {
+    throw new HttpError(400, '"skill" must be the name of a skill')
+  }
+  return value
 }
 
 async function handleSendMessage(
@@ -989,9 +986,9 @@ async function handleSendMessage(
     throw new HttpError(400, '"agent" must be a string')
   }
   const files = await readFiles(driver, scope, body['files'])
-  const skills = readSkills(body['skills'])
-  if (text === '' && files.length === 0 && skills.length === 0) {
-    throw new HttpError(400, '"text", "files" or "skills" is required')
+  const skill = readSkill(body['skill'])
+  if (text === '' && files.length === 0 && skill === undefined) {
+    throw new HttpError(400, '"text", "files" or "skill" is required')
   }
   const context = {
     traceId: traceId(`trace_${ulid()}`),
@@ -1001,7 +998,7 @@ async function handleSendMessage(
   return sendMessage(driver, writers, host, scope, context, {
     text,
     ...(files.length === 0 ? {} : { files }),
-    ...(skills.length === 0 ? {} : { skills }),
+    ...(skill === undefined ? {} : { skill }),
     expectedHeadNodeId,
     ...(fork === undefined ? {} : { fork }),
     ...(agent === undefined ? {} : { agent }),

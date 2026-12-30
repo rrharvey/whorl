@@ -112,15 +112,24 @@ describe('GET /conversations/:id/skills', () => {
 describe('a message that calls a skill', () => {
   it('gives the model its instructions, and needs no text', async () => {
     const { host, model } = setup()
-    const sent = await call(host, 'c1/messages', first({ text: '', skills: ['refund-help'] }))
+    const sent = await call(host, 'c1/messages', first({ text: '', skill: 'refund-help' }))
     expect(sent.status).toBe(202)
     await vi.waitFor(() => expect(model.requests).toHaveLength(1))
     expect(JSON.stringify(model.requests[0])).toContain('Give the date it arrives.')
   })
 
+  it('never reads a call out of the text', async () => {
+    const { host, model } = setup()
+    await call(host, 'c1/messages', first({ text: '/refund-help order 12' }))
+    await vi.waitFor(() => expect(model.requests).toHaveLength(1))
+    const read = JSON.stringify(model.requests[0])
+    expect(read).toContain('/refund-help order 12')
+    expect(read).not.toContain('Give the date it arrives.')
+  })
+
   it.each(['house-tone', 'no-such-skill'])('refuses %s, and writes nothing', async (name) => {
     const { host } = setup()
-    expect(await call(host, 'c1/messages', first({ skills: [name] }))).toStrictEqual({
+    expect(await call(host, 'c1/messages', first({ skill: name }))).toStrictEqual({
       status: 400,
       body: { error: 'unknown-skill', skill: name },
     })
@@ -128,9 +137,9 @@ describe('a message that calls a skill', () => {
     expect((await call(host, 'c1/messages', first({}))).status).toBe(202)
   })
 
-  it.each([['refund-help'], [[1]], [['']]])('refuses a skills field of %j', async (skills) => {
+  it.each([[['refund-help']], [1], ['']])('refuses a skill field of %j', async (skill) => {
     const { host } = setup()
-    expect((await call(host, 'c1/messages', first({ skills }))).status).toBe(400)
+    expect((await call(host, 'c1/messages', first({ skill }))).status).toBe(400)
   })
 
   it('takes a skill on a new branch, and says so before an unknown one', async () => {
@@ -139,23 +148,23 @@ describe('a message that calls a skill', () => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a 202 body
     const { head } = sent as { head: string }
     let expected = head
-    const branch = (skills: readonly string[]) =>
+    const branch = (skill: string) =>
       call(host, 'c1/branches', {
         text: 'again',
         expectedHeadNodeId: expected,
         fromNodeId: head,
         reason: 'edit',
-        skills,
+        skill,
       })
     // The run moves the head, so ask until the branch lands on it.
     await vi.waitFor(async () => {
-      const answer = await branch(['refund-help'])
+      const answer = await branch('refund-help')
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a refusal or a success, both with string ids
       const body = answer.body as { actualHead?: string; head?: string }
       expected = body.actualHead ?? body.head ?? expected
       expect(answer.status).toBe(200)
     })
-    expect((await branch(['house-tone'])).body).toStrictEqual({
+    expect((await branch('house-tone')).body).toStrictEqual({
       error: 'unknown-skill',
       skill: 'house-tone',
     })
@@ -175,12 +184,12 @@ describe('the browser client', () => {
       conversationId: 'c1',
     })
     expect(await client.listSkills()).toStrictEqual([REFUND_ROW])
-    await client.sendMessage('where is it?', { skills: ['refund-help'] })
+    await client.sendMessage('where is it?', { skill: 'refund-help' })
     await vi.waitFor(() => expect(client.getState().messages).toHaveLength(2))
     const state = client.getState()
-    expect(state.messages[0]?.skills).toStrictEqual([{ name: 'refund-help' }])
+    expect(state.messages[0]?.skill).toStrictEqual({ name: 'refund-help' })
     expect(JSON.stringify([...state.tree.nodes.values()])).not.toContain('Give the date')
-    await expect(client.sendMessage('hi', { skills: ['house-tone'] })).rejects.toMatchObject({
+    await expect(client.sendMessage('hi', { skill: 'house-tone' })).rejects.toMatchObject({
       status: 400,
       body: { error: 'unknown-skill' },
     })

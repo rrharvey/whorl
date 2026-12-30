@@ -47,6 +47,7 @@ export const FIELD_WORDS = {
   restatementSteps: 'steps between repeats',
   includeInterrupted: 'keeps cut-off messages',
   rngSeed: 'random seed',
+  skill: 'skill',
   skills: 'skills',
   substitutions: 'summaries used',
   assembledAt: 'built at',

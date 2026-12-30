@@ -201,19 +201,17 @@ describe('a tool a skill holds back', () => {
 
   it('is offered from the first step when the user called its skill', async () => {
     const { store, conversation } = await asked()
-    const skills = [
-      {
-        name: 'storm-safety',
-        version: '1',
-        content: inlineText(markSkill('storm-safety', '1', 'Lead with the warning.')),
-      },
-    ]
+    const skill = {
+      name: 'storm-safety',
+      version: '1',
+      content: inlineText(markSkill('storm-safety', '1', 'Lead with the warning.')),
+    }
     const sent = await conversation.appendMessage({
       ...USER,
       expectedHeadNodeId: conversation.head,
       role: 'user',
       parts: [],
-      skills,
+      skill,
     })
     expect(sent.ok).toBe(true)
     const { renderer, offered } = watchingTools()

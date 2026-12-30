@@ -48,6 +48,16 @@ function sent(): { readonly path: string; readonly body: unknown } {
 const trouble = (container: HTMLElement): string =>
   container.querySelector('.composer-trouble')?.textContent ?? ''
 
+const skilled: ConversationAgent = {
+  missing: false,
+  skills: [
+    { name: 'refund-help', description: 'Explains a refund.', argumentHint: '[order number]' },
+    { name: 'packing-list', description: 'Writes a packing list.' },
+  ],
+}
+const listed = (container: HTMLElement) =>
+  [...container.querySelectorAll('.composer-skills li')].map((row) => row.textContent)
+
 describe('Composer', () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -79,41 +89,85 @@ describe('Composer', () => {
     })
   })
 
-  it('sends a picked skill with the message, or on its own', async () => {
-    const { container, form } = open('n2', false, undefined, {
-      missing: false,
-      skills: [
-        { name: 'refund-help', description: 'Explains a refund.' },
-        { name: 'packing-list', description: 'Writes a packing list.' },
-      ],
-    })
-    const menu = container.querySelector<HTMLSelectElement>('.composer-skill')
-    if (menu === null) throw new Error('no skill menu')
-    for (const value of ['refund-help', 'packing-list', 'refund-help']) {
-      fireEvent.change(menu, { target: { value } })
-    }
-    const chips = () => [...container.querySelectorAll('.composer-file')].map((c) => c.textContent)
-    expect(chips()).toEqual(['/refund-help×', '/packing-list×'])
-    const remove = container.querySelector('[aria-label="remove the skill packing-list"]')
-    if (remove === null) throw new Error('no remove button')
-    fireEvent.click(remove)
+  it('lists the skills when a slash is typed, and narrows as the name grows', () => {
+    const { container, box } = open('n2', false, undefined, skilled)
+    expect(box.placeholder).toBe('Say something… Type / for skills.')
+    expect(listed(container)).toEqual([])
+    fireEvent.input(box, { target: { value: '/' } })
+    expect(listed(container)).toEqual([
+      '/refund-help [order number]Explains a refund.',
+      '/packing-listWrites a packing list.',
+    ])
+    fireEvent.input(box, { target: { value: '/pa' } })
+    expect(listed(container)).toEqual(['/packing-listWrites a packing list.'])
+    // Past the name, the list is done.
+    fireEvent.input(box, { target: { value: '/packing-list three days' } })
+    expect(listed(container)).toEqual([])
+    fireEvent.input(box, { target: { value: 'what does / mean?' } })
+    expect(listed(container)).toEqual([])
+  })
+
+  it('picks a skill with the keys or the mouse, and sends nothing yet', () => {
+    const { container, box } = open('n2', false, undefined, skilled)
+    fireEvent.input(box, { target: { value: '/' } })
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(container.querySelector('[aria-selected="true"]')?.textContent).toContain('packing-list')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(box.value).toBe('/packing-list ')
+    fireEvent.input(box, { target: { value: '/' } })
+    const [first] = container.querySelectorAll('.composer-skills li')
+    if (first === undefined) throw new Error('no list')
+    fireEvent.mouseDown(first)
+    expect(box.value).toBe('/refund-help ')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('shuts the list on Escape until the text changes', () => {
+    const { container, box } = open('n2', false, undefined, skilled)
+    fireEvent.input(box, { target: { value: '/' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(listed(container)).toEqual([])
+    fireEvent.input(box, { target: { value: '/r' } })
+    expect(listed(container)).toHaveLength(1)
+  })
+
+  it('sends a typed call as the skill and its arguments', async () => {
+    const { box, form } = open('n2', false, undefined, skilled)
+    fireEvent.input(box, { target: { value: '/refund-help order 12' } })
     fireEvent.submit(form)
     await vi.waitFor(() => {
       expect(fetch).toHaveBeenCalled()
     })
     expect(sent().body).toEqual({
       principal: 'devtools',
-      text: '',
+      text: 'order 12',
       expectedHeadNodeId: 'n2',
-      skills: ['refund-help'],
-    })
-    await vi.waitFor(() => {
-      expect(chips()).toEqual([])
+      skill: 'refund-help',
     })
   })
 
-  it('has no skill menu when a person may call none', () => {
-    expect(open('n2').container.querySelector('.composer-skill')).toBeNull()
+  it('sends a name typed in full on Enter, with no arguments', async () => {
+    const { box } = open('n2', false, undefined, skilled)
+    fireEvent.input(box, { target: { value: '/packing-list' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled()
+    })
+    expect(sent().body).toMatchObject({ text: '', skill: 'packing-list' })
+  })
+
+  it('sends a slash that names no skill as an ordinary message', async () => {
+    const { box, form } = open('n2', false, undefined, skilled)
+    fireEvent.input(box, { target: { value: '/etc/hosts is empty' } })
+    fireEvent.submit(form)
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled()
+    })
+    expect(sent().body).toEqual({
+      principal: 'devtools',
+      text: '/etc/hosts is empty',
+      expectedHeadNodeId: 'n2',
+    })
   })
 
   it('names the agent it talks to, and sends the name only with the first message', async () => {

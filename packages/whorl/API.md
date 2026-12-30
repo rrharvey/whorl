@@ -688,7 +688,9 @@ Stable. Imported from `@rharvey/whorl/client`. The [reference page](../../docs/r
 - interface `ConversationListItem`: One conversation in the list `GET /conversations` answers with.
 - interface `ConversationListPage`: One page of the conversation list, most recently active first.
 - interface `MessageFile`: One entry of a message's `files`: the uri the upload answered with, the media type, and the name.
+- function `parseSkillCall(text: string, skills: readonly { name: string }[]): SkillCall | undefined`: Reads `/name arguments` as a call to one of `skills`.
 - interface `RedactedContent`: Metadata only.
+- interface `SkillCall`: A skill call read from typed text: the skill's name, and the rest of the text as its arguments.
 - interface `SkillListItem`: One skill a person may call, in the list `GET /conversations/{id}/skills` answers with.
 - function `toClientEvent(event: WhorlEvent, options: ClientProjectionOptions): ClientEvent | undefined`: Turns one raw event into what the client-stream sink may forward, or `undefined` when the event is not client surface at all.
 - interface `UploadedFile`: What `POST /conversations/{id}/blobs` answers with: the uri a message names the file by, and what the host measured.
@@ -1042,10 +1044,12 @@ Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/
 - re-export `MessageFile`
 - class `NoSuchRunError`: `GET /runs/:id` — `404 {error: 'no-such-run'}`.
 - class `OtherAgentError`: `409 {error: 'other-agent', agent}`: the conversation belongs to an agent other than the one this message named, or one this host does not serve.
+- re-export `parseSkillCall`
 - function `pathTo(tree: ConversationTree, node: NodeId | undefined): readonly ClientMessageNode[]`: The messages from a root down to `node`, oldest first.
 - type `RequestHeaders`: Headers sent on every request, the event stream included.
 - class `RunNotRunningError`: `POST /runs/:id/cancel` — `404 {error: 'not-running'}`.
 - interface `SendMessageOptions`: What goes with a message beside its text.
+- re-export `SkillCall`
 - re-export `SkillListItem`
 - class `StaleHeadConflict`: `POST /conversations/:id/messages` — `409 {error: 'stale-head', actualHead}`.
 - interface `ToolCallProgress`: Where one tool call stands, as far as the client has seen.

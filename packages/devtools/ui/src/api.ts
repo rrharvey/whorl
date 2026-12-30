@@ -154,6 +154,8 @@ export function setConversationArchived(
 export interface SkillChoice {
   readonly name: string
   readonly description: string
+  /** What to type after the name, such as `[issue number]`. */
+  readonly argumentHint?: string
 }
 
 /** What this server lets the screen do: send and archive (`write`), and delete. */
@@ -394,8 +396,8 @@ export interface SendMessageRequest {
   readonly agent?: string
   /** Files uploaded with `uploadFile`, sent as parts of the message after its text. */
   readonly files?: readonly MessageFile[]
-  /** The names of the skills this message calls. */
-  readonly skills?: readonly string[]
+  /** The name of the skill this message calls, which makes `text` its arguments. */
+  readonly skill?: string
 }
 
 /** A file a message carries, as `uploadFile` answered it. */

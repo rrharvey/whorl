@@ -20,7 +20,7 @@
  */
 
 import type { CalledSkill } from '../conversation/index.js'
-import type { CallableSkills, SkillCatalogEntry } from '../run/index.js'
+import type { CallableSkill, CallableSkills, SkillCatalogEntry } from '../run/index.js'
 import { contentLabel, inlineText } from '../run/content.js'
 import {
   keptSkillLoads,
@@ -43,6 +43,7 @@ export const DEFAULT_SKILL_LIMIT = 4
 
 /** The longest description the Agent Skills format allows. */
 const MAX_DESCRIPTION_LENGTH = 1024
+const MAX_ARGUMENT_HINT_LENGTH = 200
 
 /**
  * A name the Agent Skills format allows: lowercase letters, digits and single
@@ -91,6 +92,12 @@ export interface Skill {
    * so write those for users to read.
    */
   readonly calledBy?: 'model' | 'person' | 'both'
+  /**
+   * What a person types after the skill's name, such as `[issue number]`.
+   * Clients show it beside the name. It is a hint only: whatever text comes
+   * with the call reaches the model as the skill's arguments.
+   */
+  readonly argumentHint?: string
   /**
    * It goes on the `<skill>` tag, so the record shows which text the model
    * read, and a skill loaded at an older version loads again. Leave it out and
@@ -152,6 +159,14 @@ export function checkSkills(skills: readonly Skill[], skillLimit: number): void 
       (typeof skill.version !== 'string' || skill.version.trim() === '')
     ) {
       issues.push(`${label}: the version, when given, must be a non-empty string`)
+    }
+    if (
+      skill.argumentHint !== undefined &&
+      (typeof skill.argumentHint !== 'string' ||
+        skill.argumentHint.trim() === '' ||
+        skill.argumentHint.length > MAX_ARGUMENT_HINT_LENGTH)
+    ) {
+      issues.push(`${label}: the argumentHint, when given, must be 1 to 200 characters`)
     }
     if (skill.calledBy !== undefined && !CALLERS.has(skill.calledBy)) {
       issues.push(`${label}: calledBy must be "model", "person" or "both"`)
@@ -226,27 +241,21 @@ export function callableSkills(
   if (callable.length === 0) return undefined
   const byName = new Map(callable.map((skill) => [skill.name, skill]))
   return {
-    list: callable.map(({ name, description }) => ({ name, description })),
-    call: async (names, path) => {
-      const called = [...new Set(names)].map((name) => {
-        const skill = byName.get(name)
-        if (skill === undefined) throw new UnknownSkillError(name)
-        return skill
-      })
-      // The other skills called now are newer than any earlier load, and may
-      // push it past the limit. So only a load that stays kept beside them
-      // counts as loaded.
-      const limit = skillLimit - (called.length - 1)
-      return Promise.all(
-        called.map(async (skill): Promise<CalledSkill> => {
-          const { version, read } = await openSkill(skill)
-          if (isLoaded(path, skill.name, version, limit)) return { name: skill.name, version }
-          const content = inlineText(markSkill(skill.name, version, await read()), ['internal'])
-          return { name: skill.name, version, content }
-        }),
-      )
+    list: callable.map(asListed),
+    call: async (name, path): Promise<CalledSkill> => {
+      const skill = byName.get(name)
+      if (skill === undefined) throw new UnknownSkillError(name)
+      const { version, read } = await openSkill(skill)
+      if (isLoaded(path, name, version, skillLimit)) return { name, version }
+      const content = inlineText(markSkill(name, version, await read()), ['internal'])
+      return { name, version, content }
     },
   }
+}
+
+/** A skill as a client is shown it. */
+function asListed({ name, description, argumentHint }: Skill): CallableSkill {
+  return argumentHint === undefined ? { name, description } : { name, description, argumentHint }
 }
 
 /**
@@ -372,7 +381,7 @@ function readSkillFileTool(skills: readonly Skill[]): ToolHandler {
       // has called it in this conversation.
       const known = (entry: Skill): boolean =>
         entry.calledBy !== 'person' ||
-        context.path.some((message) => message.skills?.some((each) => each.name === entry.name))
+        context.path.some((message) => message.skill?.name === entry.name)
       if (skill === undefined || !known(skill)) {
         const names = withFiles.filter(known).map((entry) => entry.name)
         const listed = names.length === 0 ? '' : ` The skills with files are: ${names.join(', ')}.`

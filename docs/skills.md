@@ -68,37 +68,58 @@ The description decides whether the model loads the skill, so say when to use it
   for a task someone should choose to start, such as closing an account.
 - **`'both'`:** either can call it.
 
-A call goes along with a message, and the text may be empty:
+A person calls one skill with a message, and the message's text becomes the skill's arguments. So
+`/fix-issue 123` in a chat box means the skill `fix-issue` with the arguments `123`. The text may be
+empty.
 
 <!-- docs-check setup
 import { defineAgent, startConversation } from '@rharvey/whorl'
 import type { ModelProvider } from '@rharvey/whorl/run'
-import { createConversationClient } from '@rharvey/whorl/browser'
 declare const provider: ModelProvider
 const agent = defineAgent({ model: 'any-model', systemPrompt: 'Help with trips.' })
 const chat = await startConversation(agent, provider)
+-->
+
+```ts
+await chat.send('Is Saturday safe?', { skill: 'storm-safety' })
+```
+
+### Slash commands in your page
+
+Your page reads the command, and the server never does. Only the page knows whether the user picked
+a command or wrote a message that happens to start with a slash, such as `/etc/hosts is empty`.
+`parseSkillCall` does the reading for you:
+
+<!-- docs-check setup
+import { createConversationClient, parseSkillCall } from '@rharvey/whorl/browser'
+declare const typed: string
 const client = createConversationClient({ baseUrl: '/whorl', conversationId: 'c1' })
 -->
 
 ```ts
-// On your server
-await chat.send('Is Saturday safe?', { skills: ['storm-safety'] })
+const skills = await client.listSkills() // [{ name, description, argumentHint? }]
 
-// In the browser, or from useConversation in React
-const skills = await client.listSkills() // [{ name, description }]
-await client.sendMessage('Is Saturday safe?', { skills: ['storm-safety'] })
+const call = parseSkillCall(typed, skills) // '/storm-safety Is Saturday safe?'
+if (call) await client.sendMessage(call.text, { skill: call.skill })
+else await client.sendMessage(typed)
 ```
 
-`listSkills` gives you what to put in a menu, and it works before the first message. It lists only
-the skills a person may call, so write their descriptions for your users to read too. Calling any
-other name fails, and nothing is saved. Typing `/storm-safety` does nothing by itself. If you want
-slash commands, have your page turn the text into `skills`.
+- **`listSkills` gives you what to show when the user types a slash.** It works before the first
+  message, and lists only the skills a person may call. Write their descriptions for your users.
+- **`parseSkillCall` returns nothing unless the text starts with `/` and a listed name,** so any
+  other message is sent as written.
+- **`argumentHint` on a skill,** such as `'[day]'`, tells the user what to type after the name. It
+  comes back from `listSkills`.
+- **A button works too.** Pass `skill` yourself, with no slash anywhere.
 
-The model reads the skill just before the user's words, from its first call on. It counts as loaded
-like any other, so its tools are offered and the model doesn't need to load it again. The user's page
-gets the skill's name on the message, never its text.
+Calling a skill the user may not call fails, and nothing is saved. `useConversation` in React has
+the same `listSkills` and `sendMessage`.
 
-In `whorl-dev`, use the skill menu beside the message box.
+The model reads the skill, then the arguments, from its first call on. It counts as loaded like any
+other, so its tools are offered and the model doesn't need to load it again. The user's page gets
+the skill's name on the message, never its text.
+
+In `whorl-dev`, type `/` in the message box to see the skills.
 
 ## What the model sees
 
@@ -123,16 +144,20 @@ Reference files for this skill. Read one with the read_skill_file tool when you 
 </skill>
 ```
 
-When a user calls a skill, the same text comes at the start of their message:
+When a user calls a skill, the same text comes at the start of their message, and what they typed
+follows it:
 
 ```text
-The user called the skill storm-safety with this message. Follow its instructions.
+The user called the skill storm-safety. Follow its instructions.
 <skill name="storm-safety" version="sha256:9f2c41d07ab3">
 ...
 </skill>
+ARGUMENTS: Is Saturday safe?
 ```
 
-If that text is already in view, a short line points back to it, so you don't pay for it twice.
+The arguments stay outside the tag, so the model reads them as the user's words and never as your
+instructions. If the skill's text is already in view, a short line points back to it and only the
+new arguments are sent.
 
 The model is told to follow what is inside a `<skill>` tag. No other text can pretend to be a skill,
 because Whorl escapes that tag everywhere else.

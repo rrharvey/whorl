@@ -180,11 +180,12 @@ describe('replaying a recorded run', () => {
   })
 
   it('copies the skills the recorded message called', async () => {
-    const skills = [STORM_CALLED]
-    const recorded = await recordRun(driver, SEARCHED, countingTools().registry, { skills })
+    const recorded = await recordRun(driver, SEARCHED, countingTools().registry, {
+      skill: STORM_CALLED,
+    })
     await replay(recorded.runId, SEARCHED)
     const replayed = await foldStream(driver, { scope: 'conversation', ...REPLAY_SCOPE })
-    expect([...replayed.nodes.values()][0]?.skills).toStrictEqual(skills)
+    expect([...replayed.nodes.values()][0]?.skill).toStrictEqual(STORM_CALLED)
   })
 
   it('answers every call from the recording and names the call that answered', async () => {

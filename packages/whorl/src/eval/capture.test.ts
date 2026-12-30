@@ -421,7 +421,7 @@ describe('captureCase', () => {
   })
 
   it('copies the skills a message called, text and all', async () => {
-    const recorded = await recordRun(driver, SEARCHED, failingTools(), { skills: [STORM_CALLED] })
+    const recorded = await recordRun(driver, SEARCHED, failingTools(), { skill: STORM_CALLED })
     const outcome = await captureCase({
       driver,
       store,
@@ -432,7 +432,7 @@ describe('captureCase', () => {
       now: NOW,
     })
     if (!outcome.ok) throw new Error(outcome.code)
-    expect(outcome.case.content?.transcript[0]?.skills).toStrictEqual([STORM_CALLED])
+    expect(outcome.case.content?.transcript[0]?.skill).toStrictEqual(STORM_CALLED)
   })
 
   it('copies what makes a message more than its text', async () => {

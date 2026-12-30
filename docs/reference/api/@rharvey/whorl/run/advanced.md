@@ -706,10 +706,10 @@ readonly parts: readonly ContentPart[];
 readonly role: string;
 ```
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly CalledSkill[];
+readonly skill?: CalledSkill;
 ```
 
 ##### toolCallId?

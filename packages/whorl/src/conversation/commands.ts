@@ -47,10 +47,10 @@ export interface MessageDraft {
   readonly role: MessageRole
   readonly parts: readonly ContentPart[]
   /**
-   * The skills the person called with this message, as `callableSkills.call`
-   * on the agent's run options returns them. User drafts only.
+   * The skill the person called with this message, as `callableSkills.call`
+   * on the agent's run options returns it. User drafts only.
    */
-  readonly skills?: readonly CalledSkill[]
+  readonly skill?: CalledSkill
   /** The run was cancelled or failed part-way through this message. */
   readonly interrupted?: boolean
   readonly reasoning?: ProviderReasoning

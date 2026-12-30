@@ -2087,7 +2087,7 @@ listSkills(): Promise<readonly SkillListItem[]>;
 
 The skills the user may call in this conversation, to offer in a menu. It
 answers before the first message too, and empty when there are none. Pass
-a skill's `name` to `sendMessage` in `skills` to call it.
+a skill's `name` to `sendMessage` as `skill` to call it.
 
 ###### Returns
 
@@ -2391,15 +2391,16 @@ readonly files?: readonly MessageFile[];
 
 Files already uploaded with `uploadFile`.
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly string[];
+readonly skill?: string;
 ```
 
-Skills to call with this message, by the names `listSkills` gives. The
-model reads their instructions ahead of the text. The host refuses a name
-the user may not call with a `WhorlHttpError` of status 400.
+A skill to call with this message, by a name `listSkills` gives. The
+model reads the skill's instructions, then the text as its arguments.
+`parseSkillCall` reads both out of a typed `/name arguments`. The host
+refuses a name the user may not call with a `WhorlHttpError` of status 400.
 
 ***
 
@@ -2607,6 +2608,18 @@ Re-exports [ConversationListPage](client.md#conversationlistpage)
 ### MessageFile
 
 Re-exports [MessageFile](client.md#messagefile)
+
+***
+
+### parseSkillCall
+
+Re-exports [parseSkillCall](client.md#parseskillcall)
+
+***
+
+### SkillCall
+
+Re-exports [SkillCall](client.md#skillcall)
 
 ***
 

@@ -33,6 +33,8 @@ export {
   type UploadedFile,
 } from './protocol.js'
 
+export { parseSkillCall, type SkillCall } from './skill-call.js'
+
 export {
   toClientEvent,
   type ClientEvent,

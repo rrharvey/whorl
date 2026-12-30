@@ -146,13 +146,20 @@ readonly reasoning?: ClientProviderReasoning;
 readonly role: MessageRole;
 ```
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly object[];
+readonly skill?: object;
 ```
 
-The skills the person called with this message, by name. Their instructions stay on the server.
+The skill the person called with this message, by name. The message's
+text is the skill's arguments. The instructions stay on the server.
+
+###### name
+
+```ts
+readonly name: string;
+```
 
 ##### toolCallId?
 
@@ -773,6 +780,31 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 
 ***
 
+### SkillCall
+
+**`Stable`**
+
+A skill call read from typed text: the skill's name, and the rest of the
+text as its arguments.
+
+#### Properties
+
+##### skill
+
+```ts
+readonly skill: string;
+```
+
+##### text
+
+```ts
+readonly text: string;
+```
+
+What followed the name, trimmed. Empty when nothing did.
+
+***
+
 ### SkillListItem
 
 **`Stable`**
@@ -781,6 +813,14 @@ One skill a person may call, in the list `GET /conversations/{id}/skills`
 answers with. Pass its `name` in a message's `skills` to call it.
 
 #### Properties
+
+##### argumentHint?
+
+```ts
+readonly argumentHint?: string;
+```
+
+What to type after the name, such as `[issue number]`, to show beside it in a menu.
 
 ##### description
 
@@ -1029,6 +1069,34 @@ const CLIENT_PROTOCOL_VERSION: 1 = 1;
 The version of the client protocol this code speaks.
 
 ## Functions
+
+### parseSkillCall()
+
+```ts
+function parseSkillCall(text, skills): SkillCall | undefined;
+```
+
+**`Stable`**
+
+Reads `/name arguments` as a call to one of `skills`. The text has to start
+with the slash, and the name has to be in the list, so `/etc/hosts is empty`
+stays an ordinary message. Returns `undefined` for one.
+
+#### Parameters
+
+##### text
+
+`string`
+
+##### skills
+
+readonly `object`[]
+
+#### Returns
+
+[`SkillCall`](#skillcall) \| `undefined`
+
+***
 
 ### toClientEvent()
 

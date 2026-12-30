@@ -42,6 +42,7 @@ import { fileText, refPart } from './media.js'
 import {
   calledLoads,
   calledSkillText,
+  SKILL_ARGUMENTS_LABEL,
   escapeSkillTags,
   LOAD_SKILL_TOOL,
   skillCatalog,
@@ -216,31 +217,33 @@ interface SkillLoads {
 }
 
 /**
- * The skills a person called with this message, one text part each, ahead of
+ * The skill a person called with this message, as one text part ahead of
  * their words. An agent that no longer declares any skills has no notice that
  * explains the tag, so the tag is escaped like any other text.
  */
 function calledSkillParts(node: MessageNode, declared: boolean): readonly RenderedPart[] {
-  return (node.skills ?? []).map((skill): RenderedPart => {
-    const content = skill.content === undefined ? undefined : partText(skill.content)
-    const text = calledSkillText(skill, content)
-    return { kind: 'text', text: declared ? text : escapeSkillTags(text) }
-  })
+  const skill = node.skill
+  if (skill === undefined) return []
+  const content = skill.content === undefined ? undefined : partText(skill.content)
+  const text = calledSkillText(skill, content)
+  return [{ kind: 'text', text: declared ? text : escapeSkillTags(text) }]
 }
 
 /**
  * One part of a message that is not a tool result. When the agent has skills,
  * a skill tag in it is escaped, so nobody can type one and pose as the host.
+ * The words typed with a skill call are labeled as its arguments.
  */
 function messagePart(
   part: ContentPart,
   skillsDeclared: boolean,
   refContent: ReadonlyMap<string, Uint8Array> | undefined,
+  isArguments: boolean,
 ): RenderedPart {
   const rendered = renderPart(part, refContent)
-  return skillsDeclared && rendered.kind === 'text'
-    ? { ...rendered, text: escapeSkillTags(rendered.text) }
-    : rendered
+  if (rendered.kind !== 'text') return rendered
+  const text = skillsDeclared ? escapeSkillTags(rendered.text) : rendered.text
+  return { ...rendered, text: isArguments ? `${SKILL_ARGUMENTS_LABEL}${text}` : text }
 }
 
 /** A call the assistant asked for, as the renderer wants it. */
@@ -276,7 +279,16 @@ function toBlock(
       ? toolResultParts(node, skillLoads.calls, refContent)
       : [
           ...calledSkillParts(node, skillLoads.declared),
-          ...node.parts.map((part) => messagePart(part, skillLoads.declared, refContent)),
+          ...node.parts.map((part, index) =>
+            // Only what the person typed is the arguments. A file sent along
+            // is stored by reference, and comes after.
+            messagePart(
+              part,
+              skillLoads.declared,
+              refContent,
+              node.skill !== undefined && index === 0 && part.kind === 'inline',
+            ),
+          ),
           ...(node.toolCalls ?? []).filter(keep).map(toolCallPart),
         ]
   const base: Block = { role: node.role satisfies BlockRole, parts, nodeId: node.nodeId }

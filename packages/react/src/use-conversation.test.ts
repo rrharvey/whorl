@@ -100,9 +100,9 @@ describe('useConversation', () => {
     expect(await result.current.listSkills()).toEqual([
       { name: 'weekly-plan', description: 'Plans a week.' },
     ])
-    await result.current.sendMessage('', { skills: ['weekly-plan'] })
+    await result.current.sendMessage('', { skill: 'weekly-plan' })
     await waitFor(() => expect(texts(result.current)).toEqual(['', 'Planned.']))
-    expect(result.current.messages[0]?.skills).toEqual([{ name: 'weekly-plan' }])
+    expect(result.current.messages[0]?.skill).toEqual({ name: 'weekly-plan' })
   })
 
   it('renders the reply as it streams, before it is finished', async () => {

@@ -828,18 +828,15 @@
             "$ref": "#/$defs/Content"
           }
         },
-        "skills": {
-          "type": "array",
-          "description": "The skills the person called with this message, in order. Their instructions stay on the server. User messages only.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": ["name"]
-          }
+        "skill": {
+          "type": "object",
+          "description": "The skill the person called with this message. The message's text is the skill's arguments. The instructions stay on the server. User messages only.",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["name"]
         },
         "interrupted": {
           "type": "boolean",
@@ -1379,13 +1376,10 @@
           "minLength": 1,
           "description": "The agent this message is for, on a host that serves several. The first message of a new conversation binds it to this agent. Left out, the host's default agent serves the conversation. A conversation bound to another agent answers 409 with an OtherAgent body."
         },
-        "skills": {
-          "type": "array",
-          "description": "Skills to call with this message, by the names GET /conversations/{id}/skills lists. The model reads their instructions ahead of the text. The text may be empty when there is one. A name the caller may not call answers 400 with an UnknownSkill body, and nothing is written.",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
+        "skill": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A skill to call with this message, by a name GET /conversations/{id}/skills lists. The model reads the skill's instructions, then text as the skill's arguments. The text may be empty. The host never reads a skill call out of text, so a client that takes typed slash commands splits the name from the arguments itself. A name the caller may not call answers 400 with an UnknownSkill body, and nothing is written."
         },
         "files": {
           "type": "array",
@@ -1439,13 +1433,10 @@
         "reason": {
           "enum": ["edit", "regenerate", "retry", "fork"]
         },
-        "skills": {
-          "type": "array",
-          "description": "Skills to call with this message, by the names GET /conversations/{id}/skills lists. The model reads their instructions ahead of the text. The text may be empty when there is one. A name the caller may not call answers 400 with an UnknownSkill body, and nothing is written.",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
+        "skill": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A skill to call with this message, by a name GET /conversations/{id}/skills lists. The model reads the skill's instructions, then text as the skill's arguments. The text may be empty. The host never reads a skill call out of text, so a client that takes typed slash commands splits the name from the arguments itself. A name the caller may not call answers 400 with an UnknownSkill body, and nothing is written."
         },
         "files": {
           "type": "array",
@@ -1727,6 +1718,11 @@
               "description": {
                 "type": "string",
                 "minLength": 1
+              },
+              "argumentHint": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What a person types after the name, such as [issue number], to show beside it in a menu."
               }
             },
             "required": ["name", "description"]

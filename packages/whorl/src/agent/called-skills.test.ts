@@ -55,33 +55,36 @@ describe('a skill a person calls', () => {
   it('reaches the model with the message, on its first call', async () => {
     const model = scriptedModel([{ text: 'Whose name is on it?' }])
     const chat = await startConversation(agent([CLOSE, REFUND, TONE]), model)
-    const reply = await chat.send('Please close it.', { skills: ['close-account'] })
+    const reply = await chat.send('Please close it.', { skill: 'close-account' })
     await chat.close()
     expect(reply.result).toMatchObject({ status: 'completed', stepCount: 1 })
     const read = texts(model.requests[0])
-    expect(read).toContain('The user called the skill close-account with this message.')
+    expect(read).toContain('The user called the skill close-account. Follow its instructions.')
     expect(read).toContain('Confirm the name on the account first.')
     expect(read).toContain('- fees.md: Closing fees')
-    expect(read.indexOf('Confirm the name')).toBeLessThan(read.indexOf('Please close it.'))
+    // The words that came with the call follow the skill, labeled as its arguments.
+    expect(read.indexOf('</skill>')).toBeLessThan(read.indexOf('ARGUMENTS: Please close it.'))
   })
 
   it('may be the whole message', async () => {
     const model = scriptedModel([{ text: 'Whose name is on it?' }])
     const chat = await startConversation(agent([CLOSE]), model)
-    const reply = await chat.send('', { skills: ['close-account'] })
+    const reply = await chat.send('', { skill: 'close-account' })
     await chat.close()
     expect(reply.result.status).toBe('completed')
+    expect(texts(model.requests[0])).not.toContain('ARGUMENTS')
   })
 
   it('is not repeated while an earlier call of it is still in view', async () => {
     const model = scriptedModel([{ text: 'one' }, { text: 'two' }])
     const chat = await startConversation(agent([REFUND]), model)
-    await chat.send('Where is it?', { skills: ['refund-help'] })
-    await chat.send('And the other one?', { skills: ['refund-help'] })
+    await chat.send('Where is it?', { skill: 'refund-help' })
+    await chat.send('And the other one?', { skill: 'refund-help' })
     await chat.close()
     const read = texts(model.requests[1])
     expect(read.split('Give the date it arrives.')).toHaveLength(2)
     expect(read).toContain('which are earlier in this conversation')
+    expect(read).toContain('ARGUMENTS: And the other one?')
   })
 
   it('counts as loaded when the model asks for it as well', async () => {
@@ -90,7 +93,7 @@ describe('a skill a person calls', () => {
       (request) => ({ text: request.messages.at(-1)?.text ?? '' }),
     ])
     const chat = await startConversation(agent([REFUND]), model)
-    const reply = await chat.send('Where is it?', { skills: ['refund-help'] })
+    const reply = await chat.send('Where is it?', { skill: 'refund-help' })
     await chat.close()
     expect(reply.text).toContain('already loaded')
   })
@@ -98,7 +101,7 @@ describe('a skill a person calls', () => {
   it.each(['house-tone', 'no-such-skill'])('refuses %s with one answer', async (name) => {
     const model = scriptedModel([{ text: 'fine' }])
     const chat = await startConversation(agent([CLOSE, TONE]), model)
-    const refused = chat.send('refused words', { skills: [name] })
+    const refused = chat.send('refused words', { skill: name })
     await expect(refused).rejects.toThrow(UnknownSkillError)
     await expect(refused).rejects.toThrow(
       `there is no skill named "${name}" that a person can call`,
@@ -111,7 +114,7 @@ describe('a skill a person calls', () => {
 
   it('is refused by an agent with no skill a person can call', async () => {
     const chat = await startConversation(agent([TONE]), scriptedModel([]))
-    await expect(chat.send('hi', { skills: ['house-tone'] })).rejects.toThrow(UnknownSkillError)
+    await expect(chat.send('hi', { skill: 'house-tone' })).rejects.toThrow(UnknownSkillError)
     await chat.close()
   })
 })
@@ -128,19 +131,28 @@ describe('callableSkills', () => {
     expect(callable([TONE])).toBeUndefined()
   })
 
-  it('reads a skill named twice once', async () => {
-    const called = await callable([REFUND])?.call(['refund-help', 'refund-help'], [])
-    expect(called).toHaveLength(1)
+  it('leaves out the text of a skill that is still in view', async () => {
+    const skills = callable([CLOSE, REFUND], 1)
+    const refund = await skills?.call('refund-help', [])
+    if (refund === undefined) throw new Error('nothing was called')
+    expect(refund.content).toBeDefined()
+    const path = [{ role: 'user', parts: [], skill: refund }]
+    expect((await skills?.call('refund-help', path))?.content).toBeUndefined()
+    // A newer skill pushed it past the limit of one, so it is read again.
+    const close = await skills?.call('close-account', path)
+    if (close === undefined) throw new Error('nothing was called')
+    const later = [...path, { role: 'user', parts: [], skill: close }]
+    expect((await skills?.call('refund-help', later))?.content).toBeDefined()
   })
 
-  it('repeats a loaded skill that the others called with it would push out of view', async () => {
-    const skills = callable([CLOSE, REFUND], 1)
-    const [refund] = (await skills?.call(['refund-help'], [])) ?? []
-    if (refund === undefined) throw new Error('nothing was called')
-    const path = [{ role: 'user', parts: [], skills: [refund] }]
-    expect((await skills?.call(['refund-help'], path))?.[0]?.content).toBeUndefined()
-    const both = await skills?.call(['refund-help', 'close-account'], path)
-    expect(both?.every((skill) => skill.content !== undefined)).toBe(true)
+  it('lists the hint for what to type after the name', () => {
+    const hinted: Skill = { ...REFUND, argumentHint: '[order number]' }
+    expect(callable([hinted])?.list).toStrictEqual([
+      { name: 'refund-help', description: 'Explains a refund.', argumentHint: '[order number]' },
+    ])
+    expect(() => agent([{ ...REFUND, argumentHint: ' ' }])).toThrow(
+      'the argumentHint, when given, must be 1 to 200 characters',
+    )
   })
 
   it("passes on the error of a skill's own instructions", async () => {
@@ -148,7 +160,7 @@ describe('callableSkills', () => {
       ...REFUND,
       instructions: () => Promise.reject(new Error('the file is gone')),
     }
-    await expect(callable([broken])?.call(['refund-help'], [])).rejects.toThrow('the file is gone')
+    await expect(callable([broken])?.call('refund-help', [])).rejects.toThrow('the file is gone')
   })
 })
 
@@ -177,7 +189,7 @@ describe('what the model learns of a skill only a person can call', () => {
       'There is no skill named "close-account". The skills are: house-tone.',
     )
     expect(texts(before)).toContain('No skill named "close-account" has reference files.')
-    expect((await chat.send('close it', { skills: ['close-account'] })).text).toContain('No fee.')
+    expect((await chat.send('close it', { skill: 'close-account' })).text).toContain('No fee.')
     await chat.close()
   })
 
@@ -206,14 +218,14 @@ describe('the saved message', () => {
     const driver = new MemoryDriver()
     const model = scriptedModel([{ text: 'ok' }])
     const chat = await startConversation(agent([CLOSE]), model, { driver, conversationId: 'c1' })
-    await chat.send('close it', { skills: ['close-account'] })
+    await chat.send('close it', { skill: 'close-account' })
     await chat.close()
     const reopened = await openConversation(
       driver,
       { tenantId: tenantId('local'), conversationId: conversationId('c1') },
       { secretHashKey: { id: 'k', key: new Uint8Array(32) } },
     )
-    const [skill] = currentPath(reopened.tree)[0]?.skills ?? []
+    const skill = currentPath(reopened.tree)[0]?.skill
     expect(skill?.content).toMatchObject({ kind: 'inline', tags: ['internal'] })
     expect(texts(model.requests[0])).toContain(
       skill?.content?.kind === 'inline' ? skill.content.data : 'no text',

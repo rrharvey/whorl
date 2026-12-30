@@ -31,6 +31,8 @@ export {
   type RequestHeaders,
 } from './transport.js'
 
+export { parseSkillCall, type SkillCall } from '../client/skill-call.js'
+
 export type {
   ConversationListItem,
   ConversationListPage,

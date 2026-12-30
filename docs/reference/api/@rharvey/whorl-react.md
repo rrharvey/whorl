@@ -248,7 +248,7 @@ listSkills(): Promise<readonly SkillListItem[]>;
 
 The skills the user may call in this conversation, to offer in a menu. It
 answers before the first message too, and empty when there are none. Pass
-a skill's `name` to `sendMessage` in `skills` to call it.
+a skill's `name` to `sendMessage` as `skill` to call it.
 
 ###### Returns
 

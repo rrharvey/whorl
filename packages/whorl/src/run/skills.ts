@@ -78,6 +78,8 @@ export interface SkillCatalogEntry {
 export interface CallableSkill {
   readonly name: string
   readonly description: string
+  /** What the person types after the name, such as `[issue number]`. */
+  readonly argumentHint?: string
 }
 
 /**
@@ -90,16 +92,13 @@ export interface CallableSkills {
   /** In the order the agent declares them. */
   readonly list: readonly CallableSkill[]
   /**
-   * Reads the named skills for a message that goes after `path`, ready to
-   * pass as the message's `skills`. A name given twice counts once. A skill
-   * already loaded on the path comes back without its text. Rejects with
-   * {@link UnknownSkillError} for a name that is not in `list`, and with the
-   * skill's own error when its `instructions` fail.
+   * Reads the named skill for a message that goes after `path`, ready to
+   * pass as the message's `skill`. A skill already loaded on the path comes
+   * back without its text. Rejects with {@link UnknownSkillError} for a name
+   * that is not in `list`, and with the skill's own error when its
+   * `instructions` fail.
    */
-  readonly call: (
-    names: readonly string[],
-    path: readonly SkillPathMessage[],
-  ) => Promise<readonly CalledSkill[]>
+  readonly call: (name: string, path: readonly SkillPathMessage[]) => Promise<CalledSkill>
 }
 
 /**
@@ -213,7 +212,7 @@ export function skillsHash(entries: readonly SkillCatalogEntry[]): ContentHash {
 export interface SkillPathMessage {
   readonly role: string
   readonly parts: readonly ContentPart[]
-  readonly skills?: readonly CalledSkill[]
+  readonly skill?: CalledSkill
   readonly toolCalls?: readonly { readonly toolCallId: string; readonly name: string }[]
   readonly toolCallId?: string
   readonly isError?: boolean
@@ -226,8 +225,6 @@ export interface SkillPathMessage {
  * called with a message. Kept means among the newest `limit` of them. That is
  * the count the default policy keeps from trimming, so a skill whose load is
  * here is one the model can still read. An older load may have been trimmed.
- * A message is kept or trimmed whole, so all the skills called with a kept
- * message are kept, even past the limit.
  *
  * @internal
  */
@@ -253,17 +250,26 @@ export function keptSkillLoads(
 }
 
 /**
- * The text of the skills called with this message, last one first. One that
- * was already loaded carries no text, and the earlier load is the one counted.
+ * The text of the skill called with this message, as a list of one or none.
+ * A skill that was already loaded carries no text, and the earlier load is the
+ * one counted. So does one whose content was dropped, which leaves nothing to
+ * read.
  *
  * @internal
  */
-export function calledLoads(message: Pick<SkillPathMessage, 'skills'>): readonly string[] {
-  return (message.skills ?? []).toReversed().flatMap((skill) =>
-    // Empty when the content was dropped, which leaves nothing to read.
-    skill.content?.kind === 'inline' ? [skill.content.data] : [],
-  )
+export function calledLoads(message: Pick<SkillPathMessage, 'skill'>): readonly string[] {
+  const content = message.skill?.content
+  return content?.kind === 'inline' ? [content.data] : []
 }
+
+/**
+ * What the default policy writes in front of the text of a message that calls
+ * a skill. The text stays outside the `<skill>` tag, so the model reads it as
+ * the person's input and never as the host's instructions.
+ *
+ * @internal
+ */
+export const SKILL_ARGUMENTS_LABEL = 'ARGUMENTS: '
 
 /**
  * What the model reads for one skill a person called: a sentence that says so,
@@ -274,8 +280,8 @@ export function calledLoads(message: Pick<SkillPathMessage, 'skills'>): readonly
 export function calledSkillText(skill: CalledSkill, instructions: string | undefined): string {
   const name = escapeSkillTags(skill.name)
   return instructions === undefined
-    ? `The user called the skill ${name} with this message. Follow its instructions, which are earlier in this conversation.`
-    : `The user called the skill ${name} with this message. Follow its instructions.\n${instructions}`
+    ? `The user called the skill ${name}. Follow its instructions, which are earlier in this conversation.`
+    : `The user called the skill ${name}. Follow its instructions.\n${instructions}`
 }
 
 /** The text a message's first part starts with: inline data, or the preview of a large part. */

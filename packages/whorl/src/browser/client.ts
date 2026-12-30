@@ -144,11 +144,12 @@ export interface SendMessageOptions {
   /** Files already uploaded with `uploadFile`. */
   readonly files?: readonly MessageFile[]
   /**
-   * Skills to call with this message, by the names `listSkills` gives. The
-   * model reads their instructions ahead of the text. The host refuses a name
-   * the user may not call with a `WhorlHttpError` of status 400.
+   * A skill to call with this message, by a name `listSkills` gives. The
+   * model reads the skill's instructions, then the text as its arguments.
+   * `parseSkillCall` reads both out of a typed `/name arguments`. The host
+   * refuses a name the user may not call with a `WhorlHttpError` of status 400.
    */
-  readonly skills?: readonly string[]
+  readonly skill?: string
 }
 
 /**
@@ -169,7 +170,7 @@ export interface ConversationClient {
   /**
    * The skills the user may call in this conversation, to offer in a menu. It
    * answers before the first message too, and empty when there are none. Pass
-   * a skill's `name` to `sendMessage` in `skills` to call it.
+   * a skill's `name` to `sendMessage` as `skill` to call it.
    */
   listSkills(): Promise<readonly SkillListItem[]>
   /**
@@ -464,7 +465,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
         text,
         expectedHeadNodeId,
         ...(files.length === 0 ? {} : { files }),
-        ...(sendOptions?.skills === undefined ? {} : { skills: sendOptions.skills }),
+        ...(sendOptions?.skill === undefined ? {} : { skill: sendOptions.skill }),
       })
       const acceptedHead = nodeId(accepted.head)
       // The SSE echo can beat this response — event delivery is push-fed, the

@@ -2281,15 +2281,15 @@ text, in a `<file>` tag that names it. Any other type goes to the
 provider as a file, and a provider that cannot take the type fails the
 step with `unsupported-media` before any call goes out.
 
-##### skills?
+##### skill?
 
 ```ts
-readonly skills?: readonly string[];
+readonly skill?: string;
 ```
 
-Skills to call with this message, by name. The model reads each one's
-instructions ahead of the text. A name whose skill a person may not call
-rejects with `UnknownSkillError`, and nothing is sent.
+A skill to call with this message, by name. The model reads the skill's
+instructions, then the text as its arguments. A name whose skill a person
+may not call rejects with `UnknownSkillError`, and nothing is sent.
 
 ***
 
@@ -2550,6 +2550,16 @@ client-side one.
 One skill, as a host declares it on `defineAgent`.
 
 #### Properties
+
+##### argumentHint?
+
+```ts
+readonly argumentHint?: string;
+```
+
+What a person types after the skill's name, such as `[issue number]`.
+Clients show it beside the name. It is a hint only: whatever text comes
+with the call reaches the model as the skill's arguments.
 
 ##### calledBy?
 
@@ -3216,7 +3226,7 @@ None at all for an agent with no skills.
 
 ##### skills
 
-readonly [`Skill`](#skill)[]
+readonly [`Skill`](#skill-1)[]
 
 ##### skillLimit
 

@@ -1145,34 +1145,30 @@ function readAgent(fields: Record<string, unknown>): string | undefined {
   return value
 }
 
-/** The optional `skills` field of a message body: the names of the skills it calls. */
-function readSkillNames(fields: Record<string, unknown>): readonly string[] {
-  const value = fields['skills']
-  if (value === undefined) return []
-  if (!Array.isArray(value)) throw new HttpError(400, '"skills" must be a list of names')
-  return (value as readonly unknown[]).map((name) => {
-    if (typeof name !== 'string' || name === '') {
-      throw new HttpError(400, '"skills" must be a list of names')
-    }
-    return name
-  })
+/** The optional `skill` field of a message body: the name of the skill it calls. */
+function readSkillName(fields: Record<string, unknown>): string | undefined {
+  const value = fields['skill']
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value === '') {
+    throw new HttpError(400, '"skill" must be the name of a skill')
+  }
+  return value
 }
 
 /**
- * The skills a message calls, read from the agent's own list, for a message
+ * The skill a message calls, read from the agent's own list, for a message
  * that goes after `path`. A name a person cannot call is refused, and the
  * answer is the same whether the skill is hidden or does not exist.
  */
-async function calledSkills(
+async function calledSkill(
   agent: HttpHostAgent,
-  names: readonly string[],
+  name: string | undefined,
   path: readonly MessageNode[],
-): Promise<{ readonly skills?: readonly CalledSkill[] } | { readonly refused: Response }> {
-  const [first] = names
-  if (first === undefined) return {}
+): Promise<{ readonly skill?: CalledSkill } | { readonly refused: Response }> {
+  if (name === undefined) return {}
   try {
-    if (agent.callableSkills === undefined) throw new UnknownSkillError(first)
-    return { skills: await agent.callableSkills.call(names, path) }
+    if (agent.callableSkills === undefined) throw new UnknownSkillError(name)
+    return { skill: await agent.callableSkills.call(name, path) }
   } catch (error) {
     if (!(error instanceof UnknownSkillError)) throw error
     return { refused: json(400, { error: UNKNOWN_SKILL, skill: error.skill }) }
@@ -1438,7 +1434,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const text = fields['text']
     if (
       typeof text !== 'string' ||
-      (text.length === 0 && files.length === 0 && readSkillNames(fields).length === 0)
+      (text.length === 0 && files.length === 0 && readSkillName(fields) === undefined)
     ) {
       throw new HttpError(400, 'missing or invalid "text"')
     }
@@ -1621,7 +1617,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const parts = await messageParts(fields, scope)
     const expectedHeadNodeId = readExpectedHead(fields)
     const requested = readAgent(fields)
-    const skillNames = readSkillNames(fields)
+    const skillName = readSkillName(fields)
 
     // Kept for the whole request, because the command below can run again and
     // the host author's function should be asked once.
@@ -1643,10 +1639,10 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       const append = async (
         chosen: Extract<AgentChoice, { ok: true }>,
       ): Promise<ApplyResult | { readonly refused: Response }> => {
-        // A message the writer will refuse has no need of its skills.
-        const called = await calledSkills(
+        // A message the writer will refuse has no need of its skill.
+        const called = await calledSkill(
           chosen.agent,
-          !writer.deleted && writer.head === expectedHeadNodeId ? skillNames : [],
+          !writer.deleted && writer.head === expectedHeadNodeId ? skillName : undefined,
           currentPath(writer.tree),
         )
         if ('refused' in called) return called
@@ -1764,7 +1760,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const expectedHeadNodeId = readExpectedHead(fields)
     const fromNodeId = nodeId(requireString(fields, 'fromNodeId'))
     const reason = requireOneOf(fields, 'reason', BRANCH_REASONS)
-    const skillNames = readSkillNames(fields)
+    const skillName = readSkillName(fields)
 
     const { result, lease } = await withConversation<ApplyResult | Response>(
       scope,
@@ -1773,9 +1769,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         if (!choice.ok) return choice.response
         const unknown = unknownNode(writer, fromNodeId, 'fromNodeId')
         if (unknown !== undefined) return unknown
-        const called = await calledSkills(
+        const called = await calledSkill(
           choice.agent,
-          !writer.deleted && writer.head === expectedHeadNodeId ? skillNames : [],
+          !writer.deleted && writer.head === expectedHeadNodeId ? skillName : undefined,
           pathTo(writer.tree, fromNodeId),
         )
         if ('refused' in called) return called.refused
