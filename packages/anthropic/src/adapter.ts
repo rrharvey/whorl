@@ -46,8 +46,10 @@ import { PROVIDER_ID } from './render.js'
  * Everything we have no word for becomes `other` rather than being invented a
  * name here — a new provider reason must never make an event unreadable, and
  * the raw value survives in `usage.provider` for anyone who needs it.
+ *
+ * @internal
  */
-function stopReason(reason: string | null): StopReason {
+export function stopReason(reason: string | null): StopReason {
   switch (reason) {
     case 'end_turn':
       return 'end'

@@ -31,6 +31,18 @@ const HOST = {
   secretHashKey: SECRET_HASH_KEY,
 }
 
+/** A model call a tool made, as a host's record holds it. */
+const MODEL_CALL = {
+  request: {
+    system: 'Answer in one line.',
+    messages: [{ role: 'user', parts: [{ kind: 'text', text: 'Summarize the forecast.' }] }],
+    tools: ['forecast'],
+    modelSettings: { maxOutputTokens: 200 },
+  },
+  response: { parts: [{ kind: 'text', text: 'Sunny.' }], stopReason: 'end' },
+  attempts: [{ ts: 3, status: 529, code: 'overloaded', delayMs: 50 }],
+} as const
+
 describe('runCli', () => {
   let dir: string
   let dbPath: string
@@ -644,13 +656,25 @@ describe('runCli', () => {
             runId: id,
             kind: 'model',
             label: 'forecast-summary · small-model',
+            input: { place: 'Lisbon' },
+            output: { summary: 'Sunny.' },
+            modelCall: MODEL_CALL,
           })),
       },
     )
     const parsed = JSON.parse(trace.stdout)
     expect(parsed.entries.length).toBeGreaterThan(0)
     expect(parsed.hostRecords).toEqual([
-      { id: 'summary_1', ts: 5, runId, kind: 'model', label: 'forecast-summary · small-model' },
+      {
+        id: 'summary_1',
+        ts: 5,
+        runId,
+        kind: 'model',
+        label: 'forecast-summary · small-model',
+        input: { place: 'Lisbon' },
+        output: { summary: 'Sunny.' },
+        modelCall: MODEL_CALL,
+      },
     ])
   })
 

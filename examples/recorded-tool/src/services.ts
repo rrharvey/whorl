@@ -1,10 +1,11 @@
 /**
- * Three made-up outside services the weather tool calls. Each bills a
+ * Four made-up outside services the weather tool calls. Each bills a
  * different way, which is the point of the example:
  *
  * - The embedding service bills per token, like a model.
  * - The forecast search bills per query.
  * - The map service quotes a flat price for each tile.
+ * - The summary model bills per token, and answers in words.
  *
  * Each one waits a little, so the report has time to show.
  */
@@ -49,4 +50,31 @@ export interface MapTile {
 export async function mapTile(place: string): Promise<MapTile> {
   await wait(30)
   return { url: `https://maps.example/tiles/${encodeURIComponent(place)}.png`, priceUsd: 0.004 }
+}
+
+/** What the summary model was sent, in the shape its made-up API takes. */
+export interface SummaryRequest {
+  readonly instructions: string
+  readonly prompt: string
+  readonly maxTokens: number
+}
+
+export interface Summary {
+  readonly text: string
+  /** Why the model stopped, in the service's own word. */
+  readonly finish: 'done' | 'length'
+  readonly usage: { readonly inputTokens: number; readonly outputTokens: number }
+}
+
+export async function summarize(request: SummaryRequest): Promise<Summary> {
+  await wait(50)
+  const text = request.prompt.replace(/^Forecast for /, '').replace(/\.$/, '') + ' today.'
+  return {
+    text,
+    finish: 'done',
+    usage: {
+      inputTokens: Math.ceil((request.instructions.length + request.prompt.length) / 4),
+      outputTokens: Math.ceil(text.length / 4),
+    },
+  }
 }

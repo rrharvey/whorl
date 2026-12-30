@@ -22,7 +22,16 @@
 import type { RunId } from '../events/index.js'
 import type { ConversationScope } from '../log/index.js'
 import type { NormalizedUsage } from '../run/index.js'
-import type { HostModelUsage, HostRecord, HostRecordsProvider } from './host-record.js'
+import type {
+  HostModelAttempt,
+  HostModelCall,
+  HostModelFailure,
+  HostModelRequest,
+  HostModelResponse,
+  HostModelUsage,
+  HostRecord,
+  HostRecordsProvider,
+} from './host-record.js'
 import type { MeteredSpend } from './price.js'
 
 /**
@@ -73,8 +82,38 @@ export interface HostRecordItem {
   /** Short facts shown beside the row, such as a result count. Later calls add to earlier ones. */
   facts(facts: Readonly<Record<string, string | number | boolean>>): void
   /**
-   * The request and response, shown as JSON. Dropped unless the recorder was
-   * created with `keepPayloads`, because a body can hold a secret.
+   * What the work was given, such as a search's query. Dropped unless the
+   * recorder was created with `keepPayloads`, because it can hold a user's words.
+   */
+  input(value: unknown): void
+  /** What the work answered, such as a search's results. Dropped unless the recorder was created with `keepPayloads`. */
+  output(value: unknown): void
+  /**
+   * What a model call asked for, which makes the record a model call. Dropped
+   * unless the recorder was created with `keepPayloads`.
+   */
+  modelRequest(request: HostModelRequest): void
+  /**
+   * What a model call answered. The stop reason is always kept. The parts are
+   * dropped unless the recorder was created with `keepPayloads`.
+   */
+  modelResponse(response: HostModelResponse): void
+  /**
+   * One attempt of a model call that failed and is going out again. Call it
+   * once for each, in order. Left out, `ts` is the recorder's clock now. The
+   * message is dropped unless the recorder was created with `keepPayloads`,
+   * because an error message can quote the request it failed on.
+   */
+  modelAttempt(attempt: Omit<HostModelAttempt, 'ts'> & { readonly ts?: number }): void
+  /**
+   * Why a model call ended in an error. The message is dropped unless the
+   * recorder was created with `keepPayloads`.
+   */
+  modelFailure(failure: HostModelFailure): void
+  /**
+   * Anything else worth keeping, such as a provider's own request and response
+   * bodies, shown as JSON. Dropped unless the recorder was created with
+   * `keepPayloads`, because a body can hold a secret.
    */
   payload(value: unknown): void
 }
@@ -136,7 +175,11 @@ export interface HostRecorderOptions {
   readonly store?: HostRecordStore
   /** The clock for a record's times. Pass the one the run uses, so the two line up. */
   readonly now?: () => number
-  /** Keeps what `item.payload` is given. Off by default, because a body can hold a secret. */
+  /**
+   * Keeps what `item.payload`, `item.input`, `item.output` and
+   * `item.modelRequest` are given, the parts of a model response, and what an
+   * error said. Off by default, because each can hold a user's words or a secret.
+   */
   readonly keepPayloads?: boolean
   /** Hears a store failure. The work carries on either way. Defaults to `console.error`. */
   readonly onError?: (error: unknown, record: HostRecord) => void
@@ -228,7 +271,7 @@ export function createHostRecorder(options: HostRecorderOptions = {}): HostRecor
       }
       await put(scope, { ...base, outcome: 'running' })
 
-      const lines = new LineItems(options.keepPayloads === true)
+      const lines = new LineItems(options.keepPayloads === true, now)
       let answer: T
       try {
         answer = await work(lines.item)
@@ -278,9 +321,17 @@ class LineItems {
   #costUsd: number | undefined
   #facts: Record<string, string | number | boolean> | undefined
   #payload: { readonly value: unknown } | undefined
+  #input: { readonly value: unknown } | undefined
+  #output: { readonly value: unknown } | undefined
+  #request: HostModelRequest | undefined
+  #response: HostModelResponse | undefined
+  readonly #attempts: HostModelAttempt[] = []
+  #failure: HostModelFailure | undefined
+  readonly #now: () => number
 
-  constructor(keepPayloads: boolean) {
+  constructor(keepPayloads: boolean, now: () => number) {
     this.#keepPayloads = keepPayloads
+    this.#now = now
   }
 
   readonly item: HostRecordItem = {
@@ -312,6 +363,49 @@ class LineItems {
       if (this.#closed) return
       this.#facts = { ...this.#facts, ...facts }
     },
+    input: (value) => {
+      if (this.#closed || !this.#keepPayloads) return
+      this.#input = { value }
+    },
+    output: (value) => {
+      if (this.#closed || !this.#keepPayloads) return
+      this.#output = { value }
+    },
+    modelRequest: (request) => {
+      if (this.#closed || !this.#keepPayloads) return
+      this.#request = request
+    },
+    modelResponse: (response) => {
+      if (this.#closed) return
+      const kept: HostModelResponse = {
+        ...(this.#keepPayloads && response.parts !== undefined ? { parts: response.parts } : {}),
+        ...(response.stopReason === undefined ? {} : { stopReason: response.stopReason }),
+      }
+      this.#response = Object.keys(kept).length === 0 ? undefined : kept
+    },
+    modelAttempt: (attempt) => {
+      if (this.#closed) return
+      this.#attempts.push({
+        ts: attempt.ts ?? this.#now(),
+        ...(attempt.status === undefined ? {} : { status: attempt.status }),
+        ...(attempt.code === undefined ? {} : { code: attempt.code }),
+        ...(this.#keepPayloads && attempt.message !== undefined
+          ? { message: attempt.message }
+          : {}),
+        ...(attempt.delayMs === undefined ? {} : { delayMs: attempt.delayMs }),
+      })
+    },
+    modelFailure: (failure) => {
+      if (this.#closed) return
+      const kept: HostModelFailure = {
+        ...(failure.code === undefined ? {} : { code: failure.code }),
+        ...(this.#keepPayloads && failure.message !== undefined
+          ? { message: failure.message }
+          : {}),
+        ...(failure.status === undefined ? {} : { status: failure.status }),
+      }
+      this.#failure = Object.keys(kept).length === 0 ? undefined : kept
+    },
     payload: (value) => {
       if (this.#closed || !this.#keepPayloads) return
       this.#payload = { value }
@@ -324,11 +418,20 @@ class LineItems {
 
   fields(): Partial<HostRecord> {
     const spend: MeteredSpend[] = [...this.#spend].map(([meter, quantity]) => ({ meter, quantity }))
+    const modelCall: HostModelCall = {
+      ...(this.#request === undefined ? {} : { request: this.#request }),
+      ...(this.#response === undefined ? {} : { response: this.#response }),
+      ...(this.#attempts.length === 0 ? {} : { attempts: this.#attempts }),
+      ...(this.#failure === undefined ? {} : { failure: this.#failure }),
+    }
     return {
       ...(this.#modelUsage === undefined ? {} : { modelUsage: this.#modelUsage }),
       ...(spend.length === 0 ? {} : { spend }),
       ...(this.#costUsd === undefined ? {} : { costUsd: this.#costUsd }),
       ...(this.#facts === undefined ? {} : { facts: this.#facts }),
+      ...(this.#input === undefined ? {} : { input: this.#input.value }),
+      ...(this.#output === undefined ? {} : { output: this.#output.value }),
+      ...(Object.keys(modelCall).length === 0 ? {} : { modelCall }),
       ...(this.#payload === undefined ? {} : { payload: this.#payload.value }),
     }
   }

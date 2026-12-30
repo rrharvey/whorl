@@ -72,6 +72,25 @@ The **details** row comes next, named after the tool. It holds how long the tool
 allowed the call, its ids and its events. When calls ran at the same time, it names the others. The
 outside calls the tool made come after it.
 
+## An outside call
+
+The row opens to what your code [recorded](./host-records.md): the kind, how it ended, what it cost
+and how that was worked out, when it ran and the facts you added. Sections follow for whatever else
+the record holds:
+
+- **Request** and **Response** show a model call your tool made, when your code
+  [recorded one](./host-records.md#recording-a-model-call). They list the system text, each message
+  and its parts, the tool names, the settings and why the model stopped. The Request section opens
+  by saying your code wrote it down. Whorl did not send that request, so it can't check it against
+  what the model received, the way it does for its own.
+- **Retries** lists each attempt that failed and was sent again, and **Failure** says how the call
+  ended when it never worked.
+- **Input** and **Output** show what any other call was given and what it answered.
+- **Payload** shows anything else your code kept, as a tree.
+
+The text of each message part is shown as the record holds it, with no line breaks added or spaces
+removed.
+
 ## A model call
 
 ### Request
@@ -145,7 +164,8 @@ agent can run them to look into a problem on its own:
 - `whorl runs request` prints the rebuilt request.
 - `whorl runs report <runId> --conversation <id>` prints a run's cost and time.
 - `whorl conversations report <conversationId>` does the same for a conversation.
-- `whorl runs trace <runId> --step N` prints one step.
+- `whorl runs trace <runId> --step N` prints one step, and under `hostRecords` each outside call
+  with everything its record holds.
 
 Add `--config <path>` to include prices and your recorded outside calls.
 

@@ -21,6 +21,10 @@ major release.
 - interface `OpenAIAdapterOptions`: Settings for openaiAdapter.
 - function `openaiProvider(options: OpenAIAdapterOptions): ModelProvider`: OpenAI as one value: the Responses API renderer and an adapter built from `options`.
 - const `openaiRenderer: Renderer`: Turns the blocks an assembly policy chose into a request body for OpenAI's Responses API.
+- function `readChatCompletionsRequest(body: unknown): HostModelRequest | undefined`: Reads the request body of a Chat Completions call into the shape a host record holds for a model call.
+- function `readChatCompletionsResponse(body: unknown): HostModelResponse | undefined`: Reads the response body of a Chat Completions call into the shape a host record holds for a model call.
+- function `readResponsesRequest(body: unknown): HostModelRequest | undefined`: Reads the request body of a Responses API call into the shape a host record holds for a model call.
+- function `readResponsesResponse(body: unknown): HostModelResponse | undefined`: Reads the response body of a Responses API call into the shape a host record holds for a model call.
 - type `ReplyFormat`: How a Chat Completions request asks for a JSON reply.
 - interface `ResponsesClient`: The whole of the SDK this adapter uses.
 - function `takesCacheMarks(model: string): boolean`: Whether this model takes `prompt_cache_breakpoint`.

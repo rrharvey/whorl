@@ -513,3 +513,49 @@ left out.
 #### Returns
 
 [`ModelProvider`](whorl/run.md#modelprovider)
+
+***
+
+### readMessagesRequest()
+
+```ts
+function readMessagesRequest(body): HostModelRequest | undefined;
+```
+
+**`Stable`**
+
+Reads the request body of a Messages API call into the shape a host record
+holds for a model call. Answers `undefined` for a body with no list of messages.
+
+#### Parameters
+
+##### body
+
+`unknown`
+
+#### Returns
+
+[`HostModelRequest`](whorl/metrics.md#hostmodelrequest) \| `undefined`
+
+***
+
+### readMessagesResponse()
+
+```ts
+function readMessagesResponse(body): HostModelResponse | undefined;
+```
+
+**`Stable`**
+
+Reads the response body of a Messages API call into the shape a host record
+holds for a model call. Answers `undefined` for a body with no list of content.
+
+#### Parameters
+
+##### body
+
+`unknown`
+
+#### Returns
+
+[`HostModelResponse`](whorl/metrics.md#hostmodelresponse) \| `undefined`

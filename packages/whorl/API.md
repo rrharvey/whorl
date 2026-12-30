@@ -39,6 +39,13 @@ major release.
 - re-export `GuardrailInput`
 - re-export `GuardrailVerdict`
 - re-export `HostCost`
+- re-export `HostModelAttempt`
+- re-export `HostModelCall`
+- re-export `HostModelFailure`
+- re-export `HostModelMessage`
+- re-export `HostModelPart`
+- re-export `HostModelRequest`
+- re-export `HostModelResponse`
 - re-export `HostModelUsage`
 - re-export `HostRecord`
 - re-export `HostRecordContext`
@@ -740,6 +747,13 @@ Stable. Imported from `@rharvey/whorl/metrics`. The [reference page](../../docs/
 - function `createHostRecorder(options: HostRecorderOptions): HostRecorder`: Creates a host recorder.
 - function `createMetricsProjection(config: MetricsProjectionConfig): Projection`: Creates the metrics reader.
 - type `HostCost`: What one host record cost, and on what grounds.
+- interface `HostModelAttempt`: One attempt of a host's model call that failed and went out again.
+- interface `HostModelCall`: The details of a host record that is a model call: what was asked, what came back, each attempt that was sent again, and how it failed.
+- interface `HostModelFailure`: Why a host's model call ended in an error.
+- interface `HostModelMessage`: One message of a model call the host made: who spoke, and what they said.
+- type `HostModelPart`: One piece of a message in a model call the host made.
+- interface `HostModelRequest`: What a model call the host made asked for.
+- interface `HostModelResponse`: What a model call the host made answered.
 - interface `HostModelUsage`: The token counts of a model call the host made, and which model made it.
 - interface `HostRecord`: One thing a host recorded under a run, such as a paid call a tool made.
 - interface `HostRecordContext`: Where a record was made.

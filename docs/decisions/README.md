@@ -117,3 +117,4 @@ below. Link the record from the page that describes the behavior.
 | [0081](./0081-a-host-chooses-a-new-conversations-agent.md)                       | A host chooses a new conversation's agent by who is calling                      |
 | [0082](./0082-progress-is-a-hint-nothing-depends-on.md)                          | Progress is a hint that nothing depends on                                       |
 | [0083](./0083-a-skill-says-who-may-call-it.md)                                   | A skill says who may call it, and a person calls one with a message              |
+| [0084](./0084-a-host-record-holds-a-model-call-in-one-shape.md)                  | A host record holds a model call in one small shape of its own                   |

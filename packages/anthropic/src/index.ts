@@ -17,3 +17,4 @@ export { anthropicRenderer, DEFAULT_MODEL } from './render.js'
 // so it can report each one.
 export { anthropicAdapter, type AnthropicAdapterOptions, type MessagesClient } from './adapter.js'
 export { anthropicProvider } from './provider.js'
+export { readMessagesRequest, readMessagesResponse } from './read.js'

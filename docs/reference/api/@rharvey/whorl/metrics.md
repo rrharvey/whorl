@@ -290,6 +290,209 @@ readonly output: number;
 
 ***
 
+### HostModelAttempt
+
+**`Stable`**
+
+One attempt of a host's model call that failed and went out again.
+
+#### Properties
+
+##### code?
+
+```ts
+readonly code?: string;
+```
+
+##### delayMs?
+
+```ts
+readonly delayMs?: number;
+```
+
+How long the host waited before the next attempt.
+
+##### message?
+
+```ts
+readonly message?: string;
+```
+
+##### status?
+
+```ts
+readonly status?: number;
+```
+
+The provider's HTTP status. Absent when the failure had no response.
+
+##### ts
+
+```ts
+readonly ts: number;
+```
+
+When the attempt failed, in milliseconds since the epoch.
+
+***
+
+### HostModelCall
+
+**`Stable`**
+
+The details of a host record that is a model call: what was asked, what
+came back, each attempt that was sent again, and how it failed.
+
+Every provider's call has this one shape, so a reader needs no knowledge of
+the provider. Which model answered and the tokens it used are the record's
+`modelUsage`.
+
+#### Properties
+
+##### attempts?
+
+```ts
+readonly attempts?: readonly HostModelAttempt[];
+```
+
+Each attempt that failed and went out again, oldest first. The last failure is `failure`.
+
+##### failure?
+
+```ts
+readonly failure?: HostModelFailure;
+```
+
+##### request?
+
+```ts
+readonly request?: HostModelRequest;
+```
+
+##### response?
+
+```ts
+readonly response?: HostModelResponse;
+```
+
+***
+
+### HostModelFailure
+
+**`Stable`**
+
+Why a host's model call ended in an error.
+
+#### Properties
+
+##### code?
+
+```ts
+readonly code?: string;
+```
+
+##### message?
+
+```ts
+readonly message?: string;
+```
+
+##### status?
+
+```ts
+readonly status?: number;
+```
+
+The provider's HTTP status. Absent when the failure had no response.
+
+***
+
+### HostModelMessage
+
+**`Stable`**
+
+One message of a model call the host made: who spoke, and what they said.
+
+#### Properties
+
+##### parts
+
+```ts
+readonly parts: readonly HostModelPart[];
+```
+
+##### role
+
+```ts
+readonly role: BlockRole;
+```
+
+***
+
+### HostModelRequest
+
+**`Stable`**
+
+What a model call the host made asked for.
+
+#### Properties
+
+##### messages
+
+```ts
+readonly messages: readonly HostModelMessage[];
+```
+
+##### modelSettings?
+
+```ts
+readonly modelSettings?: Partial<ModelSettings>;
+```
+
+The settings the request named. One it left out is absent here too.
+
+##### system?
+
+```ts
+readonly system?: string;
+```
+
+The instructions the request carried apart from its messages.
+
+##### tools?
+
+```ts
+readonly tools?: readonly string[];
+```
+
+The names of the tools the request offered, in its order.
+
+***
+
+### HostModelResponse
+
+**`Stable`**
+
+What a model call the host made answered.
+
+#### Properties
+
+##### parts?
+
+```ts
+readonly parts?: readonly HostModelPart[];
+```
+
+What the model wrote. Absent on a record whose writer kept no bodies.
+
+##### stopReason?
+
+```ts
+readonly stopReason?: StopReason;
+```
+
+***
+
 ### HostModelUsage
 
 **`Stable`**
@@ -355,6 +558,14 @@ readonly id: string;
 
 The host's own id. Unique within one answer.
 
+##### input?
+
+```ts
+readonly input?: unknown;
+```
+
+What the work was given, such as a search's query. Shown as JSON.
+
 ##### kind
 
 ```ts
@@ -371,6 +582,14 @@ readonly label: string;
 
 One line for the row, such as `forecast-summary · small-model`.
 
+##### modelCall?
+
+```ts
+readonly modelCall?: HostModelCall;
+```
+
+Set on a record that is a model call. A reader shows it the way it shows one of Whorl's own.
+
 ##### modelUsage?
 
 ```ts
@@ -385,13 +604,21 @@ Token counts of a model call the host made. A reader prices them with its own pr
 readonly outcome?: "failed" | "running" | "completed";
 ```
 
+##### output?
+
+```ts
+readonly output?: unknown;
+```
+
+What the work answered, such as a search's results. Shown as JSON.
+
 ##### payload?
 
 ```ts
 readonly payload?: unknown;
 ```
 
-Shown as JSON, for example a model call's request and response.
+Anything else, shown as JSON, for example a provider's own request and response bodies.
 
 ##### runId
 
@@ -591,7 +818,9 @@ Where a host recorder writes, its clock, and whether it keeps request bodies.
 readonly keepPayloads?: boolean;
 ```
 
-Keeps what `item.payload` is given. Off by default, because a body can hold a secret.
+Keeps what `item.payload`, `item.input`, `item.output` and
+`item.modelRequest` are given, the parts of a model response, and what an
+error said. Off by default, because each can hold a user's words or a secret.
 
 ##### now?
 
@@ -681,6 +910,103 @@ Short facts shown beside the row, such as a result count. Later calls add to ear
 
 `void`
 
+##### input()
+
+```ts
+input(value): void;
+```
+
+What the work was given, such as a search's query. Dropped unless the
+recorder was created with `keepPayloads`, because it can hold a user's words.
+
+###### Parameters
+
+###### value
+
+`unknown`
+
+###### Returns
+
+`void`
+
+##### modelAttempt()
+
+```ts
+modelAttempt(attempt): void;
+```
+
+One attempt of a model call that failed and is going out again. Call it
+once for each, in order. Left out, `ts` is the recorder's clock now. The
+message is dropped unless the recorder was created with `keepPayloads`,
+because an error message can quote the request it failed on.
+
+###### Parameters
+
+###### attempt
+
+`Omit`\<[`HostModelAttempt`](#hostmodelattempt), `"ts"`\> & `object`
+
+###### Returns
+
+`void`
+
+##### modelFailure()
+
+```ts
+modelFailure(failure): void;
+```
+
+Why a model call ended in an error. The message is dropped unless the
+recorder was created with `keepPayloads`.
+
+###### Parameters
+
+###### failure
+
+[`HostModelFailure`](#hostmodelfailure)
+
+###### Returns
+
+`void`
+
+##### modelRequest()
+
+```ts
+modelRequest(request): void;
+```
+
+What a model call asked for, which makes the record a model call. Dropped
+unless the recorder was created with `keepPayloads`.
+
+###### Parameters
+
+###### request
+
+[`HostModelRequest`](#hostmodelrequest)
+
+###### Returns
+
+`void`
+
+##### modelResponse()
+
+```ts
+modelResponse(response): void;
+```
+
+What a model call answered. The stop reason is always kept. The parts are
+dropped unless the recorder was created with `keepPayloads`.
+
+###### Parameters
+
+###### response
+
+[`HostModelResponse`](#hostmodelresponse)
+
+###### Returns
+
+`void`
+
 ##### modelUsage()
 
 ```ts
@@ -711,14 +1037,33 @@ in a record of its own.
 
 `void`
 
+##### output()
+
+```ts
+output(value): void;
+```
+
+What the work answered, such as a search's results. Dropped unless the recorder was created with `keepPayloads`.
+
+###### Parameters
+
+###### value
+
+`unknown`
+
+###### Returns
+
+`void`
+
 ##### payload()
 
 ```ts
 payload(value): void;
 ```
 
-The request and response, shown as JSON. Dropped unless the recorder was
-created with `keepPayloads`, because a body can hold a secret.
+Anything else worth keeping, such as a provider's own request and response
+bodies, shown as JSON. Dropped unless the recorder was created with
+`keepPayloads`, because a body can hold a secret.
 
 ###### Parameters
 
@@ -1524,7 +1869,7 @@ readonly ts: number;
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-1)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-2)
 
 ##### ttftMs?
 
@@ -1979,7 +2324,7 @@ readonly ts: number;
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-1)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-2)
 
 ##### usage?
 
@@ -2221,7 +2566,7 @@ readonly ts: number;
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-1)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-2)
 
 ***
 
@@ -2473,7 +2818,7 @@ readonly ts: number;
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-1)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`ts`](#ts-2)
 
 ##### waitedMs?
 
@@ -2737,6 +3082,118 @@ What one host record cost, and on what grounds.
 - `unpriced`: the record used tokens or meters, the sheet could not price
   them, and the host stated no amount.
 - `none`: the record carries nothing to price. It still has its time.
+
+***
+
+### HostModelPart
+
+```ts
+type HostModelPart = 
+  | {
+  kind: "text";
+  text: string;
+}
+  | {
+  arguments: string;
+  kind: "tool-call";
+  name: string;
+  toolCallId: string;
+}
+  | {
+  content: string;
+  isError?: boolean;
+  kind: "tool-result";
+  toolCallId: string;
+}
+  | {
+  kind: "other";
+  type: string;
+};
+```
+
+**`Stable`**
+
+One piece of a message in a model call the host made.
+
+The kinds and field names match the parts of a request Whorl renders itself,
+so a reader draws both the same way. Ids are plain strings and no file's
+bytes are kept, because a host copies these from a provider's body. `other`
+stands for a piece the host did not copy, such as an image, and `type` is
+the provider's own word for it.
+
+#### Union Members
+
+##### Type Literal
+
+```ts
+{
+  kind: "text";
+  text: string;
+}
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  arguments: string;
+  kind: "tool-call";
+  name: string;
+  toolCallId: string;
+}
+```
+
+###### arguments
+
+```ts
+readonly arguments: string;
+```
+
+The arguments as JSON text.
+
+###### kind
+
+```ts
+readonly kind: "tool-call";
+```
+
+###### name
+
+```ts
+readonly name: string;
+```
+
+###### toolCallId
+
+```ts
+readonly toolCallId: string;
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  content: string;
+  isError?: boolean;
+  kind: "tool-result";
+  toolCallId: string;
+}
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  kind: "other";
+  type: string;
+}
+```
 
 ***
 

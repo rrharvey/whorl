@@ -61,6 +61,29 @@ const FULL: HostRecord = {
   },
   spend: [{ meter: 'forecast-query', quantity: 2 }],
   facts: { results: 3, cached: false, region: 'north' },
+  input: { place: 'Lisbon' },
+  output: ['sunny'],
+  modelCall: {
+    request: {
+      system: 'Answer in one line.',
+      messages: [
+        { role: 'user', parts: [{ kind: 'text', text: 'Summarize the forecast.' }] },
+        {
+          role: 'assistant',
+          parts: [{ kind: 'tool-call', toolCallId: 'c1', name: 'forecast', arguments: '{}' }],
+        },
+        {
+          role: 'tool',
+          parts: [{ kind: 'tool-result', toolCallId: 'c1', content: 'sunny', isError: false }],
+        },
+      ],
+      tools: ['forecast'],
+      modelSettings: { maxOutputTokens: 200, temperature: 0 },
+    },
+    response: { parts: [{ kind: 'text', text: 'Sunny.' }], stopReason: 'end' },
+    attempts: [{ ts: 1_100, status: 529, code: 'overloaded', message: 'busy', delayMs: 50 }],
+    failure: { code: 'bad-request', message: 'refused', status: 400 },
+  },
   payload: { request: { place: 'Lisbon' }, response: ['sunny'] },
 }
 

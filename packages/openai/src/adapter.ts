@@ -122,8 +122,13 @@ export function usageOf(raw: unknown): ModelUsage | undefined {
  * whose message holds a `refusal` block declined to answer. An unfinished one
  * names its reason, and anything Whorl has no word for becomes `other`, so a
  * new reason never makes an event unreadable.
+ *
+ * @internal
  */
-function stopReason(response: Record<string, unknown>, output: readonly OutputItem[]): StopReason {
+export function stopReason(
+  response: Record<string, unknown>,
+  output: readonly OutputItem[],
+): StopReason {
   if (response['status'] === 'incomplete') {
     const details = response['incomplete_details']
     const reason = isRecord(details) ? details['reason'] : undefined
